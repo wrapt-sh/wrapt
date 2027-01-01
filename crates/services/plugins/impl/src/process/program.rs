@@ -72,6 +72,8 @@ pub(super) struct Program {
     ended: watch::Receiver<Option<Ended>>,
     kill: mpsc::Sender<()>,
     core: tokio::task::JoinHandle<()>,
+    /// Takes lines of Wrapt for the log, as long as the program can write some.
+    pub log: mpsc::WeakSender<String>,
     _sockets: SocketDir,
 }
 
@@ -135,7 +137,7 @@ impl Program {
             .spawn()
             .map_err(|e| format!("the program {} cannot start: {e}", launch.program.display()))?;
         let input = child.stdin.take();
-        keep_log(&mut child, launch.folder.clone(), launch.plugin);
+        let log = keep_log(&mut child, launch.folder.clone(), launch.plugin);
         let (kill, killed) = mpsc::channel(1);
         let (ended_tx, ended) = watch::channel(None);
         tokio::spawn(watch_child(child, killed, ended_tx));
@@ -166,6 +168,7 @@ impl Program {
             ended,
             kill,
             core,
+            log,
             _sockets: sockets,
         };
         program.hand_over(&start).await?;
@@ -341,9 +344,10 @@ async fn watch_child(
     ended.send_replace(Some(Ended(status.map_err(|e| e.to_string()))));
 }
 
-/// Writes what the program prints into its log.
-fn keep_log(child: &mut Child, folder: Folder, plugin: &str) {
+/// Writes what the program prints into its log, and what comes in beside that.
+fn keep_log(child: &mut Child, folder: Folder, plugin: &str) -> mpsc::WeakSender<String> {
     let (lines, mut waiting) = mpsc::channel::<String>(256);
+    let more = lines.downgrade();
     let plugin = plugin.to_owned();
     if let Some(out) = child.stdout.take() {
         tokio::spawn(read_lines(out, lines.clone()));
@@ -360,6 +364,7 @@ fn keep_log(child: &mut Child, folder: Folder, plugin: &str) {
             }
         }
     });
+    more
 }
 
 /// Reads lines until the output ends. Of a longer one than [`LINE_BYTES`] only the begin is kept:

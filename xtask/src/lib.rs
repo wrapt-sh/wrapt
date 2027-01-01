@@ -612,6 +612,8 @@ pub fn run(cli: &Cli) -> anyhow::Result<i32> {
             desktop_input: desktop_input.clone(),
             desktop_var: desktop_var.clone(),
             sha: sha.clone(),
+            official: std::fs::read_to_string(dist::OFFICIAL_FILE)
+                .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", dist::OFFICIAL_FILE))?,
         }),
         Command::Squawk { manifest_path } => db::squawk(manifest_path.as_deref()),
         Command::Db {

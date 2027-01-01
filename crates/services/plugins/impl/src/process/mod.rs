@@ -227,6 +227,7 @@ pub(crate) struct Live {
     pub sealer: Sealer,
     pub mode: Mode,
     pub version: String,
+    pub log: tokio::sync::mpsc::WeakSender<String>,
 }
 
 /// An installed process plugin as the server knows it, also while its program does not run.
@@ -416,6 +417,31 @@ impl Programs {
                 tracing::error!(plugin = id, problem, "a plugin's screens cannot be used");
             })
             .ok()
+    }
+
+    /// The plugins of marketplaces of ours, as they are now: an administrator who gives one of
+    /// them other keys ends its trust.
+    pub(crate) async fn ours(&self) -> std::collections::BTreeSet<String> {
+        let read = async {
+            let mut tx = self.begin().await?;
+            let ids: Vec<String> = sqlx::query_scalar(
+                "SELECT p.id FROM plugins.plugin p \
+                 JOIN plugins.marketplace m ON m.id = p.marketplace_id \
+                 WHERE p.tier = 'process' AND m.trust = 'first-party'",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            let _ = tx.rollback().await;
+            Ok::<_, String>(ids)
+        };
+        match read.await {
+            Ok(ids) => ids.into_iter().collect(),
+            Err(problem) => {
+                tracing::error!(problem, "no plugin counts as one of ours");
+                std::collections::BTreeSet::new()
+            }
+        }
     }
 
     /// The folder with the built screens of an installed plugin: of the version it has, and of

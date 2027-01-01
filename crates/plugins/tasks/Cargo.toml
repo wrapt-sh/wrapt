@@ -1,0 +1,91 @@
+[package]
+name = "wrapt-plugin-tasks"
+version = "0.1.0"
+description = "Tasks as a plugin that is a program of its own"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+wrapt-core = { path = "../../platform/core" }
+wrapt-directory-api = { path = "../../modules/directory/api" }
+wrapt-jobs = { path = "../../platform/jobs" }
+wrapt-mcp-api = { path = "../../services/mcp/api" }
+wrapt-plugin-runtime = { path = "../runtime" }
+wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-settings = { path = "../../platform/settings" }
+wrapt-tasks = { path = "../../modules/tasks/impl" }
+wrapt-tasks-api = { path = "../../modules/tasks/api" }
+workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+
+[dev-dependencies]
+# The tests install the plugin in a real server, and the tests that Tasks has in `wrapt-app` run
+# here once more with it.
+wrapt-ai = { path = "../../services/ai/impl", features = ["testing"] }
+wrapt-ai-api = { path = "../../services/ai/api", features = ["testing"] }
+wrapt-analytics-ingest = { path = "../../modules/analytics/ingest" }
+wrapt-app = { path = "../../apps/app", default-features = false }
+wrapt-authz = { path = "../../platform/authz" }
+wrapt-clickhouse = { path = "../../platform/clickhouse", features = ["testing"] }
+wrapt-config = { path = "../../platform/config" }
+wrapt-db = { path = "../../platform/db" }
+wrapt-events = { path = "../../platform/events" }
+wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
+wrapt-files-api = { path = "../../services/files/api" }
+wrapt-fixture-gadgets = { path = "../../fixtures/gadgets" }
+wrapt-fixture-widgets = { path = "../../fixtures/widgets", features = ["http"] }
+wrapt-graph = { path = "../../platform/graph" }
+wrapt-http = { path = "../../platform/http" }
+wrapt-identity = { path = "../../platform/identity" }
+wrapt-loops = { path = "../../modules/loops/impl" }
+wrapt-loops-api = { path = "../../modules/loops/api" }
+wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
+wrapt-plugins = { path = "../../services/plugins/impl" }
+wrapt-privacy-api = { path = "../../services/privacy/api" }
+wrapt-projects-api = { path = "../../services/projects/api" }
+wrapt-search = { path = "../../services/search/impl" }
+wrapt-search-api = { path = "../../services/search/api" }
+wrapt-shell = { path = "../../modules/shell/impl" }
+wrapt-threads = { path = "../../modules/threads/impl" }
+wrapt-threads-api = { path = "../../modules/threads/api" }
+wrapt-testkit = { path = "../../platform/testkit", features = ["events", "jobs"] }
+async-trait.workspace = true
+aws-lc-rs.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+insta.workspace = true
+jiff.workspace = true
+jsonschema.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+schemars.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "test-util", "time"] }
+tokio-tungstenite.workspace = true
+tokio-util.workspace = true
+tower = { workspace = true, features = ["util"] }
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+wiremock.workspace = true
+zip.workspace = true
+
+[features]
+default = ["bundled-plugins"]
+# Says whether the server of the tests has all plugins compiled in, as the feature of `wrapt-app`
+# does. Then it has Tasks already, and the tests that install it are not compiled.
+bundled-plugins = []
+
+[lints]
+workspace = true

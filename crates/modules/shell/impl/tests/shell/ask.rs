@@ -345,6 +345,29 @@ async fn a_call_to_a_tool_that_was_not_offered_is_answered_with_an_error_and_nev
 }
 
 #[tokio::test]
+async fn a_tool_whose_plugin_is_no_longer_one_of_ours_is_not_called_in_a_running_answer() {
+    let w = AskWorld::new().await;
+    let gate = w.tools.hold(CRM_READ);
+    w.script(
+        &[(CRM_READ, json!({})), (TASKS_READ, json!({}))],
+        "Could not.",
+    );
+    let id = w.start(MEMBER, "What is open?").await;
+    gate.entered().await;
+    w.tools.now_foreign(TASKS_READ);
+    gate.release();
+    w.deps.runtime.settled(id).await;
+
+    assert!(w.offered(0).contains(&TASKS_READ.to_owned()));
+    let called: Vec<String> = w.tools.calls().into_iter().map(|c| c.wire).collect();
+    assert_eq!(called, [CRM_READ]);
+    let results = w.tool_results(id).await;
+    assert_eq!(results.len(), 2);
+    assert_ne!(results[0]["is_error"], true, "{results:?}");
+    assert_eq!(results[1]["is_error"], true, "{results:?}");
+}
+
+#[tokio::test]
 async fn untrusted_output_reaches_the_model_inside_the_envelope() {
     let w = AskWorld::new().await;
     w.tools.answer(

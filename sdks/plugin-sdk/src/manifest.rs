@@ -572,30 +572,44 @@ pub enum ToolAccess {
 }
 
 /// One entry of `permissions.mcp_tools`: a plain string (a write tool) or
-/// `{"name": ..., "access": "read"|"write"}`.
+/// `{"name": ..., "access": "read"|"write", "scopes": [...]}`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpToolEntry {
     /// The dotted tool name `<plugin>.<tool>`.
     pub name: String,
     /// Read or write; a plain string means write.
     pub access: ToolAccess,
+    /// What an agent needs to use the tool: scopes, and data classes as `dc:…`. Only for tier
+    /// process, where the plugin learns who asks and answers with what they may see. `None`: all
+    /// the scopes and data classes of the plugin.
+    pub scopes: Option<Vec<String>>,
 }
 
 impl McpToolEntry {
     /// The text the permission diff and the plan digest use: the plain name for a write tool
-    /// (so digests of existing plugins do not change) and `name:read` for a read tool.
+    /// (so digests of existing plugins do not change) and `name:read` for a read tool, then the
+    /// scopes that are enough for it.
     #[must_use]
     pub fn key(&self) -> String {
-        match self.access {
+        let name = match self.access {
             ToolAccess::Write => self.name.clone(),
             ToolAccess::Read => format!("{}:read", self.name),
+        };
+        match &self.scopes {
+            None => name,
+            Some(scopes) => {
+                let scopes: std::collections::BTreeSet<&str> =
+                    scopes.iter().map(String::as_str).collect();
+                let scopes: Vec<&str> = scopes.into_iter().collect();
+                format!("{name} with {}", scopes.join(", "))
+            }
         }
     }
 }
 
 impl PartialEq<&str> for McpToolEntry {
     fn eq(&self, other: &&str) -> bool {
-        self.access == ToolAccess::Write && self.name == *other
+        self.access == ToolAccess::Write && self.scopes.is_none() && self.name == *other
     }
 }
 
@@ -612,6 +626,8 @@ struct FullToolEntry {
     name: String,
     #[serde(default = "write")]
     access: ToolAccess,
+    #[serde(default)]
+    scopes: Option<Vec<String>>,
 }
 
 const fn write() -> ToolAccess {
@@ -624,10 +640,12 @@ impl<'de> Deserialize<'de> for McpToolEntry {
             RawToolEntry::Name(name) => Self {
                 name,
                 access: ToolAccess::Write,
+                scopes: None,
             },
             RawToolEntry::Full(f) => Self {
                 name: f.name,
                 access: f.access,
+                scopes: f.scopes,
             },
         })
     }
@@ -636,15 +654,17 @@ impl<'de> Deserialize<'de> for McpToolEntry {
 impl Serialize for McpToolEntry {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        match self.access {
-            ToolAccess::Write => s.serialize_str(&self.name),
-            ToolAccess::Read => {
-                let mut o = s.serialize_struct("McpToolEntry", 2)?;
-                o.serialize_field("name", &self.name)?;
-                o.serialize_field("access", &self.access)?;
-                o.end()
-            }
+        if self.access == ToolAccess::Write && self.scopes.is_none() {
+            return s.serialize_str(&self.name);
         }
+        let fields = 2 + usize::from(self.scopes.is_some());
+        let mut o = s.serialize_struct("McpToolEntry", fields)?;
+        o.serialize_field("name", &self.name)?;
+        o.serialize_field("access", &self.access)?;
+        if let Some(scopes) = &self.scopes {
+            o.serialize_field("scopes", scopes)?;
+        }
+        o.end()
     }
 }
 

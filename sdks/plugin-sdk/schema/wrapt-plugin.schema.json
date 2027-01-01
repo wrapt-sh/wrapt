@@ -555,6 +555,9 @@
                       "read",
                       "write"
                     ]
+                  },
+                  "scopes": {
+                    "$ref": "#/$defs/stringList"
                   }
                 }
               }

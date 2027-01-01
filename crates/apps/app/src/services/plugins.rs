@@ -14,7 +14,7 @@ use std::sync::LazyLock;
 use async_trait::async_trait;
 use wrapt_core::Ctx;
 use wrapt_db::Db;
-use wrapt_plugins::{PluginCatalog, Plugins, PluginsDeps};
+use wrapt_plugins::{OfficialMarketplace, PluginCatalog, Plugins, PluginsDeps};
 use wrapt_plugins_api::{
     ContentBundle, ContentFilter, ContentRegistry, ContentSink, MintedAccount, PluginPref,
     PluginPrefsStore, PluginPurges, PluginsError, PurgeBlocker, PurgeSafeguards,
@@ -61,6 +61,22 @@ fn store_dir_default(get: impl Fn(&str) -> Option<String>) -> String {
 pub const AUTO_APPROVE_UNWIDENED_UPGRADES: SettingKey<bool> =
     SettingKey::new("plugins.auto_approve_unwidened_upgrades", || false);
 
+/// `plugins.check_updates` (default on): the server reads the list of each marketplace once a day.
+/// `WRAPT_PLUGINS_CHECK_UPDATES=false` switches it off before the server starts for the first time;
+/// what an administrator chooses here wins over it.
+pub const CHECK_UPDATES: SettingKey<bool> = SettingKey::new("plugins.check_updates", || {
+    check_updates_default(|n| std::env::var(n).ok())
+});
+
+/// The default of [`CHECK_UPDATES`] from the environment reader `get`. Whoever sets the variable
+/// wants the check off, so only a plain yes leaves it on.
+fn check_updates_default(get: impl Fn(&str) -> Option<String>) -> bool {
+    get("WRAPT_PLUGINS_CHECK_UPDATES").is_none_or(|v| {
+        let v = v.trim().to_ascii_lowercase();
+        ["", "true", "1", "yes", "on"].contains(&v.as_str())
+    })
+}
+
 // The validator type is `fn(&T)`, and `T` is `String`.
 #[allow(clippy::ptr_arg)]
 fn store_dir_ok(value: &String) -> Result<(), Vec<FieldError>> {
@@ -95,6 +111,10 @@ pub fn settings() -> Vec<SettingSpec> {
                 "Upgrade plugins without admin approval when the upgrade adds no permission",
             )
             .build(),
+        CHECK_UPDATES
+            .spec()
+            .description("Look for plugin updates once a day, without installing them")
+            .build(),
     ]
 }
 
@@ -124,6 +144,9 @@ impl wrapt_plugins::PluginsPolicy for SettingsPolicy {
     }
     fn auto_approve_unwidened_upgrades(&self) -> bool {
         self.settings.get(&AUTO_APPROVE_UNWIDENED_UPGRADES)
+    }
+    fn check_updates(&self) -> bool {
+        self.settings.get(&CHECK_UPDATES)
     }
     fn core_version(&self) -> semver::Version {
         self.core_version.clone()
@@ -179,9 +202,11 @@ pub(crate) fn register(app: &mut AppBuilder) {
     app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::CheckHealth));
     app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::DeliverWebhooks));
     app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::SweepDeliveries));
+    app.job_kind_with(|p| service_job(&p.plugins, ServiceJob::CheckUpdates));
     app.schedule(service_schedule(ServiceJob::CheckHealth, "* * * * *"))
         .schedule(service_schedule(ServiceJob::DeliverWebhooks, "* * * * *"))
-        .schedule(service_schedule(ServiceJob::SweepDeliveries, "17 3 * * *"));
+        .schedule(service_schedule(ServiceJob::SweepDeliveries, "17 3 * * *"))
+        .schedule(service_schedule(ServiceJob::CheckUpdates, "41 * * * *"));
     app.routes_with(|p| {
         wrapt_plugins::routes(
             Arc::new(p.plugins.clone()),
@@ -658,6 +683,7 @@ fn core_version(release: &str) -> semver::Version {
 
 /// Builds the service over the database and the first-party catalog, with the purge handler
 /// registry modules register into.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build(
     db: &Db,
     privacy: &wrapt_privacy::Privacy,
@@ -666,16 +692,21 @@ pub(crate) fn build(
     gate: &crate::plugin_gate::PluginGate,
     policy: SettingsPolicy,
     content_steps: &Arc<ContentSteps>,
+    official: Option<OfficialMarketplace>,
 ) -> Result<(Plugins, PluginPurges), BuildError> {
     let catalog = PluginCatalog::from_manifest_texts(MANIFESTS.iter().copied())
         .map_err(|e| BuildError::Registration {
             problems: vec![format!("a first-party plugin manifest is invalid: {e}")],
         })?
         .with_absent(crate::absent::ids());
+    let official = official
+        .map_or_else(wrapt_plugins::official_marketplace, Ok)
+        .map_err(|e| BuildError::Registration { problems: vec![e] })?;
     let purges = PluginPurges::default();
     let plugins = Plugins::new(PluginsDeps {
         db: db.clone(),
         catalog,
+        official,
         safeguards: Arc::new(PrivacySafeguards {
             privacy: privacy.clone(),
             gate: gate.clone(),
@@ -978,6 +1009,24 @@ mod tests {
         );
     }
 
+    /// Whoever sets the variable wants a server that contacts nobody.
+    #[test]
+    fn the_daily_check_is_on_unless_the_environment_says_otherwise() {
+        let on = |value: Option<&str>| check_updates_default(|_| value.map(str::to_owned));
+        for value in [None, Some(""), Some("true"), Some(" On "), Some("1")] {
+            assert!(on(value), "{value:?}");
+        }
+        for value in ["false", "0", "off", "no", "False ", "nope"] {
+            assert!(!on(Some(value)), "{value:?}");
+        }
+        let asked = std::cell::RefCell::new(Vec::new());
+        check_updates_default(|name| {
+            asked.borrow_mut().push(name.to_owned());
+            None
+        });
+        assert_eq!(asked.into_inner(), ["WRAPT_PLUGINS_CHECK_UPDATES"]);
+    }
+
     #[test]
     fn the_marketplace_settings_default_as_the_plan_says() {
         let specs = settings();
@@ -998,6 +1047,8 @@ mod tests {
             default("plugins.auto_approve_unwidened_upgrades"),
             json!(false)
         );
+        // The server looks for updates once a day, unless it is told not to.
+        assert_eq!(default("plugins.check_updates"), json!(true));
         assert!(specs.iter().all(SettingSpec::admin_only));
     }
 
@@ -1084,6 +1135,8 @@ enum ServiceJob {
     DeliverWebhooks,
     /// `plugins.sweep_webhook_deliveries`: daily, deletes deliveries settled over 30 days ago.
     SweepDeliveries,
+    /// `plugins.check_updates`: every hour, reads the marketplaces whose day is over.
+    CheckUpdates,
 }
 
 impl ServiceJob {
@@ -1092,6 +1145,7 @@ impl ServiceJob {
             Self::CheckHealth => "plugins.check_health",
             Self::DeliverWebhooks => "plugins.deliver_webhooks",
             Self::SweepDeliveries => "plugins.sweep_webhook_deliveries",
+            Self::CheckUpdates => "plugins.check_updates",
         }
     }
 }
@@ -1112,6 +1166,7 @@ impl wrapt_jobs::JobHandler for ServiceJobHandler {
                 ServiceJob::CheckHealth => self.plugins.check_health(cx).await.map(|_| ()),
                 ServiceJob::DeliverWebhooks => self.plugins.deliver_due(cx).await.map(|_| ()),
                 ServiceJob::SweepDeliveries => self.plugins.sweep_deliveries(cx).await.map(|_| ()),
+                ServiceJob::CheckUpdates => self.plugins.check_updates(cx).await.map(|_| ()),
             };
             result.map_err(|e| wrapt_jobs::JobError::retryable(e.to_string()))
         })
@@ -1127,11 +1182,15 @@ fn service_job(
             kind: job.kind(),
             queue: match job {
                 ServiceJob::DeliverWebhooks => "webhooks",
-                ServiceJob::CheckHealth | ServiceJob::SweepDeliveries => "maintenance",
+                ServiceJob::CheckHealth
+                | ServiceJob::SweepDeliveries
+                | ServiceJob::CheckUpdates => "maintenance",
             },
             max_attempts: 3,
             timeout: std::time::Duration::from_secs(match job {
                 ServiceJob::SweepDeliveries => 300,
+                // Git gets up to two minutes for each marketplace.
+                ServiceJob::CheckUpdates => 600,
                 ServiceJob::CheckHealth | ServiceJob::DeliverWebhooks => 120,
             }),
             critical: false,

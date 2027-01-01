@@ -159,7 +159,7 @@ pub fn refusal_code(code: &str) -> ErrorCode {
         | "harness_duplicate_id"
         | "harness_command_not_allowed" => ErrorCode::ValidationFailed,
         "archive_too_large" | "data_too_large" => ErrorCode::PayloadTooLarge,
-        "fetch_failed" | "validator_unavailable" => ErrorCode::ServiceUnavailable,
+        "fetch_failed" | "tool_missing" | "validator_unavailable" => ErrorCode::ServiceUnavailable,
         _ => ErrorCode::Conflict,
     }
 }

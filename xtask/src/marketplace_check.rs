@@ -17,7 +17,7 @@ use std::process::Command as Process;
 use anyhow::{Context, Result, bail};
 use wrapt_plugin_sdk::git;
 use wrapt_plugin_sdk::manifest;
-use wrapt_plugin_sdk::marketplace::{self, Marketplace};
+use wrapt_plugin_sdk::marketplace::{self, LOOKUP_SIGNATURE_FILE_NAMES, Marketplace};
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::{MARKETPLACE_SCHEMA_JSON, SCHEMA_JSON};
 
@@ -92,6 +92,13 @@ pub fn check_dir(dir: &Path) -> Result<Vec<Problem>> {
         }
         Err(other) => return Ok(vec![problem(&file, "", other.to_string())]),
     };
+    let signed = !index.marketplace.keys.is_empty()
+        || LOOKUP_SIGNATURE_FILE_NAMES
+            .iter()
+            .any(|name| dir.join(name).exists());
+    if signed && index.serial.is_none() {
+        problems.push(problem(&file, "/serial", "a signed index needs a number"));
+    }
     problems.extend(check_manifests(dir, &index)?);
     Ok(problems)
 }

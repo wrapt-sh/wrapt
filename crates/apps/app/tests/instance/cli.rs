@@ -63,6 +63,15 @@ fn the_worker_seeds_the_sample_dataset_by_default() {
     assert!(worker(&["seed", "--dataset", "e2e"]).is_err());
 }
 
+/// The release compares what it prints with the file in the repository.
+#[test]
+fn the_server_says_which_official_marketplace_it_was_built_with() {
+    assert_eq!(
+        server(&["official-marketplace"]).unwrap(),
+        ServerCommand::OfficialMarketplace
+    );
+}
+
 #[test]
 fn the_server_serves_without_a_worker_by_default() {
     assert_eq!(

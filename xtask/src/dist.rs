@@ -1,12 +1,15 @@
 //! `xtask dist`, `xtask dist-check` and `xtask release-gate` (OS3a).
 
 use std::fs;
+use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command as Process;
+use std::process::{Command as Process, Stdio};
 
 use anyhow::{Context, Result, anyhow, bail};
 use sha2::{Digest, Sha256};
+use wrapt_plugin_sdk::official::OfficialMarketplace;
+use wrapt_plugin_sdk::signing::fingerprint;
 
 use crate::release_contents;
 
@@ -54,7 +57,14 @@ pub struct GateInput {
     pub desktop_var: Option<String>,
     /// The commit.
     pub sha: String,
+    /// The text of [`OFFICIAL_FILE`] at that commit.
+    pub official: String,
 }
+
+/// The official marketplace that the server is built with.
+pub const OFFICIAL_FILE: &str = "crates/services/plugins/impl/official-marketplace.json";
+const OFFICIAL_ID: &str = "wrapt-official";
+const OFFICIAL_URL: &str = "https://github.com/wrapt-sh/marketplace";
 
 /// The decision of `release-gate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +86,8 @@ pub struct Gate {
     pub sha: String,
     /// Reasons a request was refused.
     pub notes: Vec<String>,
+    /// What people have to know about this release. Shown on the page of the run.
+    pub warnings: Vec<String>,
 }
 
 const TARGETS: &[&str] = &[
@@ -698,10 +710,75 @@ fn nonempty(v: Option<&str>) -> Option<&str> {
     v.map(str::trim).filter(|s| !s.is_empty())
 }
 
+/// The first release that installs plugins from the official marketplace. One before it has none to
+/// offer, so it goes out without the keys.
+const FIRST_WITH_KEYS: &str = "0.2.0";
+
+fn needs_keys(version: &str) -> Result<bool> {
+    let version = semver::Version::parse(version)?;
+    Ok(version.pre.is_empty() && version >= semver::Version::parse(FIRST_WITH_KEYS)?)
+}
+
+/// Lets `ssh-keygen` read a public key, because every installation checks signatures with it. Says
+/// nothing where it is not installed.
+///
+/// # Errors
+/// When it does not read the key, or sees another one than we do.
+pub fn read_by_ssh_keygen(key: &str) -> Result<()> {
+    let started = Process::new("ssh-keygen")
+        .args(["-l", "-E", "sha256", "-f", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = match started {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        started => started.context("ssh-keygen does not start")?,
+    };
+    let mut input = child.stdin.take().context("no way to ssh-keygen")?;
+    writeln!(input, "{key}")?;
+    drop(input);
+    let out = child.wait_with_output()?;
+    let listed = String::from_utf8_lossy(&out.stdout);
+    if !out.status.success() || listed.split_whitespace().nth(1) != Some(&fingerprint(key)?) {
+        bail!("ssh-keygen does not read the key `{key}`");
+    }
+    Ok(())
+}
+
+/// Whether the official marketplace of the build may go out with this run. A released server can
+/// never be given other keys, so a release without them could not install a plugin, ever.
+fn check_official(file: &str, version: &str, publish: bool) -> Result<Option<String>> {
+    let official = OfficialMarketplace::parse(file).map_err(|e| anyhow!("{OFFICIAL_FILE}: {e}"))?;
+    if official.id != OFFICIAL_ID || official.url != OFFICIAL_URL {
+        bail!(
+            "{OFFICIAL_FILE} names {} at {}, not {OFFICIAL_ID} at {OFFICIAL_URL}",
+            official.id,
+            official.url
+        );
+    }
+    for key in &official.keys {
+        read_by_ssh_keygen(key).with_context(|| OFFICIAL_FILE)?;
+    }
+    if !official.keys.is_empty() {
+        return Ok(None);
+    }
+    if publish && needs_keys(version)? {
+        bail!(
+            "{OFFICIAL_FILE} has no keys: this release could never install a plugin from the \
+             official marketplace. Only a version before {FIRST_WITH_KEYS} and a test version go \
+             out without them"
+        );
+    }
+    Ok(Some(format!(
+        "{version} has no keys for the official marketplace, so nobody can install plugins from it"
+    )))
+}
+
 /// Decide what a release run may do.
 ///
 /// # Errors
-/// On an invalid ref, version or sha.
+/// On an invalid ref, version or sha, and on an official marketplace that must not go out.
 pub fn release_gate(input: &GateInput) -> Result<Gate> {
     let dispatch = match input.event.as_str() {
         "push" => false,
@@ -775,6 +852,9 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
                 .into(),
         );
     }
+    let warnings = check_official(&input.official, &version, publish)?
+        .into_iter()
+        .collect();
     Ok(Gate {
         publish,
         images,
@@ -783,6 +863,7 @@ pub fn release_gate(input: &GateInput) -> Result<Gate> {
         version,
         sha: input.sha.clone(),
         notes,
+        warnings,
     })
 }
 
@@ -819,6 +900,13 @@ pub fn gate_lines(g: &Gate) -> Vec<String> {
     ]
 }
 
+/// The warnings as GitHub shows them on the page of a run.
+#[must_use]
+pub fn gate_warnings(g: &Gate) -> Vec<String> {
+    let line = |w: &String| format!("::warning title=Release::{w}");
+    g.warnings.iter().map(line).collect()
+}
+
 /// CLI entry of `release-gate`.
 ///
 /// # Errors
@@ -827,6 +915,10 @@ pub fn run_gate(input: &GateInput) -> Result<i32> {
     let g = release_gate(input)?;
     for n in &g.notes {
         eprintln!("note: {n}");
+    }
+    // Not on the standard output: the workflow reads that as `key=value` lines.
+    for w in gate_warnings(&g) {
+        eprintln!("{w}");
     }
     for line in gate_lines(&g) {
         println!("{line}");

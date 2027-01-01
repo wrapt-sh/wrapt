@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use sha2::{Digest, Sha256};
 use wrapt_plugin_sdk::git::{self, Source};
 use wrapt_plugin_sdk::marketplace::{INDEX_NAMESPACE, SIGNATURE_FILE_NAME};
@@ -239,6 +241,105 @@ fn fingerprint_equals_ssh_keygen() {
     let expected = listed.split_whitespace().nth(1).unwrap();
     assert_eq!(signing::fingerprint(&key.public_line).unwrap(), expected);
     assert!(expected.starts_with("SHA256:") && !expected.ends_with('='));
+}
+
+/// A public key line: the kind and its fields, each with its length in front.
+fn key_line(kind: &str, fields: &[&[u8]]) -> String {
+    let mut blob = Vec::new();
+    for field in std::iter::once(&kind.as_bytes()).chain(fields) {
+        blob.extend(u32::try_from(field.len()).unwrap().to_be_bytes());
+        blob.extend(*field);
+    }
+    format!("{kind} {} signer@example.example", STANDARD.encode(blob))
+}
+
+/// One key of every kind that `ssh-keygen -Y` signs with.
+fn one_of_every_kind(dir: &Path) -> Vec<String> {
+    let mut keys = Vec::new();
+    for kind in [
+        &["ed25519"][..],
+        &["rsa", "-b", "2048"],
+        &["ecdsa", "-b", "256"],
+        &["ecdsa", "-b", "384"],
+        &["ecdsa", "-b", "521"],
+    ] {
+        let name = kind.concat();
+        let mut args = vec!["-q", "-N", "", "-f", &name, "-t"];
+        args.extend(kind);
+        sh(dir, "ssh-keygen", &args);
+        keys.push(std::fs::read_to_string(dir.join(format!("{name}.pub"))).unwrap());
+    }
+    // These two live in hardware.
+    let point = STANDARD
+        .decode(keys[2].split(' ').nth(1).unwrap())
+        .unwrap()
+        .split_off(4 + 19 + 4 + 8 + 4);
+    keys.push(key_line("sk-ssh-ed25519@openssh.com", &[&[7; 32], b"ssh:"]));
+    keys.push(key_line(
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        &[b"nistp256", &point, b"ssh:"],
+    ));
+    keys
+}
+
+/// The fingerprint that `ssh-keygen` shows for a line, if it reads the line.
+fn listed(dir: &Path, line: &str) -> Option<String> {
+    std::fs::write(dir.join("line.pub"), line).unwrap();
+    let out = Command::new("ssh-keygen")
+        .args(["-l", "-E", "sha256", "-f", "line.pub"])
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    let print = text.split_whitespace().nth(1).map(str::to_owned);
+    print.filter(|_| out.status.success())
+}
+
+/// A key that `ssh-keygen` does not read checks no signature, so it must not count as one.
+#[test]
+fn a_key_is_read_whole_or_not_at_all() {
+    need_tools!();
+    let dir = tempfile::tempdir().unwrap();
+    for key in one_of_every_kind(dir.path()) {
+        let (kind, rest) = key.split_once(' ').unwrap();
+        let expected = listed(dir.path(), &key);
+        assert!(expected.is_some(), "{key}");
+        assert_eq!(signing::fingerprint(&key).ok(), expected, "{kind}");
+
+        let blob = STANDARD.decode(rest.split(' ').next().unwrap().trim());
+        let blob = blob.unwrap();
+        let mut last = 0;
+        let mut next = 0;
+        while next < blob.len() {
+            last = next;
+            let len = <[u8; 4]>::try_from(&blob[next..next + 4]).unwrap();
+            next += 4 + usize::try_from(u32::from_be_bytes(len)).unwrap();
+        }
+        let longer = |more: &[u8]| [&blob, more].concat();
+        for (bad, why) in [
+            (blob[..blob.len() - 1].to_vec(), "without its last byte"),
+            (blob[..last].to_vec(), "without its last field"),
+            (longer(&[0]), "with a byte more"),
+            (longer(&[0, 0, 0, 1, 7]), "with a field more"),
+        ] {
+            let line = format!("{kind} {}", STANDARD.encode(bad));
+            assert_eq!(listed(dir.path(), &line), None, "{kind} {why}");
+            let e = signing::fingerprint(&line).unwrap_err();
+            assert_eq!(e.code(), "index_invalid", "{kind} {why}");
+            assert!(AllowedSigners::new(&[line]).is_err(), "{kind} {why}");
+        }
+    }
+    // Each field has its length in front, and still it is no key.
+    for (kind, fields) in [
+        ("ssh-ed25519", &[&[7; 31][..]][..]),
+        ("ssh-ed25519", &[&[7; 33]]),
+        ("ssh-rsa", &[b"", &[7; 256]]),
+        ("ssh-dss", &[&[7; 128], &[7; 20], &[7; 128], &[7; 128]]),
+        ("ssh-example", &[&[7; 32]]),
+    ] {
+        let line = key_line(kind, fields);
+        assert!(signing::fingerprint(&line).is_err(), "{line}");
+    }
 }
 
 #[test]

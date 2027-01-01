@@ -100,7 +100,18 @@ impl PluginCarrier {
         let asked = programs.ask(&plugin.id, Some(caller), &request).await;
         let answer = asked.map_err(lost).and_then(|(answer, _)| read(&answer));
         answer.inspect_err(|error| {
-            tracing::warn!(plugin = plugin.id, contract, method, %error, "a contract gave no answer");
+            // What the plugin says may name people, and this log can leave the server.
+            let why = match error {
+                Lost::Refused { code, .. } => format!("it refused: {code}"),
+                lost => lost.to_string(),
+            };
+            tracing::warn!(
+                plugin = plugin.id,
+                contract,
+                method,
+                why,
+                "a contract gave no answer"
+            );
         })
     }
 
@@ -125,6 +136,10 @@ pub(super) fn read(answer: &Answer) -> Result<Vec<u8>, Lost> {
     ))
 }
 
+const BEING_UPDATED: &str = "the plugin is being updated";
+const SWITCHED_OFF: &str = "the plugin is switched off";
+
+/// Only a refusal has the plugin's words: they are for the one who asked.
 pub(super) fn lost(error: CallError) -> Lost {
     match error {
         CallError::Link(LinkError::Refused {
@@ -136,8 +151,9 @@ pub(super) fn lost(error: CallError) -> Lost {
                 code: code.parse().unwrap_or(ErrorCode::MalformedRequest),
                 message: detail,
             },
-            503 if code == wire::PAUSED || code == wire::OFF => Lost::NotReached(detail),
-            _ => Lost::NoAnswer(format!("{status} {code}")),
+            503 if code == wire::PAUSED => Lost::NotReached(BEING_UPDATED.to_owned()),
+            503 if code == wire::OFF => Lost::NotReached(SWITCHED_OFF.to_owned()),
+            _ => Lost::NoAnswer(format!("the plugin answered {status}")),
         },
         CallError::NotRunning | CallError::Link(LinkError::Unreachable(_)) => {
             Lost::NotReached(error.to_string())
@@ -162,7 +178,14 @@ mod tests {
     fn only_what_certainly_did_not_happen_counts_as_not_done() {
         assert_eq!(read(&answer(200, "{\"ok\":1}")).unwrap(), b"{\"ok\":1}");
         let paused = read(&answer(503, r#"{"code":"plugin_paused","detail":"wait"}"#));
-        assert_eq!(paused, Err(Lost::NotReached("wait".to_owned())));
+        let why = BEING_UPDATED.to_owned();
+        assert_eq!(paused, Err(Lost::NotReached(why)));
+        let failed = read(&answer(
+            500,
+            r#"{"code":"Ann Example","detail":"Ann Example"}"#,
+        ));
+        let why = "the plugin answered 500".to_owned();
+        assert_eq!(failed, Err(Lost::NoAnswer(why)));
         let forbidden = read(&answer(403, r#"{"code":"forbidden","detail":"no"}"#));
         let code = ErrorCode::Forbidden;
         let message = "no".to_owned();

@@ -263,6 +263,29 @@ async fn restore_catalog(tx: &mut Tx) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// Gives the first project the types and fields every project begins with, when it has none. For
+/// Tasks as a program of its own: its package has only the tables, and a purge, which only Wrapt
+/// does, deletes them all, so there is no fence to clear.
+///
+/// # Errors
+/// [`wrapt_tasks_api::TasksError::Unavailable`] when the store does not answer.
+pub async fn seed_first_project(
+    deps: &TasksDeps,
+    cx: &Ctx,
+) -> Result<(), wrapt_tasks_api::TasksError> {
+    let unavailable = |error: &dyn std::fmt::Display| {
+        tracing::error!(%error, "the first project has no types yet");
+        wrapt_tasks_api::TasksError::Unavailable
+    };
+    let mut tx = Tx::begin(&deps.db, SCHEMA, cx)
+        .await
+        .map_err(|e| unavailable(&e))?;
+    restore_catalog(&mut tx)
+        .await
+        .map_err(|e| unavailable(&e))?;
+    tx.commit().await.map_err(|e| unavailable(&e))
+}
+
 /// The consumers' `dedupe` (`wrapt_events::dedupe`) with the fence: `Ok(false)`, "nothing to
 /// do", while the fence is set, so the consumer acknowledges the event and writes and enqueues
 /// nothing. A set fence also means the event is not recorded as processed: a purge deletes the

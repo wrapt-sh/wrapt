@@ -94,7 +94,7 @@ async fn task_refs_supply_the_chip_and_r_route_target_and_bootstrap_exposes_the_
 #[tokio::test]
 async fn the_servers_document_mounts_the_tasks_operations() {
     let w = World::new().await;
-    let doc = serde_json::to_value(wrapt_app::http::document(&w.t.app).unwrap()).unwrap();
+    let doc = w.tasks.document(&w.t);
     for (path, method, id) in [
         ("/api/v1/tasks", "get", "tasks_list"),
         ("/api/v1/tasks", "post", "tasks_create"),

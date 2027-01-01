@@ -79,6 +79,8 @@ pub(crate) struct Inner {
     /// `module_state` rows are ignored (ADR-0126 "Per project").
     foundations: RwLock<Vec<String>>,
     plugin_addresses: RwLock<Vec<String>>,
+    /// The modules of the installed plugins: each can be switched off for a project.
+    plugin_modules: RwLock<Vec<String>>,
 }
 
 /// The registry handle: cheap to clone.
@@ -168,6 +170,7 @@ impl Projects {
                 binding_guards: wrapt_projects_api::BindingGuards::default(),
                 foundations: RwLock::new(Vec::new()),
                 plugin_addresses: RwLock::new(Vec::new()),
+                plugin_modules: RwLock::new(Vec::new()),
             }),
         }
     }
@@ -235,14 +238,16 @@ impl Projects {
         self.inner.deps.settings.get(&ISOLATION)
     }
 
-    /// The module ids a project admin may switch (the app's `SWITCHABLE` list), without the
-    /// foundations.
+    /// The module ids a project admin may switch: the app's `SWITCHABLE` list, without the
+    /// foundations, and the modules of the installed plugins.
     #[must_use]
     pub fn switchable_modules(&self) -> Vec<String> {
-        self.inner
-            .config
-            .switchable
+        let plugins = self.inner.plugin_modules.read();
+        let plugins = plugins.unwrap_or_else(std::sync::PoisonError::into_inner);
+        let built_in = &self.inner.config.switchable;
+        built_in
             .iter()
+            .chain(plugins.iter().filter(|m| !built_in.contains(m)))
             .filter(|m| !self.is_foundation(m))
             .cloned()
             .collect()
@@ -267,6 +272,15 @@ impl Projects {
             .plugin_addresses
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = addresses;
+    }
+
+    /// Declares the modules of the installed plugins (the composition root, whenever they change).
+    pub fn set_plugin_modules(&self, modules: Vec<String>) {
+        *self
+            .inner
+            .plugin_modules
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = modules;
     }
 
     /// [`check_slug`], and the slug is not the address of an installed plugin.
@@ -411,7 +425,7 @@ impl Projects {
     }
 
     fn is_switchable(&self, module: &str) -> bool {
-        !self.is_foundation(module) && self.inner.config.switchable.iter().any(|m| m == module)
+        self.switchable_modules().iter().any(|m| m == module)
     }
 
     fn is_registered(&self, module: &str) -> bool {
@@ -1064,11 +1078,8 @@ impl ProjectsService for Projects {
             .map_err(sqlx_err)?;
         Self::end_read(tx).await?;
         let mut out: Vec<ModuleState> = self
-            .inner
-            .config
-            .switchable
+            .switchable_modules()
             .iter()
-            .filter(|m| !self.is_foundation(m))
             .map(|m| Self::joined_state(&row, m, &rows, &setups))
             .collect();
         out.sort_by(|a, b| a.module.cmp(&b.module));

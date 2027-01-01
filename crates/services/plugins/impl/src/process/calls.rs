@@ -13,14 +13,17 @@ use axum::response::Response;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wrapt_authz::{WriteDecision, agent_write_policy};
-use wrapt_core::principal::{PolicyMode, Scope, ScopeLevel};
+use wrapt_core::principal::{DataClass, PolicyMode};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_http::idempotency::{KeptAnswer, NotAdmitted, OmitStoredBody};
 use wrapt_http::{ApiError, Authentication, RequestInfo, ResponseResources, is_read_class};
-use wrapt_mcp_api::{Access, ProxyCall, ProxyResult, ProxyTool, ToolError, Toolset};
+use wrapt_mcp_api::{
+    Access, Outcome, ProxyAnswers, ProxyCall, ProxyResult, ProxyTool, ToolError, Toolset,
+    changed_modules,
+};
 use wrapt_plugin_link::wire::{self, PLUGIN, Period, ToolAnswer};
 use wrapt_plugin_link::{Answer, Call, Caller, LinkError, MAX_BODY};
-use wrapt_plugin_sdk::manifest::ToolAccess;
+use wrapt_plugin_sdk::manifest::{McpToolEntry, Permissions, ToolAccess};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseMode, EraseReport, ExpireReport,
@@ -30,7 +33,6 @@ use wrapt_privacy_api::{
 
 use super::check::owns;
 use super::{Live, Offer, Programs};
-use crate::service_tier::tools::required_of;
 
 /// How long a call waits for a program that is starting or being updated.
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -41,6 +43,8 @@ const RETRY: Duration = Duration::from_secs(60);
 const REPEAT: Duration = Duration::from_secs(8);
 /// The pause before it asks again.
 const REPEAT_PAUSE: Duration = Duration::from_millis(200);
+/// How much of an error of a plugin its log takes, in characters.
+const LOGGED: usize = 500;
 /// How long one privacy operation may take.
 const PRIVACY: Duration = Duration::from_secs(120);
 
@@ -362,55 +366,69 @@ fn toolset_of(plugin: &str, module: &str, read: bool) -> Option<Toolset> {
     Toolset::parse(&name)
 }
 
+/// What an agent needs for a tool: what the manifest says, or else everything the plugin may use.
+/// So nobody gets through a plugin what they may not have, unless an administrator approved a
+/// tool that says otherwise.
+fn needed(permissions: &Permissions, entry: &McpToolEntry) -> (Vec<String>, Vec<DataClass>) {
+    if let Some(scopes) = &entry.scopes {
+        return (scopes.clone(), Vec::new());
+    }
+    let classes = permissions.data_classes.iter();
+    (
+        permissions.scopes.clone(),
+        classes.filter_map(|c| c.parse().ok()).collect(),
+    )
+}
+
+impl Programs {
+    /// The message of an error in the words of Wrapt. An agent takes what an error says for
+    /// Wrapt's own, so a plugin that is not one of ours never writes it. Its words may name
+    /// people, so they go into the plugin's own log and not into the server's.
+    pub(super) fn in_our_words(&self, plugin: &str, code: ErrorCode, said: &str) -> String {
+        let length = said.chars().count();
+        tracing::warn!(plugin, %code, length, "an agent got the code of a plugin's error only");
+        let said: String = said.chars().take(LOGGED).collect();
+        let line = format!("Wrapt gave an agent only the code {code} of this error: {said:?}");
+        self.add_to_log(plugin, line);
+        "the plugin refused this; its log has the reason".to_owned()
+    }
+}
+
 /// The agent tools of the running plugins.
 #[derive(Debug, Clone)]
 pub struct ProcessTools(pub Programs);
 
 impl ProcessTools {
-    /// The tools of the enabled process plugins, classified by their approved manifests.
-    #[must_use]
-    pub fn tools(&self) -> Vec<ProxyTool> {
+    /// The tools of the enabled process plugins, classified by their approved manifests. What a
+    /// tool says about its answers counts only while its marketplace is one of ours.
+    pub async fn tools(&self) -> Vec<ProxyTool> {
         let mut out = Vec::new();
+        let ours = self.0.ours().await;
         for offer in self.0.offers().iter().filter(|o| o.enabled) {
-            let Some((modules, data_classes)) = required_of(&offer.manifest) else {
-                continue;
-            };
+            let permissions = &offer.manifest.permissions;
+            let own = offer.manifest.namespace();
             for tool in &offer.describe.tools {
-                let Some(entry) = offer
-                    .manifest
-                    .permissions
-                    .mcp_tools
-                    .iter()
-                    .find(|e| e.name == tool.name)
-                else {
+                let Some(entry) = permissions.mcp_tools.iter().find(|e| e.name == tool.name) else {
                     continue;
                 };
                 let read = entry.access == ToolAccess::Read;
-                // A read tool asks for the reading half of the plugin's own module only.
-                let own = offer.manifest.namespace();
-                let scopes = modules
-                    .iter()
-                    .filter(|(module, level)| {
-                        !(read && module.as_str() == own && *level != ScopeLevel::Read)
-                    })
-                    .map(|(module, level)| {
-                        Scope::Module {
-                            module: *module,
-                            level: *level,
-                        }
-                        .to_string()
-                    })
-                    .collect();
+                let (scopes, data_classes) = needed(permissions, entry);
                 out.push(ProxyTool {
                     name: tool.name.clone(),
                     plugin: offer.id.clone(),
+                    changes: changed_modules(&own, &scopes),
                     title: tool.title.clone(),
                     description: tool.description.clone(),
                     input_schema: tool.input_schema.clone(),
                     toolset: toolset_of(&offer.id, &own, read),
                     access: if read { Access::Read } else { Access::Write },
                     scopes,
-                    data_classes: data_classes.clone(),
+                    data_classes,
+                    answers: ours.contains(&offer.id).then(|| ProxyAnswers {
+                        schema: tool.output_schema.clone(),
+                        external_channel: tool.external_channel,
+                        untrusted_output: tool.untrusted_output,
+                    }),
                 });
             }
         }
@@ -477,13 +495,27 @@ impl ProcessTools {
         }
         // An error the plugin names travels with a 503 when a repeat may help.
         match wrapt_core::wire::from_slice::<ToolAnswer>(&answer.body) {
-            Ok(ToolAnswer::Ok(value)) => Ok(ProxyResult::Forwarded {
-                text: value.to_string(),
+            Ok(ToolAnswer::Ok { value, outcome }) => Ok(ProxyResult::Answered {
+                value,
+                outcome: serde_json::from_value(outcome.into()).unwrap_or(Outcome::Ok),
             }),
-            Ok(ToolAnswer::Error { code, message }) => Err(ToolError::new(
-                code.parse().unwrap_or(ErrorCode::ServiceUnavailable),
+            Ok(ToolAnswer::Error {
+                code,
                 message,
-            )),
+                hint,
+            }) => {
+                let code = code.parse().unwrap_or(ErrorCode::ServiceUnavailable);
+                Err(if tool.answers.is_some() {
+                    ToolError {
+                        code,
+                        message,
+                        hint,
+                    }
+                } else {
+                    let said = format!("{message} {}", hint.unwrap_or_default());
+                    ToolError::new(code, self.0.in_our_words(&tool.plugin, code, &said))
+                })
+            }
             Err(_) => Err(unavailable(
                 answer
                     .json::<Value>()
@@ -495,15 +527,14 @@ impl ProcessTools {
     }
 }
 
-/// Whether this agent may use a tool that writes. One whose changes need a review may only use a
-/// tool that files a proposal by itself: Wrapt cannot tell a proposal from a change.
+/// Whether this agent may use a tool that writes: never when it may not write to one of the
+/// modules that the tool changes, and else by its rule for the plugin's own. One whose changes
+/// need a review may only use a tool that files a proposal by itself: Wrapt cannot tell a proposal
+/// from a change.
 fn may_write(tool: &ProxyTool, cx: &Ctx, asks_review: bool) -> Result<(), ToolError> {
-    let scope = tool
-        .scopes
-        .iter()
-        .find(|s| s.ends_with(":write"))
-        .and_then(|s| s.parse::<Scope>().ok());
-    let decision = match scope {
+    let denied = |scope| agent_write_policy(cx.principal(), scope) == WriteDecision::Deny;
+    let decision = match tool.write_scope() {
+        _ if tool.write_scopes().any(denied) => WriteDecision::Deny,
         Some(scope) => agent_write_policy(cx.principal(), scope),
         None if cx.principal().agent.is_none() => WriteDecision::Apply,
         None => WriteDecision::Gate(PolicyMode::Review),
@@ -706,18 +737,19 @@ pub(super) fn lasting_list<'a>(texts: impl Iterator<Item = &'a str>) -> &'static
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
     use wrapt_core::id::{GrantId, UserId};
     use wrapt_core::principal::{
         AgentScope, PolicyKey, Principal, PrincipalKind, Role, WritePolicies,
     };
 
-    fn cx(policy: Option<PolicyMode>) -> Ctx {
+    fn cx(rules: Option<WritePolicies>) -> Ctx {
         let clock: Arc<dyn wrapt_core::Clock> = Arc::new(wrapt_core::time::SystemClock);
         let user_id = UserId::new();
         let mut principal = Principal::new(user_id, Role::Member, PrincipalKind::Session);
-        if let Some(mode) = policy {
+        if let Some(rules) = rules {
             let agent = AgentScope::new(GrantId::new(), "TH-1".parse().unwrap(), clock.now())
-                .with_policies(WritePolicies::new().with(PolicyKey::Any, mode));
+                .with_policies(rules);
             principal = Principal::new(user_id, Role::Member, PrincipalKind::Agent)
                 .with_scopes(["counters:write".parse().unwrap()].into_iter().collect())
                 .with_agent(agent);
@@ -726,12 +758,13 @@ mod tests {
         Ctx::builder(actor, principal, clock).build().unwrap()
     }
 
-    #[test]
-    fn an_agent_under_review_uses_only_tools_that_file_proposals() {
+    /// A tool that writes counters.
+    fn tool() -> ProxyTool {
         wrapt_core::principal::register_plugin_module("counters").unwrap();
-        let tool = ProxyTool {
+        ProxyTool {
             name: "counters.create".to_owned(),
             plugin: "counters".to_owned(),
+            changes: vec!["counters".to_owned()],
             title: String::new(),
             description: String::new(),
             input_schema: serde_json::Map::new(),
@@ -739,8 +772,46 @@ mod tests {
             access: Access::Write,
             scopes: vec!["counters:write".to_owned()],
             data_classes: Vec::new(),
+            answers: None,
+        }
+    }
+
+    #[test]
+    fn a_tool_needs_all_that_the_plugin_may_use_unless_the_manifest_says_less() {
+        let all = [
+            "people:read",
+            "notes:write",
+            "counters:read",
+            "counters:write",
+            "counters:admin",
+        ];
+        let of = |tool: Value| {
+            let permissions: Permissions = serde_json::from_value(json!({
+                "scopes": all, "data_classes": ["revenue"], "mcp_tools": [tool],
+            }))
+            .unwrap();
+            needed(&permissions, &permissions.mcp_tools[0])
         };
-        let may = |policy, asks_review| may_write(&tool, &cx(policy), asks_review).is_ok();
+        // Also the right to administer the plugin, and for a tool that only reads the one to write.
+        let everything = (all.map(str::to_owned).to_vec(), vec![DataClass::Revenue]);
+        for tool in [
+            json!({"name": "counters.get", "access": "read"}),
+            json!("counters.add"),
+        ] {
+            assert_eq!(of(tool), everything);
+        }
+        let less = ["notes:write", "counters:write", "dc:revenue"];
+        let tool = json!({"name": "counters.note", "access": "write", "scopes": less});
+        assert_eq!(of(tool), (less.map(str::to_owned).to_vec(), vec![]));
+    }
+
+    #[test]
+    fn an_agent_under_review_uses_only_tools_that_file_proposals() {
+        let tool = tool();
+        let may = |policy: Option<PolicyMode>, asks_review| {
+            let rules = policy.map(|mode| WritePolicies::new().with(PolicyKey::Any, mode));
+            may_write(&tool, &cx(rules), asks_review).is_ok()
+        };
         for (policy, plain, asks_review) in [
             (None, true, true),
             (Some(PolicyMode::Direct), true, true),
@@ -750,6 +821,30 @@ mod tests {
         ] {
             assert_eq!(may(policy, false), plain, "{policy:?}");
             assert_eq!(may(policy, true), asks_review, "{policy:?}");
+        }
+    }
+
+    /// Whoever may change notes may not change counters for that, and the other way round.
+    #[test]
+    fn the_rule_for_the_plugins_own_module_decides() {
+        for scopes in [
+            ["notes:write", "counters:write"],
+            ["counters:write", "notes:write"],
+        ] {
+            let mut both = tool();
+            both.scopes = scopes.map(str::to_owned).to_vec();
+            both.changes = changed_modules("counters", &both.scopes);
+            let may = |own, notes| {
+                let scope = |s: &str| PolicyKey::Scope(s.parse().unwrap());
+                let rules = WritePolicies::new()
+                    .with(scope("counters:write"), own)
+                    .with(scope("notes:write"), notes);
+                may_write(&both, &cx(Some(rules)), false).is_ok()
+            };
+            assert!(!may(PolicyMode::Deny, PolicyMode::Direct));
+            assert!(!may(PolicyMode::Review, PolicyMode::Direct));
+            assert!(may(PolicyMode::Direct, PolicyMode::Review));
+            assert!(!may(PolicyMode::Direct, PolicyMode::Deny), "{scopes:?}");
         }
     }
 }

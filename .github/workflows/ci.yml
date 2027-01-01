@@ -181,8 +181,8 @@ jobs:
         run: cargo xtask module-conformance
       - name: Plugin manifests (ADR-0115)
         run: cargo xtask plugin-check
-      - name: Marketplace index and template (ADR-0115)
-        run: cargo xtask marketplace-check marketplace marketplace/template
+      - name: Marketplace template (ADR-0115)
+        run: cargo xtask marketplace-check marketplace/template
       - name: Plugin lock is up to date
         run: cargo xtask plugin-lock --check
       - name: Plugin wiring is up to date

@@ -155,6 +155,13 @@ async fn agent_tool(world: &World, key: &str) {
     let items = &said["items"];
     assert_eq!(items[0]["key"], *key, "{answer}");
     assert_eq!(items[0]["value"], 7, "{answer}");
+
+    // A plugin of ours marks that itself, for as long as its marketplace is one of ours.
+    world.trusts("first-party").await;
+    let ours = world.tool(&token, "counters_list").await;
+    assert_eq!(ours["result"]["structuredContent"], said, "{ours}");
+    world.trusts("verified").await;
+    assert_eq!(world.tool(&token, "counters_list").await, answer);
 }
 
 #[tokio::test(flavor = "multi_thread")]

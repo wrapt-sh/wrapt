@@ -15,7 +15,7 @@ async fn gate(w: &World, on: bool) {
         )
         .await;
     assert_eq!(status, 200, "{body}");
-    w.t.app.platform.settings.load().await.unwrap();
+    w.tasks.knows_the_settings(&w.t).await;
 }
 async fn subscription(w: &World) -> Vec<String> {
     sqlx::query_scalar("SELECT reason FROM tasks.subscription WHERE user_id=$1 ORDER BY task_id")
@@ -239,7 +239,7 @@ async fn disabled_tasks_reject_every_route_and_service_call_but_comments_still_s
             Some(json!({"label":"Fictional"})),
         ),
     ];
-    let doc = serde_json::to_value(wrapt_app::http::document(&w.t.app).unwrap()).unwrap();
+    let doc = w.tasks.document(&w.t);
     let declared: std::collections::BTreeSet<_> = doc["paths"]
         .as_object()
         .unwrap()
@@ -268,7 +268,7 @@ async fn disabled_tasks_reject_every_route_and_service_call_but_comments_still_s
             "{method} {path}"
         );
     }
-    let service = wrapt_tasks::service(w.deps());
+    let service = w.service();
     let cx = w.cx(MAYA);
     macro_rules! disabled {
         ($call:expr) => {
@@ -382,13 +382,7 @@ async fn disabled_tasks_reject_every_route_and_service_call_but_comments_still_s
     assert_eq!(updated.priority, Priority::High);
     w.drain().await;
     let before = subscription(&w).await;
-    wrapt_testkit::events::replay(
-        &w.t.app.platform.events,
-        &w.t.app.platform.db,
-        "tasks.subscriptions",
-    )
-    .await
-    .unwrap();
+    w.replay("tasks.subscriptions").await;
     assert_eq!(subscription(&w).await, before);
 }
 
@@ -419,12 +413,6 @@ async fn a_comment_author_whose_access_was_revoked_before_delivery_is_not_subscr
     assert_eq!(status, 200, "{body}");
     w.drain().await;
     assert!(subscription(&w).await.is_empty());
-    wrapt_testkit::events::replay(
-        &w.t.app.platform.events,
-        &w.t.app.platform.db,
-        "tasks.subscriptions",
-    )
-    .await
-    .unwrap();
+    w.replay("tasks.subscriptions").await;
     assert!(subscription(&w).await.is_empty());
 }

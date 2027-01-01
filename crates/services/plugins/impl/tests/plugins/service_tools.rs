@@ -19,7 +19,10 @@ use support::fake_service::FakeService;
 use support::market::{Fixture, IndexOpts, Release};
 use uuid::Uuid;
 use wrapt_core::actor::Actor;
-use wrapt_core::id::UserId;
+use wrapt_core::id::{GrantId, UserId};
+use wrapt_core::principal::{
+    AgentScope, PolicyKey, PolicyMode, Principal, PrincipalKind, Role, WritePolicies,
+};
 use wrapt_core::refs::HumanKey;
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode};
@@ -101,6 +104,10 @@ async fn rig(tools: Value, served: Vec<Value>) -> Rig {
 }
 
 async fn rig_with(tools: Value, served: Vec<Value>, classes: Value) -> Rig {
+    rig_of(perms_with(&tools, &classes), served).await
+}
+
+async fn rig_of(perms: Value, served: Vec<Value>) -> Rig {
     let w = World::with_service().await;
     w.policy.allow_local.store(true, Ordering::SeqCst);
     let svc = FakeService::start().await;
@@ -109,9 +116,7 @@ async fn rig_with(tools: Value, served: Vec<Value>, classes: Value) -> Rig {
         b.call_text = "done".into();
     });
     let fx = Fixture::new();
-    let v1 = fx.release(
-        Release::service(ID, "1.0.0", &svc.endpoint()).permissions(perms_with(&tools, &classes)),
-    );
+    let v1 = fx.release(Release::service(ID, "1.0.0", &svc.endpoint()).permissions(perms));
     publish(&w, &fx, &[&v1]).await;
     install(&w).await;
     let proposals = Arc::new(FakeProposals::default());
@@ -254,6 +259,53 @@ async fn install_keeps_only_approved_tools_and_classifies_them_from_the_manifest
         health.warnings,
         json!([{"tool": "acme-sync.secret", "reason": "not_approved"}])
     );
+}
+
+/// What a tool changes comes from the approved manifest. The scopes to file its proposal are not
+/// part of that, unless the plugin asks for one itself.
+#[tokio::test]
+async fn a_tool_changes_what_its_plugin_may_write() {
+    for (scopes, changes) in [
+        (
+            json!(["notes:write", "tasks:read", "crm:write"]),
+            vec!["plugins", "notes", "crm"],
+        ),
+        (json!(["review:write"]), vec!["plugins", "review"]),
+    ] {
+        let perms = json!({"scopes": scopes, "data_classes": [], "mcp_tools": default_tools()});
+        let r = rig_of(perms, vec![listed("acme-sync.run")]).await;
+        assert_eq!(write_tool(&r).await.changes, changes);
+    }
+}
+
+/// The same call filed in the review queue itself is refused like the one through the gateway.
+#[tokio::test]
+async fn an_agent_files_no_call_that_changes_what_it_may_not_change() {
+    let perms = json!({
+        "scopes": ["tasks:write", "notes:write"], "data_classes": [], "mcp_tools": default_tools(),
+    });
+    let r = rig_of(perms, vec![listed("acme-sync.run")]).await;
+    let payload = json!({"plugin": ID, "tool": "acme-sync.run", "arguments": {}, "project": null});
+    let view = view_of(
+        &r,
+        &payload,
+        ProposalId::from_uuid(Uuid::now_v7()),
+        support::MAYA,
+    );
+    for (notes, may) in [(PolicyMode::Review, true), (PolicyMode::Deny, false)] {
+        let rules = WritePolicies::new()
+            .with(PolicyKey::Any, PolicyMode::Direct)
+            .with(PolicyKey::Scope("notes:write".parse().unwrap()), notes);
+        let agent = AgentScope::new(GrantId::new(), "TH-1".parse().unwrap(), r.w.clock.now())
+            .with_policies(rules);
+        let scopes = ["tasks:write", "notes:write"];
+        let principal = Principal::new(support::MAYA, Role::Admin, PrincipalKind::Agent)
+            .with_scopes(scopes.iter().map(|s| s.parse().unwrap()).collect())
+            .with_agent(agent);
+        let cx = wrapt_testkit::ctx_for(principal, r.w.clock.clone());
+        let checked = handler(&r.w).validate(&cx, &view, None).await;
+        assert_eq!(checked.is_ok(), may, "{notes:?} {checked:?}");
+    }
 }
 
 #[tokio::test]

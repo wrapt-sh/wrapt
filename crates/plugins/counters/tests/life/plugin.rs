@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 pub(crate) const ID: &str = "counters";
 pub(crate) const PREFIXES: &[&str] = &["CNT"];
 pub(crate) const VERSION: &str = "1.0.0";
+/// The release of Wrapt that the server of a test is.
+pub(crate) const RELEASE: &str = "0.1.0";
 /// Whether the plugin is one of Wrapt's own, whose id nobody else may use.
 pub(crate) const FIRST_PARTY: bool = false;
 pub(crate) const PACKAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/package");

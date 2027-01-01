@@ -10,9 +10,10 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use uuid::Uuid;
-use wrapt_core::principal::DataClass;
+use wrapt_core::principal::{DataClass, Scope};
 use wrapt_core::{Ctx, Timestamp};
 
+use crate::call::Outcome;
 use crate::error::ToolError;
 use crate::spec::Access;
 use crate::toolset::Toolset;
@@ -30,6 +31,8 @@ pub struct ProxyTool {
     pub name: String,
     /// The plugin that serves the tool.
     pub plugin: String,
+    /// The modules that the tool may change ([`changed_modules`]), its own first.
+    pub changes: Vec<String>,
     /// A short title.
     pub title: String,
     /// The description the plugin gave, cut to the gateway's limit.
@@ -47,6 +50,20 @@ pub struct ProxyTool {
     pub scopes: Vec<String>,
     /// Data classes the caller must hold: the plugin's approved data classes.
     pub data_classes: Vec<DataClass>,
+    /// What the answers are like, when the source believes the plugin: they mark what others
+    /// wrote themselves, as those of a built-in tool. `None`: every answer is one foreign text.
+    pub answers: Option<ProxyAnswers>,
+}
+
+/// What a plugin that the source believes says about the answers of a tool.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProxyAnswers {
+    /// The JSON Schema. An answer that does not fit it is a foreign text after all.
+    pub schema: Map<String, Value>,
+    /// Whether the tool talks to somebody outside.
+    pub external_channel: bool,
+    /// Whether an answer has texts that others wrote.
+    pub untrusted_output: bool,
 }
 
 impl ProxyTool {
@@ -55,6 +72,40 @@ impl ProxyTool {
     pub fn wire_name(&self) -> String {
         crate::wire_name(&self.name)
     }
+
+    /// The scope whose write policy decides about a change by the tool: that of its own module. A
+    /// rule for files must not decide about a plugin's records.
+    #[must_use]
+    pub fn write_scope(&self) -> Option<Scope> {
+        self.changes.first().and_then(|own| write_scope_of(own))
+    }
+
+    /// The same of every module that the tool may change. An agent whose policy denies one of
+    /// them may not use the tool, whatever its own module's policy says.
+    pub fn write_scopes(&self) -> impl Iterator<Item = Scope> {
+        self.changes
+            .iter()
+            .filter_map(|module| write_scope_of(module))
+    }
+}
+
+fn write_scope_of(module: &str) -> Option<Scope> {
+    format!("{module}:write").parse().ok()
+}
+
+/// The modules that a tool of the module `own` may change when its plugin asks for `scopes`: its
+/// own, and each one it may write to.
+#[must_use]
+pub fn changed_modules(own: &str, scopes: &[String]) -> Vec<String> {
+    let mut all = vec![own.to_owned()];
+    for scope in scopes {
+        if let Some((module, "write" | "admin")) = scope.rsplit_once(':')
+            && !all.iter().any(|known| known == module)
+        {
+            all.push(module.to_owned());
+        }
+    }
+    all
 }
 
 /// One call to forward, after the gateway admitted it.
@@ -77,6 +128,14 @@ pub enum ProxyResult {
     Forwarded {
         /// What the plugin returned, as text.
         text: String,
+    },
+    /// A program answered. It goes on as it is when [`ProxyTool::answers`] says so and it fits
+    /// the schema; otherwise it is wrapped as well.
+    Answered {
+        /// The answer.
+        value: Value,
+        /// How the plugin says the call ended.
+        outcome: Outcome,
     },
     /// The call was held for review (a write tool): nothing was sent to the plugin. `value` is
     /// the core's own answer (the proposal key), not plugin text.

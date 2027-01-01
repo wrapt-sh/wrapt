@@ -96,6 +96,13 @@ impl PluginCatalog {
         self.absent.contains(id)
     }
 
+    /// Whether plugins other than the core ones are linked into this build.
+    pub(crate) fn has_plugins(&self) -> bool {
+        self.entries
+            .values()
+            .any(|e| !e.core && !self.is_absent(&e.id))
+    }
+
     /// A catalog of parsed manifests.
     #[must_use]
     pub fn from_manifests<'a>(manifests: impl IntoIterator<Item = &'a Manifest>) -> Self {

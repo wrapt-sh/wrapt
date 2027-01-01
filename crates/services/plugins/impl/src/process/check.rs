@@ -253,15 +253,26 @@ fn page(addresses: &[String], route: &str, fields: &[&str]) -> bool {
         && !rest.contains("//")
 }
 
-/// Whether `path` is `owned` or below it.
+/// Whether `path` is `owned`, below it, or an action on all of it (`/api/v1/counters:reset`).
 pub(crate) fn owns(owned: &str, path: &str) -> bool {
     path.strip_prefix(owned)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', ':']))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_has_what_is_below_it_and_its_actions() {
+        let owned = "/api/v1/counters";
+        for path in ["", "/CNT-1", "/CNT-1:add", ":reset"] {
+            assert!(owns(owned, &format!("{owned}{path}")), "{path}");
+        }
+        for path in ["/api/v1/counters-of-others", "/api/v1/count", "/api/v1"] {
+            assert!(!owns(owned, path), "{path}");
+        }
+    }
 
     #[test]
     fn a_record_leads_to_a_page_of_its_plugin() {

@@ -373,7 +373,7 @@ impl SharedData for Shared {
             return Err("files under a legal hold remain".to_owned());
         }
         if files.remaining > 0 {
-            return Err("files are still being deleted; try again in a minute".to_owned());
+            return Err("files are still being deleted; try again later".to_owned());
         }
         self.purge_records(cx, &module).await?;
         self.events
@@ -482,6 +482,7 @@ pub(crate) fn build(
         identity.set_absent_modules(crate::absent::modules_without(&installed));
         settings.set_plugins(settings_of(offers));
         projects.set_plugin_addresses(offers.iter().flat_map(Offer::addresses).collect());
+        projects.set_plugin_modules(offers.iter().map(|o| o.manifest.namespace()).collect());
         let mut registry = PrivacyRegistry::builder();
         for entry in &privacy {
             registry = registry.entry(entry.clone());

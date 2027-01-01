@@ -302,7 +302,11 @@ async fn tool(
     let run = async move {
         let _until_done = (known, busy);
         match answer.await {
-            Ok(output) => Json(ToolAnswer::Ok(output.value)).into_response(),
+            Ok(output) => Json(ToolAnswer::Ok {
+                value: output.value,
+                outcome: output.outcome.as_str().to_owned(),
+            })
+            .into_response(),
             // The status tells `once` whether another attempt makes sense.
             Err(error) => (
                 if error.retryable() || error.code.status() >= 500 {
@@ -313,6 +317,7 @@ async fn tool(
                 Json(ToolAnswer::Error {
                     code: error.code.to_string(),
                     message: error.message,
+                    hint: error.hint,
                 }),
             )
                 .into_response(),

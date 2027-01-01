@@ -269,6 +269,13 @@ export function initialSystemState() {
       'private',
     ),
     setting(
+      'plugins.check_updates',
+      'plugins',
+      'Look for new versions of plugins once a day.',
+      { type: 'boolean' },
+      true,
+    ),
+    setting(
       'threads.default_agent',
       'threads',
       'The agent a new thread uses when the request names none.',

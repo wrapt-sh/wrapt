@@ -54,6 +54,7 @@ const RULES = [
 
   // Exported event schemas: `drift` regenerates them and tests include them.
   ['docs/events/', RUST],
+  ['docs/self-hosting.md', RUST], // a test runs the SQL of the guide
   ['docs/', []],
   [/^[A-Z]+\.md$/, []],
 

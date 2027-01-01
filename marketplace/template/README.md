@@ -19,7 +19,7 @@ The files are Apache-2.0 (see `LICENSE`).
    ssh-keygen -t ed25519 -N '' -C 'my marketplace' -f marketplace-key
    ```
 
-   Put the public key line (`marketplace-key.pub`, without the comment if you like) into `marketplace.keys` of the index. The key list is only a proposal: an admin approves each key by its `SHA256:` fingerprint when adding the marketplace, and Wrapt verifies with the keys the admin approved, never with keys read from the index it is verifying. An index without keys is added as unsigned.
+   Put the public key line (`marketplace-key.pub`, without the comment if you like) into `marketplace.keys` of the index. The key list is only a proposal: an admin approves each key by its `SHA256:` fingerprint when adding the marketplace, and Wrapt verifies with the keys the admin approved, never with keys read from the index it is verifying. When an admin later approves new keys without one of the old ones, Wrapt forgets the number of the index it had. An index without keys is added as unsigned.
 
 2. **Write the plugin** in its own repository (or a directory of a monorepo): a `wrapt-plugin.json` valid for the SDK schema (see `plugins/sample-pack/`). Check it with `cargo xtask marketplace-check <marketplace-dir>`; entries whose `subdir` exists next to the index have their manifest checked too.
 
@@ -40,9 +40,11 @@ The files are Apache-2.0 (see `LICENSE`).
    scripts/pin.sh /path/to/plugin-repo --tag v0.1.0 --subdir plugins/sample-pack
    ```
 
-   (`WRAPT_DIR` points at the checkout; the script runs `cargo xtask marketplace-pin`.) Copy the printed `commit` and `sha256` into a new entry of `versions`. Add `compat` (`wrapt` range and `plugin_api`, which is `1`). Never change a published version's pin; yank it with `"yanked": true` and publish a new one.
+   (`WRAPT_DIR` points at the checkout; the script runs `cargo xtask marketplace-pin`.) Copy the printed `commit` and `sha256` into a new entry of `versions`. Add `compat` (`wrapt` range and `plugin_api`, which is `1`). Never change a published version's pin; yank it with `"yanked": true` and publish a new one. A version with a suffix, such as `1.1.0-rc.1`, is a test version: Wrapt installs it only for somebody who names it.
 
-5. **Sign the index** after every change, and commit the signature next to it:
+5. **Raise the number.** `serial` at the top of the index goes up with every change, by one or more. Wrapt refuses an index with a lower number than the one it has, and another index with the same number: so nobody can show your users an old list again, for example one with a version that you withdrew. A signed index must have a number. In an unsigned one it means nothing.
+
+6. **Sign the index** after every change, and commit the signature next to it:
 
    ```sh
    scripts/sign.sh marketplace-key
@@ -51,7 +53,7 @@ The files are Apache-2.0 (see `LICENSE`).
 
    The signature is detached, in the namespace `wrapt-marketplace`.
 
-6. **Add it to Wrapt.** As an admin:
+7. **Add it to Wrapt.** As an admin:
 
    ```sh
    wrapt marketplace add https://git.example/wrapt-plugins/marketplace.git

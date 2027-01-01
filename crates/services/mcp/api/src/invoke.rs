@@ -42,8 +42,9 @@ pub struct ToolInfo {
     /// `internet.fetch`; ADR-0012 §6): a read tool can still be an outside channel. Home's Ask
     /// leaves such tools out (ADR-0129).
     pub external_channel: bool,
-    /// Whether the tool is a service plugin's proxied tool (PL8): its arguments are forwarded to
-    /// the plugin's own service. Home's Ask leaves such tools out (ADR-0129).
+    /// Whether the tool is one of a plugin that the source does not believe (PL8): its arguments go
+    /// to somebody else's service or program. Home's Ask leaves such tools out (ADR-0129). `false`
+    /// for a tool of our own plugin that runs on this server ([`crate::ProxyTool::answers`]).
     pub proxied: bool,
 }
 

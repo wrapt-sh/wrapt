@@ -1,5 +1,6 @@
 {
   "$schema": "https://marketplace.example/schema/wrapt-marketplace.schema.json",
+  "serial": 1,
   "marketplace": {
     "id": "example-marketplace",
     "name": "Example Marketplace",

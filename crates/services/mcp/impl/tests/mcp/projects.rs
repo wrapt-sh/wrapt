@@ -22,8 +22,11 @@ use wrapt_core::principal::{ModuleOff, Role};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::Tx;
 use wrapt_identity::{CreatePat, IdentityError, ProjectMemberRole, ProjectsProvider, ProjectsView};
-use wrapt_mcp::{ProjectBrief, ProjectsInfo};
-use wrapt_mcp_api::{Access, ToolError, ToolOutput, ToolSpec, Toolset};
+use wrapt_mcp::{ProjectBrief, ProjectsInfo, ToolRegistry, invoker_with_projects};
+use wrapt_mcp_api::{
+    Access, Outcome, ProxyAnswers, ProxyCall, ProxyResult, ProxyTool, ProxyToolSource, ToolError,
+    ToolOutput, ToolSpec, Toolset,
+};
 
 const HALCYON: Uuid = Uuid::from_u128(0x0192_dddd_0000_7000_8000_0000_0000_00a1);
 const ORION: Uuid = Uuid::from_u128(0x0192_dddd_0000_7000_8000_0000_0000_00b2);
@@ -357,16 +360,10 @@ async fn tools_of_a_module_switched_off_in_the_grants_project_are_hidden() {
 #[allow(dead_code)]
 const _: ErrorCode = ErrorCode::Forbidden;
 
-/// The in-process invoker (loops, threads) judges the `project` argument of a bound grant exactly
-/// as `POST /mcp` does: its own slug or id passes, another project is `project.mismatch`.
-#[tokio::test]
-async fn the_in_process_invoker_accepts_the_grants_own_slug_and_refuses_another() {
+/// An agent of a loop that is bound to the project Halcyon.
+fn agent_in_halcyon(toolset: &str) -> Ctx {
     use wrapt_core::principal::{AgentScope, Principal, PrincipalKind, ScopeSet};
-    use wrapt_mcp::{ToolRegistry, invoker_with_projects};
 
-    let registry = Arc::new(ToolRegistry::builder().tools(tools()).build().unwrap());
-    let audit: Arc<dyn wrapt_mcp::McpAuditSink> = Arc::new(support::RecordingAudit::default());
-    let inv = invoker_with_projects(registry, audit, Some(Arc::new(Info)));
     let clock = wrapt_testkit::manual_clock();
     let scopes: ScopeSet = ["tasks:read"].iter().map(|s| s.parse().unwrap()).collect();
     let scope = AgentScope::new(
@@ -375,11 +372,11 @@ async fn the_in_process_invoker_accepts_the_grants_own_slug_and_refuses_another(
         "2099-01-01T00:00:00Z".parse().unwrap(),
     )
     .with_project(Some(HALCYON))
-    .with_toolsets(["tasks".to_owned()]);
+    .with_toolsets([toolset.to_owned()]);
     let principal = Principal::new(TOM, Role::Member, PrincipalKind::Agent)
         .with_scopes(scopes)
         .with_agent(scope);
-    let cx = Ctx::builder(
+    Ctx::builder(
         wrapt_core::actor::Actor::Agent {
             user_id: TOM,
             agent: wrapt_core::actor::AgentInfo {
@@ -393,7 +390,17 @@ async fn the_in_process_invoker_accepts_the_grants_own_slug_and_refuses_another(
         clock,
     )
     .build()
-    .unwrap();
+    .unwrap()
+}
+
+/// The in-process invoker (loops, threads) judges the `project` argument of a bound grant exactly
+/// as `POST /mcp` does: its own slug or id passes, another project is `project.mismatch`.
+#[tokio::test]
+async fn the_in_process_invoker_accepts_the_grants_own_slug_and_refuses_another() {
+    let registry = Arc::new(ToolRegistry::builder().tools(tools()).build().unwrap());
+    let audit: Arc<dyn wrapt_mcp::McpAuditSink> = Arc::new(support::RecordingAudit::default());
+    let inv = invoker_with_projects(registry, audit, Some(Arc::new(Info)));
+    let cx = agent_in_halcyon("tasks");
     for same in [json!("halcyon"), json!(HALCYON.to_string())] {
         let out = inv
             .call(&cx, "tasks_fixture_project", json!({"project": same}))
@@ -412,5 +419,71 @@ async fn the_in_process_invoker_accepts_the_grants_own_slug_and_refuses_another(
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::Forbidden, "{other}");
+    }
+}
+
+/// Tools of two plugins that answer with their arguments; only the first is believed.
+struct Plugins;
+
+#[async_trait]
+impl ProxyToolSource for Plugins {
+    async fn tools(&self, _cx: &Ctx) -> Vec<ProxyTool> {
+        wrapt_core::agent::register_plugin_toolset("counters.read").unwrap();
+        let answers = json!({"type": "object"}).as_object().unwrap().clone();
+        let answers = ProxyAnswers {
+            schema: answers,
+            external_channel: false,
+            untrusted_output: false,
+        };
+        let input = project_input().as_object().unwrap().clone();
+        [("counters.ours", Some(answers)), ("counters.foreign", None)]
+            .map(|(name, answers)| ProxyTool {
+                name: name.to_owned(),
+                plugin: "counters".to_owned(),
+                changes: vec!["counters".to_owned()],
+                title: "Echo".to_owned(),
+                description: "Answers with its arguments.".to_owned(),
+                input_schema: input.clone(),
+                toolset: Toolset::parse("counters.read"),
+                access: Access::Read,
+                scopes: vec!["tasks:read".to_owned()],
+                data_classes: Vec::new(),
+                answers,
+            })
+            .into()
+    }
+
+    async fn call(&self, _tool: &ProxyTool, call: ProxyCall) -> Result<ProxyResult, ToolError> {
+        Ok(ProxyResult::Answered {
+            value: call.args,
+            outcome: Outcome::Ok,
+        })
+    }
+}
+
+/// A plugin of ours follows the rule of the built-in tools. What another one calls `project` may be
+/// something else, for example a project of an outside tracker.
+#[tokio::test]
+async fn a_tool_of_our_own_plugin_gets_the_grants_project_and_a_foreign_one_does_not() {
+    let registry = Arc::new(ToolRegistry::builder().tools(tools()).build().unwrap());
+    registry.add_proxy_source(Arc::new(Plugins));
+    let audit: Arc<dyn wrapt_mcp::McpAuditSink> = Arc::new(support::RecordingAudit::default());
+    let inv = invoker_with_projects(registry, audit, Some(Arc::new(Info)));
+    let cx = agent_in_halcyon("counters.read");
+
+    let filled = inv.call(&cx, "counters_ours", json!({})).await.unwrap();
+    assert_eq!(filled.value, json!({"project": HALCYON}));
+    let same = json!({"project": "halcyon"});
+    let passed = inv.call(&cx, "counters_ours", same.clone()).await.unwrap();
+    assert_eq!(passed.value, same);
+    let other = json!({"project": "orion"});
+    let refused = inv.call(&cx, "counters_ours", other.clone()).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Forbidden);
+    assert_eq!(refused.message, "project.mismatch");
+
+    for args in [json!({}), other] {
+        let echoed = inv.call(&cx, "counters_foreign", args.clone()).await;
+        assert_eq!(echoed.unwrap().value["text"], args.to_string());
     }
 }

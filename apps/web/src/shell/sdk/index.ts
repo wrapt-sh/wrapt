@@ -84,6 +84,7 @@ export {
   usePerson,
 } from '../people/sdk';
 export type { PersonAvatarProps } from '../people/sdk';
+export { IntegrationLabel } from '../review/IntegrationLabel';
 export type { Person } from '../people/api';
 // Mail (ADR-0110): the compose dialog, the Sent panel and the email state, for CRM and Campaigns.
 export { ComposeEmailDialog, type ComposeEmailDialogProps } from '../mail/ComposeEmailDialog';

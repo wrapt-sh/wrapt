@@ -288,11 +288,28 @@ impl Asker {
     /// of modules that the plugin has no permission for: a list of tasks shows the names of the
     /// notes linked to them. Data classes and projects are limited as always.
     pub(super) fn cx_for_titles(&self, services: &Services) -> Result<Ctx, Refused> {
+        self.cx_as(services, self.with_own_scopes())
+    }
+
+    fn with_own_scopes(&self) -> Arc<Principal> {
         let mut principal = (*self.caller.principal).clone();
         if let Some(own) = &self.own {
             principal.scopes.clone_from(&own.scopes);
         }
-        self.cx_as(services, Arc::new(principal))
+        Arc::new(principal)
+    }
+
+    /// The agent that is asking as it reached the plugin, with its own scopes and the way it had
+    /// come. If the plugin were on that way, the next question for this agent would be cut to the
+    /// plugin again. Its policies are its own here as everywhere, so a change that needs a review
+    /// waits for one. Data classes and projects are limited as always.
+    fn as_it_came(&self) -> Arc<Principal> {
+        let mut principal = (*self.with_own_scopes()).clone();
+        if let Some(own) = &self.own {
+            principal.came_through.clone_from(&own.came_through);
+            principal.plugin_id.clone_from(&own.plugin_id);
+        }
+        Arc::new(principal)
     }
 
     /// The projects that exist for the caller. Whoever is asking hears of their own also where the
@@ -303,7 +320,10 @@ impl Asker {
     }
 
     /// The caller of something that other people will see, such as a proposal: it names the plugin
-    /// beside the person, unless an agent is asking right now, whose work it then is.
+    /// beside the person, unless an agent is asking right now, whose work it then is. The agent's
+    /// proposal comes from its thread or run, which the plugin may have no permission for, and is
+    /// applied with the rights it was filed with: so the agent keeps its scopes, as in the call
+    /// that reached the plugin.
     pub(super) fn cx_for_writing(
         &self,
         services: &Services,
@@ -326,6 +346,8 @@ impl Asker {
                 });
             }
             caller.principal = Arc::new(principal);
+        } else {
+            caller.principal = self.as_it_came();
         }
         let cx = caller.ctx(services.clock.clone());
         cx.map_err(|e| Refused::new(ErrorCode::Internal, e.to_string()))
@@ -411,8 +433,8 @@ impl Services {
 
 #[cfg(test)]
 mod tests {
-    use wrapt_core::id::UserId;
-    use wrapt_core::principal::{PrincipalKind, Role};
+    use wrapt_core::id::{GrantId, UserId};
+    use wrapt_core::principal::{AgentScope, PolicyKey, PrincipalKind, Role};
 
     use super::*;
 
@@ -424,6 +446,51 @@ mod tests {
             .with_scopes(all.collect())
             .with_data_classes(classes.iter().copied().collect())
             .with_projects(projects)
+    }
+
+    #[test]
+    fn the_proposal_of_an_agent_has_its_scopes_and_policies_and_no_more_projects() {
+        let [here, there] = [2, 3].map(uuid::Uuid::from_u128);
+        let now: Timestamp = "2027-01-01T12:00:00Z".parse().unwrap();
+        let thread = "TH-1".parse().unwrap();
+        let mut agent = AgentScope::new(GrantId::new(), thread, now);
+        agent.policies = WritePolicies::new().with(PolicyKey::Any, PolicyMode::Review);
+        let all = [DataClass::CrmPii, DataClass::Revenue];
+        let mut own = maya(
+            &["tasks:write", "threads:read"],
+            &all,
+            ProjectSet::list([here, there]),
+        );
+        own.kind = PrincipalKind::Agent;
+        own.agent = Some(agent);
+        // Another plugin asked ours for it.
+        let own = own.through_plugin("acme-sync");
+        let through = own
+            .clone()
+            .through_plugin("tasks")
+            .with_scopes(
+                maya(&["tasks:write"], &[], ProjectSet::Unscoped)
+                    .scopes
+                    .unwrap(),
+            )
+            .with_data_classes([DataClass::CrmPii].into_iter().collect())
+            .with_projects(ProjectSet::list([here]));
+        let clock = wrapt_core::time::ManualClock::new(now);
+        let cx = Ctx::system("test", Arc::new(clock));
+        let asker = Asker {
+            standing: Standing::Asking,
+            caller: Caller {
+                principal: Arc::new(through.clone()),
+                ..Caller::of(&cx)
+            },
+            own: Some(Arc::new(own.clone())),
+        };
+        let filed = asker.as_it_came();
+        assert_eq!(filed.came_through, ["acme-sync"]);
+        assert_eq!(filed.scopes, own.scopes);
+        assert_eq!(filed.agent, own.agent);
+        assert_eq!(filed.data_classes, through.data_classes);
+        assert_eq!(filed.projects, through.projects);
     }
 
     #[test]

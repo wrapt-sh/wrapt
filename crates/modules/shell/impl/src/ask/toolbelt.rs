@@ -1,7 +1,7 @@
 //! `AskToolbelt` (ADR-0129 decisions 2, 3 and 5): the gateway tools one Ask turn may use.
 //!
 //! * **The list** is what the invoker shows the turn's grant, kept only when the tool is
-//!   `Access::Read`, not an outside channel, not a service plugin's proxied tool, not one a run
+//!   `Access::Read`, not an outside channel, not a tool of somebody else's plugin, not one a run
 //!   with its grant cannot make answer (`UNREACHABLE`), and every class it declares is within the
 //!   run's classes. A call to any other name is refused before the gateway.
 //! * **Every step is checked**: before each tool call and each provider request (`admit`), the
@@ -348,14 +348,20 @@ impl Toolbelt for AskToolbelt {
         if self.halt_reason().is_some() {
             return failure("The answer was stopped; no more tools can be used.");
         }
-        let Some(info) = self.tools.iter().find(|t| t.wire_name == name) else {
+        if !self.tools.iter().any(|t| t.wire_name == name) {
             return failure(format!(
                 "Unknown tool `{name}`: it is not available to Ask."
             ));
-        };
+        }
         let seen = self.state().seen.clone();
         let Ok(agent) = self.checked(&seen).await else {
             return failure("The answer was stopped; no more tools can be used.");
+        };
+        // A plugin can stop being one of ours while the answer is written.
+        let now = self.init.deps.tools.tools(&agent).await;
+        let mut now = now.iter().filter(|t| t.wire_name == name);
+        let Some(info) = now.find(|t| offerable(t, &self.init.classes)) else {
+            return failure(format!("The tool `{name}` is no longer available to Ask."));
         };
         let graph = &self.init.deps.shell.graph;
         let from_args = sources::candidates(graph, &input);

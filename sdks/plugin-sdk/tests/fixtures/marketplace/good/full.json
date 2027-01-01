@@ -1,5 +1,6 @@
 {
   "$schema": "https://wrapt.example/schema/wrapt-marketplace.schema.json",
+  "serial": 12,
   "marketplace": {
     "id": "example-community",
     "name": "Example Community Plugins",

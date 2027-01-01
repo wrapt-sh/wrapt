@@ -305,10 +305,11 @@ impl PresetApplier for PluginPresets {
                 }
             }
         }
-        // Disable the rest, dependents first (the reverse of requires-first).
+        // Disable the rest, dependents first (the reverse of requires-first). A preset is about the
+        // plugins that come with the server: one that an administrator installed stays as it is.
         for id in order.iter().rev() {
             let view = all[id.as_str()];
-            if view.core || desired.contains(id.as_str()) {
+            if view.core || view.program.is_some() || desired.contains(id.as_str()) {
                 continue;
             }
             if view.state != PluginState::Enabled {

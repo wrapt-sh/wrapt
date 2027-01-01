@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
-use wrapt_authz::Visibility;
-use wrapt_core::principal::DataClass;
+use wrapt_authz::{Visibility, WriteDecision, agent_write_policy};
+use wrapt_core::principal::{DataClass, ModuleName, Scope, ScopeLevel};
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode, HasErrorCode, Timestamp};
 use wrapt_mcp_api::{ProxyCall, ProxyResult, ProxyTool, ToolError};
@@ -289,6 +289,19 @@ impl ServiceToolCallHandler {
                 .all(|(module, level)| scopes.grants_module(*module, *level))
             {
                 return Err(forbidden("the credential lacks a scope the tool requires"));
+            }
+            let denied = |module: ModuleName| {
+                let level = ScopeLevel::Write;
+                let scope = Scope::Module { module, level };
+                agent_write_policy(principal, scope) == WriteDecision::Deny
+            };
+            if modules
+                .iter()
+                .any(|(module, level)| *level != ScopeLevel::Read && denied(*module))
+            {
+                return Err(forbidden(
+                    "writes to a module the tool changes are denied by the grant's policy",
+                ));
             }
             if classes.iter().any(|c| !principal.data_classes.contains(*c)) {
                 return Err(forbidden(

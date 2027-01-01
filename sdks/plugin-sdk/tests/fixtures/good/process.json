@@ -63,7 +63,22 @@
     "mcp_tools": [
       {
         "name": "acme_counters.get",
+        "access": "read",
+        "scopes": [
+          "acme_counters:read",
+          "dc:revenue"
+        ]
+      },
+      {
+        "name": "acme_counters.list",
         "access": "read"
+      },
+      {
+        "name": "acme_counters.lower",
+        "access": "write",
+        "scopes": [
+          "acme_counters:write"
+        ]
       },
       "acme_counters.raise"
     ],
@@ -73,6 +88,9 @@
     ],
     "settings": [
       "acme_counters.step"
+    ],
+    "data_classes": [
+      "revenue"
     ]
   }
 }

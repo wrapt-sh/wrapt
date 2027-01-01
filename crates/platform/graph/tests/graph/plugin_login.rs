@@ -15,6 +15,7 @@ use wrapt_graph::{
 };
 use wrapt_plugin_db::plugins::{KeyPrefix, PluginRights, grant_roles, register};
 
+use crate::plugin_reads::{answers, own_registry};
 use crate::support::write::{new_gadget, restricted, wait_for_lock_waiter, widget};
 use crate::support::{GADGETS, GD, GraphDb, outbox_db, principal, user_ctx, user_id, widgets_tx};
 
@@ -183,37 +184,37 @@ async fn the_run_cannot_change_until_the_link_is_saved() {
 #[tokio::test]
 async fn the_life_of_a_record_needs_no_right_on_a_table() {
     let (g, db) = plugin().await;
+    let graph = Graph::of_plugin(own_registry(), answers(|_| Ok(None)));
     let (foreign, _) = widget(&g, "Loop").await;
     let mut t = tx(&db).await;
     let (a, b) = (new_gadget("One"), new_gadget("Two"));
     let (one, two) = (a.id, b.id);
     let only_alice = restricted(&[user_id("alice").as_uuid()], None);
-    g.graph.register_entity(&mut t, a).await.unwrap();
-    g.graph.register_entity(&mut t, b).await.unwrap();
-    g.graph
+    graph.register_entity(&mut t, a).await.unwrap();
+    graph.register_entity(&mut t, b).await.unwrap();
+    graph
         .set_acl(&mut t, one, &only_alice, DataClassSet::default())
         .await
         .unwrap();
-    g.graph
+    graph
         .sync_user_mentions(&mut t, two, "body", &[user_id("bob")])
         .await
         .unwrap();
     assert!(
-        g.graph
+        graph
             .link(&mut t, Access::System, from_run(one, foreign))
             .await
             .unwrap()
     );
-    let visible = g
-        .graph
+    let visible = graph
         .filter_visible(&mut t, &alice(), &[one, two, foreign])
         .await
         .unwrap();
     assert_eq!(visible.len(), 3);
-    let projects = g.graph.projects_of(&mut t, &[one, foreign]).await.unwrap();
+    let projects = graph.projects_of(&mut t, &[one, foreign]).await.unwrap();
     assert_eq!(projects.len(), 2);
     assert!(
-        g.graph
+        graph
             .entity_acl(&mut t, &alice(), &[foreign])
             .await
             .unwrap()
@@ -226,14 +227,31 @@ async fn the_life_of_a_record_needs_no_right_on_a_table() {
         source: LinkSource::User,
         anchor: None,
     };
-    assert!(g.graph.unlink(&mut t, Access::System, link).await.unwrap());
-    g.graph.archive(&mut t, one).await.unwrap();
-    g.graph.merge(&mut t, one, two).await.unwrap();
+    assert!(graph.unlink(&mut t, Access::System, link).await.unwrap());
+    graph.archive(&mut t, one).await.unwrap();
+    graph.merge(&mut t, one, two).await.unwrap();
     t.commit().await.unwrap();
+    // Everybody else hears of it, as from a module in the server.
+    let told: Vec<String> = query_scalar(
+        "SELECT DISTINCT type FROM events.outbox WHERE actor->>'user_id' = $1 ORDER BY 1",
+    )
+    .bind(user_id("alice").to_string())
+    .fetch_all(g.test.admin())
+    .await
+    .unwrap();
+    for event in [
+        "graph.entity.acl_changed",
+        "graph.entity.merged",
+        "graph.link.created",
+        "graph.link.deleted",
+        "graph.user.mentioned",
+    ] {
+        assert!(told.iter().any(|t| t == event), "{event}: {told:?}");
+    }
 
     // Not the record of somebody else, and no table.
     let mut t = tx(&db).await;
-    assert!(g.graph.archive(&mut t, foreign).await.is_err());
+    assert!(graph.archive(&mut t, foreign).await.is_err());
     drop(t);
     for table in ["graph.entity", "graph.link", "events.outbox", "jobs.job"] {
         let mut t = tx(&db).await;

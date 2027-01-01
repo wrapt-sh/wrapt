@@ -5,6 +5,9 @@
 
 #[path = "../support/mod.rs"]
 mod support;
+#[cfg(feature = "bundled-plugins")]
+#[path = "../support/tasks_form.rs"]
+mod tasks_form;
 
 mod api_sandbox;
 mod api_sandbox_internal;
@@ -15,6 +18,9 @@ mod egress_e2e;
 mod lima_runner;
 mod local_runner;
 mod loops_sandbox;
+#[cfg(feature = "bundled-plugins")]
+mod loops_tasks;
+mod loops_world;
 mod runner_admin;
 mod runner_cloud_app;
 mod runner_proxy;

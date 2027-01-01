@@ -588,6 +588,24 @@ A module with meaningful example content registers a demo triple next to its dev
 
 A plugin is published by listing it in a marketplace index (`wrapt-marketplace.json`) in a git repository. Copy `marketplace/template/` and follow its README: make an SSH key, write the plugin's `wrapt-plugin.json`, tag a release, pin it with `cargo xtask marketplace-pin --repo <dir> --tag <t> [--subdir <d>]` (it prints the commit and the `git archive` SHA-256), sign the index with `scripts/sign.sh`, and check it with `cargo xtask marketplace-check <dir>`. An administrator adds the marketplace with `wrapt marketplace add`, reviews the permissions with `wrapt plugin plan` and installs with `wrapt plugin install --approve <digest>`.
 
+**The number.** `serial` at the top of the index goes up with every change. Wrapt keeps the number of the last list and refuses a lower one (`index_older`) and another list with the same one (`index_number_reused`). A signed index must have a number.
+
+**When people see a new version.** A server reads each index once a day, or when an administrator chooses _Refresh_. It then says at the installed plugin that there is a newer version, or that the installed one was withdrawn (`yanked`). It installs nothing by itself, and new keys wait for the administrator.
+
+**Test versions.** A version with a suffix (`1.1.0-rc.1`) is installed only when somebody names it. Nobody is offered one as an update.
+
+**An index may be newer than the Wrapt that reads it.** A server takes what it understands:
+
+| Where something unknown stands | What the server does |
+|---|---|
+| Top level, `marketplace`, `owner` | Ignores it. So a field that restricts something must never be added there |
+| In a version: a field, or a value it does not know | Does not offer that version. Asked for it by name, it answers `version_needs_newer_wrapt` |
+| In a plugin, outside its versions | Does not offer the plugin. If it is installed, it keeps running |
+| The name of a platform in `archives` | Ignores that package. The other packages of the version count |
+| No id, an id or a version twice, not JSON, larger than 2 MiB | Refuses the whole index and keeps the one it has |
+
+`cargo xtask marketplace-check` is strict instead: it refuses everything it does not know, so a mistake in a name is found before you sign.
+
 What happens at install depends on the tier:
 
 - **Content** (skins, template packs, skill packs, harnesses): the server verifies the pin and hash, extracts the archive to the plugin store and records the install. Nothing to build.
@@ -686,6 +704,10 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 **Settings.** Register your own with `setting` and list its key in `permissions.settings`; administrators change it where they change Wrapt's. Wrapt checks a value against the JSON Schema of your type. To read a setting of Wrapt or of another plugin, register it with `uses_setting` and list it in `uses.settings`. Values and changes are delivered to the program, and `Host::settings` reads them. A key you did not register is an error, not an empty value.
 
 **Contracts.** Wrapt and other plugins can call your plugin through a trait of an `-api` crate with `#[wrapt_core::contract(remote = "…")]`. Register it with `contract_with` and name the methods that may be called: those that only read, and those that write. List the contract with its major version in `provides.contracts`. Its name is your plugin's name (`counters`) or begins with it (`counters_import`), so nobody can answer in the place of another plugin.
+
+**Agent tools.** An agent needs for a tool all the scopes and data classes in your `permissions`, and nobody uses a tool that asks for more than it should. Without a word about it, and with a permission that no agent can have, such as `people:read`, no agent sees the tool. So say in the manifest what is enough: `{ "name": "counters.list", "access": "read", "scopes": ["counters:read"] }`. It names at least your own module with `read` or `write`, and only what your `permissions` have; an administrator approves it. Whether an agent may make a change at once or needs a review is decided by its rule for your own module, whatever else the tool needs. An agent that may not write to one of the modules the tool needs for writing may not use it. Answer with what the caller in `Ctx` may see. What a tool answers reaches the agent marked as somebody else's words. Only the answers of Wrapt's own plugins, from a marketplace of ours, are passed on as they are, when they fit the output schema of the tool. The same holds for errors: of any other plugin an agent gets the code only, and your message and hint go into the log of your plugin.
+
+**Projects.** An administrator of a project can switch your plugin off for that project, as for the modules of Wrapt. Your agent tools then say so, and the choice is kept when your plugin is removed and comes back.
 
 **Events of others.** Name each event of Wrapt or of another plugin that you read with `reads_event` and the version of its content you understand, and list it in `permissions.events_consume`. It arrives as it was written. In another version `Event::known` is false; answer with `HandlerError::unsupported`, and the event waits with the failed ones until an administrator replays it, for example after an update of your plugin.
 

@@ -1,9 +1,8 @@
 //! Tasks read tools through the assembled gateway: profiles, visibility and lossless budgets.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-#[path = "../../../../modules/tasks/impl/tests/tasks/support/files.rs"]
-mod files;
 use crate::support;
+use crate::tasks_form::{self, Tasks};
 
 use axum::{
     body::Body,
@@ -20,7 +19,6 @@ use wrapt_core::{
 };
 use wrapt_http::{HttpApp, ratelimit::RateQuota};
 use wrapt_tasks_api::{Task, TasksService};
-use wrapt_testkit::TestDb;
 
 const HOST: &str = "localhost:5173";
 const SANDBOX_HOST: &str = "localhost:8081";
@@ -30,12 +28,13 @@ struct World {
     app: HttpApp,
     sandbox: HttpApp,
     token: String,
+    form: Tasks,
     tasks: Arc<dyn TasksService>,
 }
 
 impl World {
     async fn new(role: ProcessRole) -> Self {
-        let test = TestDb::new().await.unwrap();
+        let test = tasks_form::database().await;
         support::grant_platform_roles(&test).await;
         let mut cfg = support::config(
             &test,
@@ -60,20 +59,8 @@ impl World {
             .await
             .unwrap();
         support::load_fixture_people(&t).await;
-        let p = &t.app.platform;
-        let tasks = wrapt_tasks::service(wrapt_tasks::TasksDeps {
-            db: p.db.clone(),
-            graph: p.graph.clone(),
-            events: p.events.clone(),
-            people: Arc::new(p.identity.clone()),
-            zones: wrapt_shell::time_zones(p.db.clone(), p.identity.clone(), p.zone_cache.clone()),
-            files: Arc::new(files::TestFiles::default()),
-            settings: p.settings.clone(),
-            clock: p.clock.clone(),
-            github: p.github_api(),
-            directory: std::sync::Arc::new(p.projects.clone()),
-            directory_reads: None,
-        });
+        let form = Tasks::start(&t).await;
+        let tasks = form.service(&t);
         let app = support::http_app(&t);
         let sandbox = wrapt_app::http::sandbox_app(&t.app).unwrap();
         let token = pat(&t, MAYA).await;
@@ -82,6 +69,7 @@ impl World {
             app,
             sandbox,
             token,
+            form,
             tasks,
         }
     }
@@ -148,6 +136,24 @@ impl World {
         )
         .await
     }
+    /// The keys of `count` new notes of `task`; none where the plugin that has notes is missing.
+    async fn attach_notes(&self, task: &Task, count: usize) -> Vec<Value> {
+        let mut keys = Vec::new();
+        if !tasks_form::HAS_NOTES {
+            return keys;
+        }
+        let space = json!({"name":"Fictional context","kind":"workspace"});
+        let space = self.rest("/api/v1/notes/spaces", space).await;
+        for i in 0..count {
+            let note = json!({"space_id":space["id"],"title":format!("Context {i:02}")});
+            let key = self.rest("/api/v1/notes", note).await["key"].clone();
+            let attach = format!("/api/v1/notes/{}:attach", key.as_str().unwrap());
+            self.rest(&attach, json!({"target":task.key})).await;
+            keys.push(key);
+        }
+        keys
+    }
+
     async fn rest(&self, path: &str, body: Value) -> Value {
         // Personal views require harness:write, which the default CLI PAT holds.
         let request = Request::builder()
@@ -183,6 +189,13 @@ fn error_code(body: &Value) -> String {
 }
 fn chars(value: &Value) -> usize {
     serde_json::to_string(value).unwrap().chars().count()
+}
+
+/// The same file in both forms.
+fn snapshot(name: &str, value: &Value) {
+    insta::with_settings!({prepend_module_to_snapshot => false}, {
+        insta::assert_json_snapshot!(name, value);
+    });
 }
 
 #[tokio::test]
@@ -228,11 +241,21 @@ async fn tools_list_profiles_and_default_pat_snapshots() {
                 ]
                 .contains(&n.as_str())
         }));
-        insta::assert_json_snapshot!(name, body["result"]);
+        let mut listed = body["result"].clone();
+        // The server's own tools come in the order of their code, those of a program by name.
+        let tools = listed["tools"].as_array_mut().unwrap();
+        tools.sort_by_key(|tool| {
+            let name = tool["name"].as_str().unwrap();
+            name.starts_with("tasks_").then(|| name.to_owned())
+        });
+        snapshot(name, &listed);
     }
     let body = body_json(send(&w.app, list(HOST, Some(&w.token)), None).await).await;
     assert!(tool_names(&body).contains(&"tasks_get".to_owned()));
-    insta::assert_json_snapshot!("tasks_default_pat", body["result"]);
+    // It has the tools of every other plugin too.
+    if tasks_form::HAS_NOTES {
+        snapshot("tasks_default_pat", &body["result"]);
+    }
     // The existing core-only helper's profile remains useful and sees no Tasks tools.
     let core = mcp::agent(&w.t, TOM, "core-only").await;
     let body = body_json(
@@ -624,23 +647,7 @@ async fn get_fields_children_visible_relations_provenance_and_branch_name() {
         )
         .await
         .unwrap();
-    let space = w
-        .rest(
-            "/api/v1/notes/spaces",
-            json!({"name":"Fictional product","kind":"workspace"}),
-        )
-        .await;
-    let note = w
-        .rest(
-            "/api/v1/notes",
-            json!({"space_id":space["id"],"title":"Checkout notes"}),
-        )
-        .await;
-    w.rest(
-        &format!("/api/v1/notes/{}:attach", note["key"].as_str().unwrap()),
-        json!({"target":task.key}),
-    )
-    .await;
+    let notes = w.attach_notes(&task, 1).await;
     let result = w.call("tasks_get", json!({"key":task.key})).await;
     let data = ok_content(&result);
     for field in [
@@ -671,7 +678,8 @@ async fn get_fields_children_visible_relations_provenance_and_branch_name() {
     );
     assert_eq!(data["sub_tasks"][0]["key"], child.key);
     assert_eq!(data["relations"][0]["kind"], "relates_to");
-    assert_eq!(data["attached_notes"][0]["key"], note["key"]);
+    let attached = data["attached_notes"].as_array().unwrap();
+    assert!(attached.iter().map(|n| &n["key"]).eq(&notes), "{data}");
     assert!(data["links"].as_array().unwrap().len() <= 50);
     assert!(data.get("activity").is_none() && data.get("prs").is_none());
     let branch = w.call("tasks_branch_name", json!({"key":task.key})).await;
@@ -725,27 +733,11 @@ async fn pull_request_links_validate_the_url_and_get_lists_code_links() {
 async fn get_keeps_all_small_children_and_attached_notes_but_caps_graph_links() {
     let w = World::new(ProcessRole::Server).await;
     let task = w.create("Fictional parent", json!({})).await;
-    let space = w
-        .rest(
-            "/api/v1/notes/spaces",
-            json!({"name":"Fictional context","kind":"workspace"}),
-        )
-        .await;
     for i in 0..51 {
         w.create(&format!("Child {i:02}"), json!({"parent":task.key}))
             .await;
-        let note = w
-            .rest(
-                "/api/v1/notes",
-                json!({"space_id":space["id"],"title":format!("Context {i:02}")}),
-            )
-            .await;
-        w.rest(
-            &format!("/api/v1/notes/{}:attach", note["key"].as_str().unwrap()),
-            json!({"target":task.key}),
-        )
-        .await;
     }
+    let notes = w.attach_notes(&task, 51).await;
     let body = w.call("tasks_get", json!({"key":task.key})).await;
     let result = ok_content(&body);
     assert_eq!(
@@ -753,7 +745,7 @@ async fn get_keeps_all_small_children_and_attached_notes_but_caps_graph_links() 
             result["sub_tasks"].as_array().unwrap().len(),
             result["attached_notes"].as_array().unwrap().len()
         ),
-        (51, 51)
+        (51, notes.len())
     );
     assert_eq!(result["links"].as_array().unwrap().len(), 50);
     assert!(chars(result) <= BUDGET);
@@ -908,9 +900,7 @@ async fn write_tools_apply_and_replay_for_agents_and_pats_with_body_reuse_refuse
                 if name == "tasks_create" {
                     assert_eq!(channel, "mcp");
                 }
-                wrapt_testkit::events::drain(&w.t.app.platform.events, w.t.test.db())
-                    .await
-                    .unwrap();
+                w.form.drain(&w.t).await;
                 let activity:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM events.activity WHERE subject_ref=$1 AND actor->>'type'='agent')").bind(key).fetch_one(w.t.test.admin()).await.unwrap();
                 assert!(activity);
             }
@@ -1382,13 +1372,7 @@ async fn update_description_and_link_follow_every_policy_and_review_rest_preserv
                     assert_eq!(payload["patch"], args["patch"]);
                     assert_eq!(payload["changes"][0]["before"], task.title);
                 }
-                let report = wrapt_testkit::events::drain(&w.t.app.platform.events, w.t.test.db())
-                    .await
-                    .unwrap();
-                assert!(
-                    report.parked.values().all(|count| *count == 0) && report.blocked.is_empty(),
-                    "{report:?}"
-                );
+                w.form.drain(&w.t).await;
                 let inbox:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shell.inbox_item WHERE type_id='review.request' AND source_ref=$1)").bind(proposal).fetch_one(w.t.test.admin()).await.unwrap();
                 assert!(inbox);
                 let request = Request::builder()
@@ -1431,9 +1415,7 @@ async fn update_description_and_link_follow_every_policy_and_review_rest_preserv
                     assert_eq!(actor["agent"]["grant_id"], json!(agent.grant_id));
                     assert_eq!(actor["user_id"], json!(TOM));
                 }
-                wrapt_testkit::events::drain(&w.t.app.platform.events, w.t.test.db())
-                    .await
-                    .unwrap();
+                w.form.drain(&w.t).await;
                 let activity:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM events.activity WHERE subject_ref=$1 AND actor->>'type'='agent')").bind(&task.key).fetch_one(w.t.test.admin()).await.unwrap();
                 assert!(activity);
             }
@@ -1675,6 +1657,7 @@ async fn two_projects(w: &World) -> (uuid::Uuid, uuid::Uuid) {
         .await
         .unwrap();
     platform.identity.evict_cached_all();
+    w.form.knows_the_settings(&w.t).await;
     w.create("In alpha", json!({"project":"alpha"})).await;
     w.create("In beta", json!({"project":"beta"})).await;
     (ids[0].as_uuid(), ids[1].as_uuid())

@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::support;
+use crate::tasks_form::{self, Tasks};
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use support::integrations::{
     Api, Github, WEBHOOK_SECRET, borrowed, master_key, pull_request, sign,
 };
 use support::realtime::{free_addr, serving_app};
+use support::spec::Spec;
 use support::{TestApp, raw};
 use wiremock::matchers::{body_string_contains, header as header_is, method, path};
 use wiremock::{Mock, Request, Respond, ResponseTemplate};
@@ -47,7 +49,19 @@ async fn serve(github: &Github, number: u64, first: Value) -> Served {
     served
 }
 
-async fn drain(t: &TestApp) {
+/// The server with `settings` and Tasks in it.
+async fn server(settings: &[(String, String)]) -> (Api, Tasks) {
+    let test = tasks_form::database().await;
+    support::grant_platform_roles(&test).await;
+    let config = support::config(&test, &borrowed(settings));
+    let t = Box::pin(support::realtime::app_from_config(test, config, true)).await;
+    let tasks = Tasks::start(&t).await;
+    let mut api = Api::from_app(t).await;
+    api.spec = Spec::new(&tasks.document(&api.t));
+    (api, tasks)
+}
+
+async fn drain(t: &TestApp, tasks: &Tasks) {
     // Jobs and events feed each other (a delivery is a job, its outbox event a consumer's
     // work): drain until a round finds nothing.
     for _ in 0..4 {
@@ -58,11 +72,7 @@ async fn drain(t: &TestApp) {
         )
         .await
         .unwrap();
-        let report = wrapt_testkit::events::drain(&t.app.platform.events, t.test.db())
-            .await
-            .unwrap();
-        assert!(report.parked.values().all(|n| *n == 0), "{report:?}");
-        assert!(report.blocked.is_empty(), "{report:?}");
+        tasks.drain(t).await;
     }
 }
 
@@ -184,7 +194,7 @@ async fn a_pull_request_delivery_links_the_task_moves_it_to_in_review_and_the_me
     let mut settings = github.settings(&master_key());
     settings.push(("WRAPT__SERVER__LISTEN".to_owned(), listen.to_string()));
     settings.push(("WRAPT__SERVER__HOOKS_LISTEN".to_owned(), hooks.to_string()));
-    let api = Api::new(&borrowed(&settings)).await;
+    let (api, tasks) = server(&settings).await;
     let t = &api.t;
     let key = new_task(&api, "Widget rollout").await;
     assert_eq!(status_of(&api, &key).await, "todo");
@@ -197,7 +207,7 @@ async fn a_pull_request_delivery_links_the_task_moves_it_to_in_review_and_the_me
     serving_app(&t.app, listen, false, Duration::from_millis(50), |_| async {
         let token = github_token(t).await;
         assert_eq!(deliver(hooks, &token, "dlv-open", &event("opened", 8)).await, 202);
-        drain(t).await;
+        drain(t, &tasks).await;
         assert_eq!(status_of(&api, &key).await, "in_review");
         let links = code_links(&api, &key).await;
         assert_eq!(links.len(), 1, "{links:?}");
@@ -234,7 +244,7 @@ async fn a_pull_request_delivery_links_the_task_moves_it_to_in_review_and_the_me
         merged["updated_at"] = json!("2026-10-27T10:00:00Z");
         *served.0.lock().unwrap() = merged;
         assert_eq!(deliver(hooks, &token, "dlv-close", &event("closed", 8)).await, 202);
-        drain(t).await;
+        drain(t, &tasks).await;
         assert_eq!(status_of(&api, &key).await, "done");
         let links = code_links(&api, &key).await;
         assert_eq!(links[0]["state"], "merged", "{links:?}");
@@ -255,7 +265,7 @@ async fn a_pull_request_a_thread_links_becomes_a_thread_code_link_of_its_task() 
     ] {
         settings.push((k.to_owned(), v.to_owned()));
     }
-    let api = Api::new(&borrowed(&settings)).await;
+    let (api, tasks) = server(&settings).await;
     let t = &api.t;
     enable(t).await;
     // No server runs here, so connect the configured installation as startup would.
@@ -323,7 +333,7 @@ async fn a_pull_request_a_thread_links_becomes_a_thread_code_link_of_its_task() 
         .as_str()
         .unwrap()
         .to_owned();
-    drain(t).await;
+    drain(t, &tasks).await;
     assert!(code_links(&api, &key).await.is_empty());
 
     api.check(
@@ -337,7 +347,7 @@ async fn a_pull_request_a_thread_links_becomes_a_thread_code_link_of_its_task() 
         201,
     )
     .await;
-    drain(t).await;
+    drain(t, &tasks).await;
     let links = code_links(&api, &key).await;
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(links[0]["number"], 7);
@@ -414,7 +424,7 @@ async fn a_persons_own_github_connection_attributes_the_pull_request_without_an_
     ] {
         settings.push((format!("WRAPT__INTEGRATIONS__GITHUB__{k}"), v));
     }
-    let api = Api::new(&borrowed(&settings)).await;
+    let (api, tasks) = server(&settings).await;
     let t = &api.t;
     connect_maya_github(&api, &github).await;
     let key = new_task(&api, "Widget rollout").await;
@@ -435,7 +445,7 @@ async fn a_persons_own_github_connection_attributes_the_pull_request_without_an_
                 deliver(hooks, &token, "dlv-own", &event("opened", 8)).await,
                 202
             );
-            drain(t).await;
+            drain(t, &tasks).await;
             // No tasks.github.people setting exists: the actor comes from Maya's own connection.
             let actors: Vec<Value> = sqlx::query_scalar(
             "SELECT actor FROM events.activity WHERE subject_ref = $1 AND summary LIKE '%PR #8%'",
