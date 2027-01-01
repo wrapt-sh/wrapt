@@ -67,6 +67,7 @@ pub use binding::{binding, repo_config};
 pub(crate) use binding::{build_binding_with, pins_of};
 pub use commands::{commands, commands_as, commands_for, sandbox_command};
 pub use credentials::credentials;
+pub(crate) use driver::body_of;
 pub use driver::{ack_driver_command, driver_commands};
 pub(crate) use events::open_approval;
 pub use events::{MAX_BATCH, ingest};

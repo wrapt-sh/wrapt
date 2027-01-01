@@ -89,9 +89,30 @@ impl Service {
             .await
     }
 
+    /// Queues a chat message for the agent: a `send` that names the message (its `seq`), so that it
+    /// moves along when the generation changes before a driver fetched it (`service::waiting`).
+    pub(crate) async fn enqueue_message(
+        &self,
+        tx: &mut Tx,
+        cx: &Ctx,
+        thread: Uuid,
+        message: i64,
+        body: &DriverCommandBody,
+    ) -> Result<(), Failure> {
+        self.insert_command(
+            tx,
+            cx,
+            thread,
+            body.kind(),
+            &payload_of(body)?,
+            Some(message),
+        )
+        .await
+    }
+
     /// The caller may talk to the agent: member (owner or collaborator), not an agent, and the
     /// thread has a driver to take the command.
-    fn may_talk(
+    pub(crate) fn may_talk(
         &self,
         cx: &Ctx,
         row: &ThreadRow,
@@ -193,6 +214,24 @@ impl Service {
             }
         }
         self.check_named_in(tx, &row, files).await?;
+        let mut row = row;
+        let input = PostMessage { text, ..input };
+        self.store_message(tx, cx, &mut row, input, files, None)
+            .await
+    }
+
+    /// Stores a checked message in the chat and queues it for the agent. `resend_of` is the
+    /// message it repeats, which already named the files.
+    pub(crate) async fn store_message(
+        &self,
+        tx: &mut Tx,
+        cx: &Ctx,
+        row: &mut ThreadRow,
+        input: PostMessage,
+        files: &[AttachmentFact],
+        resend_of: Option<i64>,
+    ) -> Result<(MessagePosted, Vec<Appended>), Failure> {
+        let text = input.text;
         let now = cx.now();
         let by = cx.principal().user_id.as_uuid();
         let generation: i64 =
@@ -207,6 +246,9 @@ impl Service {
         }
         if !files.is_empty() {
             data["attachments"] = event_attachments(files);
+        }
+        if let Some(message) = resend_of {
+            data["resend_of"] = json!(message);
         }
         // Stored at once, so the sender sees the message before the agent does.
         let message = chat::append(
@@ -225,18 +267,18 @@ impl Service {
             },
         )
         .await?;
-        self.record_attachments(tx, &row, message.seq, now, files)
-            .await?;
+        if resend_of.is_none() {
+            self.record_attachments(tx, row, message.seq, now, files)
+                .await?;
+        }
         let mut appended = vec![message.clone()];
-        let mut row = row;
-        self.title_from_first_message(tx, cx, &mut row, &text)
-            .await?;
+        self.title_from_first_message(tx, cx, row, &text).await?;
         let queued = row.driver == DriverMode::Console;
         if queued {
             appended.push(
                 self.append_note(
                     tx,
-                    &row,
+                    row,
                     now,
                     "console.queued",
                     "Console has the agent; your message will be sent when it is idle.",
@@ -244,10 +286,11 @@ impl Service {
                 .await?,
             );
         }
-        self.enqueue_body(
+        self.enqueue_message(
             tx,
             cx,
             row.id,
+            message.seq,
             &DriverCommandBody::Send {
                 text,
                 refs: input.refs,
@@ -266,7 +309,7 @@ impl Service {
         let seq = u64::try_from(message.seq).map_err(unavailable)?;
         self.emit(
             tx,
-            &row,
+            row,
             "threads.message.posted",
             &MessagePostedV1 {
                 seq,

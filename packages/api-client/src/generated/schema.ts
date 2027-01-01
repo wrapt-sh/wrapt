@@ -12146,6 +12146,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/threads/{key}/messages/{seq}:resend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Sends a message again that may not have reached the agent because its container stopped
+     *     (the chat's `message.undelivered` note), as a new message with `resend_of`. Resumes the thread
+     *     if it is suspended. `409` when the message is on its way, arrived or was already sent again.
+     */
+    post: operations['threads_resend_message'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/threads/{key}/previews': {
     parameters: {
       query?: never;
@@ -65974,6 +65995,32 @@ export interface operations {
     };
     responses: {
       /** @description The message was stored */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MessagePosted'];
+        };
+      };
+      default: components['responses']['Problem'];
+    };
+  };
+  threads_resend_message: {
+    parameters: {
+      query?: never;
+      header?: {
+        'Idempotency-Key'?: string | null;
+      };
+      path: {
+        key: string;
+        seq: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The message was stored again */
       201: {
         headers: {
           [name: string]: unknown;

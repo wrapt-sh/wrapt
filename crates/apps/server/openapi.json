@@ -46414,6 +46414,61 @@
         }
       }
     },
+    "/api/v1/threads/{key}/messages/{seq}:resend": {
+      "post": {
+        "tags": [
+          "threads"
+        ],
+        "summary": "Sends a message again that may not have reached the agent because its container stopped\n(the chat's `message.undelivered` note), as a new message with `resend_of`. Resumes the thread\nif it is suspended. `409` when the message is on its way, arrived or was already sent again.",
+        "operationId": "threads_resend_message",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The message was stored again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagePosted"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
     "/api/v1/threads/{key}/previews": {
       "get": {
         "tags": [

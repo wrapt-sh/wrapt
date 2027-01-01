@@ -22,7 +22,8 @@ pub(crate) const CHANNEL: &str = "threads_driver_commands";
 const RECHECK: Duration = Duration::from_secs(2);
 const LIMIT: i64 = 100;
 
-fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsError> {
+/// A stored command's body.
+pub(crate) fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsError> {
     let mut object = match payload {
         Value::Object(map) => map.clone(),
         _ => serde_json::Map::new(),
@@ -32,7 +33,9 @@ fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsErro
 }
 
 /// The unacknowledged commands of generation `query.generation` after `query.after`, oldest
-/// first. A command is delivered again until it is acknowledged. With `wait` and nothing to
+/// first. A command is delivered again until it is acknowledged, and marked as fetched with the
+/// first delivery: a message nobody fetched moves along when the generation changes
+/// (`service::waiting`). With `wait` and nothing to
 /// deliver the call holds until a command is queued (`NOTIFY threads_driver_commands`),
 /// re-checking every two seconds, and answers an empty list when the wait ends.
 ///
@@ -92,6 +95,7 @@ async fn pending(
     retry_tx(&deps.db, SCHEMA, &cx, &RetryPolicy::default(), |tx| {
         let sandbox = sandbox.to_owned();
         let generation = query.generation;
+        let now = cx.now();
         Box::pin(async move {
             let (row, sb) = locate(tx, &sandbox, false).await?;
             fence(&sb, generation)?;
@@ -128,7 +132,7 @@ async fn pending(
             let rows = sqlx::query(
                 "SELECT seq, generation, kind, payload FROM threads.driver_command
                  WHERE thread_id = $1 AND generation = $2 AND seq > $3 AND acked_at IS NULL
-                 ORDER BY seq LIMIT $4",
+                 ORDER BY seq LIMIT $4 FOR UPDATE",
             )
             .bind(row.id)
             .bind(sb.generation)
@@ -137,18 +141,34 @@ async fn pending(
             .fetch_all(&mut **tx)
             .await?;
             let mut out = Vec::with_capacity(rows.len());
+            let mut seqs = Vec::with_capacity(rows.len());
             for r in rows {
                 let kind: String = r.try_get("kind")?;
                 let payload: Value = r.try_get("payload")?;
                 if plan_state.is_none() && kind == "send" && payload["plan"] == Value::Bool(true) {
                     break;
                 }
+                let seq: i64 = r.try_get("seq")?;
+                seqs.push(seq);
                 out.push(DriverCommand {
-                    seq: u64::try_from(r.try_get::<i64, _>("seq")?).map_err(unavailable)?,
+                    seq: u64::try_from(seq).map_err(unavailable)?,
                     generation: u64::try_from(r.try_get::<i64, _>("generation")?)
                         .map_err(unavailable)?,
                     body: body_of(&kind, &payload)?,
                 });
+            }
+            // In the transaction that hands them out, on rows it holds: the generation cannot
+            // change between the two (a move of the messages waits for these rows).
+            if !seqs.is_empty() {
+                sqlx::query(
+                    "UPDATE threads.driver_command SET fetched_at = $3
+                     WHERE thread_id = $1 AND seq = ANY($2) AND fetched_at IS NULL",
+                )
+                .bind(row.id)
+                .bind(&seqs)
+                .bind(now)
+                .execute(&mut **tx)
+                .await?;
             }
             Ok::<_, Failure>(out)
         })

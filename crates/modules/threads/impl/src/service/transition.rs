@@ -30,6 +30,9 @@ pub(crate) struct Extra {
     /// A state report from the control plane is not a request: the decision's desired state is
     /// not applied (the thread already asked for what the report confirms).
     pub(crate) keep_desired: bool,
+    /// The idle rule suspends the thread, not a person: a message that waits resumes it once the
+    /// container is down. Any other suspend or stop keeps the thread down.
+    pub(crate) messages_wake: bool,
 }
 
 /// What a transition did.
@@ -62,6 +65,9 @@ impl Service {
             ))
         })?;
         self.apply(tx, cx, row, &decision, extra).await?;
+        if matches!(input, Input::SuspendRequested | Input::StopRequested) {
+            self.set_wakes(tx, row.id, extra.messages_wake).await?;
+        }
         let changed = self.finish_apply(tx, cx, row, &before, &decision).await?;
         // The one place every status change of a thread passes: a loop run's ending is reported
         // to Loops from here (AG6d D8). The host's own stop (`loop_run_ended`) is not an ending.
@@ -341,6 +347,8 @@ impl Service {
         let Some(generation) = generation else {
             return Ok(None);
         };
+        self.carry_messages(tx, row, generation, desired, now)
+            .await?;
         // The driver that asked is gone with the old generation: its open approvals can never
         // be answered.
         sqlx::query(
