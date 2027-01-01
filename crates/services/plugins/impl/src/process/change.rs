@@ -604,9 +604,12 @@ impl Plugins {
             },
         };
         match done {
-            Ok(outcome) => {
+            Ok(mut outcome) => {
                 drop(state);
                 programs.wake(id);
+                if let InstallOutcome::Installed { plugin } = &mut outcome {
+                    self.add_program(cx, plugin).await;
+                }
                 Ok(outcome)
             }
             Err(error) => {

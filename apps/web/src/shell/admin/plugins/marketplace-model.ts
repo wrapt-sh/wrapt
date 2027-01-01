@@ -140,6 +140,7 @@ export function dependencyLine(d: InstallPlan['dependencies'][number]): string {
 
 export const TIER_LABEL: Record<string, string> = {
   native: 'Native tier',
+  process: 'Process tier',
   service: 'Service tier',
   content: 'Content tier',
 };

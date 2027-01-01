@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use wrapt_db::{RetryPolicy, retry_tx};
 use wrapt_threads_api::internal::{
-    DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery, DriverCommandsResponse,
+    ACK_STALE_GENERATION, DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery,
+    DriverCommandsResponse,
 };
 use wrapt_threads_api::{CommandOutcome, DriverCommandKind, ThreadId, ThreadsError};
 
@@ -22,7 +23,8 @@ pub(crate) const CHANNEL: &str = "threads_driver_commands";
 const RECHECK: Duration = Duration::from_secs(2);
 const LIMIT: i64 = 100;
 
-fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsError> {
+/// A stored command's body.
+pub(crate) fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsError> {
     let mut object = match payload {
         Value::Object(map) => map.clone(),
         _ => serde_json::Map::new(),
@@ -32,9 +34,15 @@ fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, ThreadsErro
 }
 
 /// The unacknowledged commands of generation `query.generation` after `query.after`, oldest
-/// first. A command is delivered again until it is acknowledged. With `wait` and nothing to
+/// first. A command is delivered again until it is acknowledged, and marked as fetched with the
+/// first delivery: a message nobody fetched moves along when the generation changes
+/// (`service::waiting`). With `wait` and nothing to
 /// deliver the call holds until a command is queued (`NOTIFY threads_driver_commands`),
 /// re-checking every two seconds, and answers an empty list when the wait ends.
+///
+/// **A machine that is to stop gets no message.** Its runner asks until it has stopped, and in
+/// the generation of the stop, which the driver does not belong to: it refuses what it gets. The
+/// messages wait for the next machine, also when a resume overtakes the stop.
 ///
 /// # Errors
 /// `StaleGeneration` (also while waiting, when the generation moves on), `NotFound`.
@@ -92,6 +100,7 @@ async fn pending(
     retry_tx(&deps.db, SCHEMA, &cx, &RetryPolicy::default(), |tx| {
         let sandbox = sandbox.to_owned();
         let generation = query.generation;
+        let now = cx.now();
         Box::pin(async move {
             let (row, sb) = locate(tx, &sandbox, false).await?;
             fence(&sb, generation)?;
@@ -128,27 +137,45 @@ async fn pending(
             let rows = sqlx::query(
                 "SELECT seq, generation, kind, payload FROM threads.driver_command
                  WHERE thread_id = $1 AND generation = $2 AND seq > $3 AND acked_at IS NULL
-                 ORDER BY seq LIMIT $4",
+                   AND (kind <> 'send' OR NOT $5)
+                 ORDER BY seq LIMIT $4 FOR UPDATE",
             )
             .bind(row.id)
             .bind(sb.generation)
             .bind(after)
             .bind(LIMIT)
+            .bind(sb.stopping)
             .fetch_all(&mut **tx)
             .await?;
             let mut out = Vec::with_capacity(rows.len());
+            let mut seqs = Vec::with_capacity(rows.len());
             for r in rows {
                 let kind: String = r.try_get("kind")?;
                 let payload: Value = r.try_get("payload")?;
                 if plan_state.is_none() && kind == "send" && payload["plan"] == Value::Bool(true) {
                     break;
                 }
+                let seq: i64 = r.try_get("seq")?;
+                seqs.push(seq);
                 out.push(DriverCommand {
-                    seq: u64::try_from(r.try_get::<i64, _>("seq")?).map_err(unavailable)?,
+                    seq: u64::try_from(seq).map_err(unavailable)?,
                     generation: u64::try_from(r.try_get::<i64, _>("generation")?)
                         .map_err(unavailable)?,
                     body: body_of(&kind, &payload)?,
                 });
+            }
+            // In the transaction that hands them out, on rows it holds: the generation cannot
+            // change between the two (a move of the messages waits for these rows).
+            if !seqs.is_empty() {
+                sqlx::query(
+                    "UPDATE threads.driver_command SET fetched_at = $3
+                     WHERE thread_id = $1 AND seq = ANY($2) AND fetched_at IS NULL",
+                )
+                .bind(row.id)
+                .bind(&seqs)
+                .bind(now)
+                .execute(&mut **tx)
+                .await?;
             }
             Ok::<_, Failure>(out)
         })
@@ -162,6 +189,9 @@ async fn pending(
 /// The acknowledgement (`ok` or `skipped`) of `scrub_credentials`, `stop` or `restart_driver` is
 /// the release barrier: the thread's `releasing` seat leases become `released`, and a handover
 /// that waits for the scrub finishes. A `failed` outcome confirms nothing.
+///
+/// A message refused as [`ACK_STALE_GENERATION`] stays unconfirmed: a machine it was not meant
+/// for got it. The right one still gets it, and if none does the chat says so.
 ///
 /// # Errors
 /// `StaleGeneration` (the ack names another generation than the sandbox's), `NotFound` (no such
@@ -195,6 +225,12 @@ pub async fn ack_driver_command(
             let kind: String = command.try_get("kind")?;
             let command_generation: i64 = command.try_get("generation")?;
             let release: Option<Vec<uuid::Uuid>> = command.try_get("release_leases")?;
+            if kind == "send"
+                && ack.outcome == CommandOutcome::Failed
+                && ack.detail.as_deref() == Some(ACK_STALE_GENERATION)
+            {
+                return Ok(None);
+            }
             // Only the first successful acknowledgement acts (a failed one may be retried): a replay
             // or a late duplicate changes nothing.
             let first = sqlx::query(

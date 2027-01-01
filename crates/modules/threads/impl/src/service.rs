@@ -41,6 +41,7 @@ pub(crate) mod skillset;
 mod skillsets;
 pub(crate) mod tools;
 pub(crate) mod transition;
+mod waiting;
 
 pub use handover::complete_scrubbing;
 pub(crate) use list::cursor_is_valid;
@@ -1064,6 +1065,20 @@ impl ThreadsService for Service {
             [key = key.to_owned(), input, facts],
             |s, tx, c| s.post_message_in(tx, &c, &key, input, &facts).await
         )?;
+        crate::chat::publish(&self.deps, &appended).await;
+        Ok(posted)
+    }
+
+    async fn resend_message(
+        &self,
+        cx: &Ctx,
+        key: &str,
+        seq: u64,
+    ) -> Result<MessagePosted, ThreadsError> {
+        self.enabled(cx)?;
+        let (posted, appended) = in_tx!(self, cx, [key = key.to_owned(), seq], |s, tx, c| s
+            .resend_in(tx, &c, &key, seq)
+            .await)?;
         crate::chat::publish(&self.deps, &appended).await;
         Ok(posted)
     }

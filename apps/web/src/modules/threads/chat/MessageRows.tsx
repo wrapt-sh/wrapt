@@ -1,9 +1,20 @@
-import { AgentMark, Markdown, Pill, Spinner } from '@wrapt/ui';
-import { ChevronRight } from 'lucide-react';
-import { EntityChip, PersonAvatar, PersonName } from '@/shell/sdk';
+import { newIdempotencyKey } from '@wrapt/api-client/query';
+import { AgentMark, Button, Icon, Markdown, Pill, Spinner } from '@wrapt/ui';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, ChevronRight } from 'lucide-react';
+import {
+  EntityChip,
+  guardedMutationFn,
+  PersonAvatar,
+  PersonName,
+  useWriteState,
+} from '@/shell/sdk';
+import { threadQuery } from '../api';
 import { MessageAttachments } from '../attachments/MessageAttachments';
 import { agentName } from '../format';
-import type { ThreadAgent } from '../types';
+import { reportFailure } from '../hooks/use-thread-actions';
+import { resendMessage } from '../requests';
+import type { Thread, ThreadAgent } from '../types';
 import { Gutter, MsgShell, Who } from './parts';
 import type { AgentRow, ReasoningRow, UserRow } from './timeline';
 import { useBlob } from './use-blob';
@@ -37,7 +48,67 @@ function BlobText({ threadKey, textRef }: { threadKey: string; textRef: string }
  */
 const PERSON_MARK = 'mt-0.5 size-4.5 text-[8px]';
 
-export function UserMessage({ row, threadKey }: { row: UserRow; threadKey: string }) {
+/**
+ * Under a message that may not have reached the agent, because its container stopped: it says so
+ * and offers to send it again. Wrapt does not repeat it by itself: the agent may have started on
+ * it already.
+ */
+function Undelivered({
+  row,
+  thread,
+  canTalk,
+}: {
+  row: UserRow;
+  thread: Pick<Thread, 'key' | 'status'>;
+  canTalk: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const writeState = useWriteState();
+  const again = useMutation({
+    mutationFn: guardedMutationFn(() => resendMessage(thread.key, row.seq, newIdempotencyKey())),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: threadQuery(thread.key).queryKey });
+    },
+    onError: (error) => {
+      reportFailure('Could not send the message again', error);
+    },
+  });
+  // The server resumes a suspended thread; an ended or queued one takes no message.
+  const takes = !['queued', 'done', 'failed'].includes(thread.status);
+  return (
+    <div
+      role="group"
+      aria-label="May not have arrived"
+      className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-fg-2"
+    >
+      <Icon icon={AlertTriangle} size={13} className="flex-none text-warn-ink" />
+      <span>This message may not have reached the agent.</span>
+      {row.undelivered === 'resent' || again.isSuccess ? (
+        <span className="text-fg-3">Sent again.</span>
+      ) : canTalk && takes ? (
+        <Button
+          size="sm"
+          disabled={again.isPending || writeState.disabled}
+          onClick={() => {
+            again.mutate();
+          }}
+        >
+          Send again
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function UserMessage({
+  row,
+  thread,
+  canTalk,
+}: {
+  row: UserRow;
+  thread: Pick<Thread, 'key' | 'status'>;
+  canTalk: boolean;
+}) {
   return (
     <MsgShell lead={<PersonAvatar userId={row.by} shape="square" className={PERSON_MARK} />}>
       <Who
@@ -59,12 +130,13 @@ export function UserMessage({ row, threadKey }: { row: UserRow; threadKey: strin
         }`}
       >
         {row.textRef !== undefined ? (
-          <BlobText threadKey={threadKey} textRef={row.textRef} />
+          <BlobText threadKey={thread.key} textRef={row.textRef} />
         ) : (
           <RichText text={row.text} />
         )}
         <MessageAttachments attachments={row.attachments} />
       </div>
+      {row.undelivered ? <Undelivered row={row} thread={thread} canTalk={canTalk} /> : null}
     </MsgShell>
   );
 }

@@ -1093,6 +1093,10 @@ async fn supervise<H: Host>(host: &H, cfg: &Config, ev: &mut Events<'_>) -> Resu
                 &ports.postgres.to_string(),
                 "-c",
                 "unix_socket_directories=",
+                // As in the Compose file, for the plugins' connections. Here and not in
+                // `postgresql.conf`, so that an installation from before has it too.
+                "-c",
+                "max_connections=300",
             ],
         )
         .env("LC_ALL", "C"),
