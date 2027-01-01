@@ -9,10 +9,15 @@ pub mod directory;
 pub mod git;
 pub mod manifest;
 pub mod marketplace;
+pub mod package;
 mod proc;
+pub mod process;
 pub mod refusal;
 pub mod signing;
 mod skill_frontmatter;
+#[cfg(feature = "sql")]
+pub mod sql;
+pub mod web;
 pub mod webhook_signature;
 
 /// The JSON Schema of `wrapt-plugin.json` (draft 2020-12), the same file as

@@ -101,10 +101,8 @@ impl Privacy {
         reason: &str,
     ) -> AdminResult<RuleView> {
         self.admin_step_up(cx)?;
-        let found = self
-            .registry()?
-            .rule(rule)
-            .ok_or(PrivacyAdminError::NotFound)?;
+        let registry = self.registry()?;
+        let found = registry.rule(rule).ok_or(PrivacyAdminError::NotFound)?;
         if !found.enforcement.overridable() {
             return Err(PrivacyAdminError::NotOverridable);
         }

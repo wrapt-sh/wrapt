@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.wrapt.example/wrapt-marketplace.schema.json",
   "title": "Wrapt marketplace index",
-  "description": "wrapt-marketplace.json (ADR-0115 section 5). Rules the schema cannot express are checked by the SDK parser only: the reserved marketplace id \"wrapt\", duplicate plugin ids, duplicate versions within a plugin, a tag that is not \"v<version>\", key prefixes used twice in the index, and the limits (index 2 MiB, 500 plugins, 200 versions per plugin).",
+  "description": "wrapt-marketplace.json (ADR-0115 section 5). Rules the schema cannot express are checked by the SDK parser only: the reserved marketplace id \"wrapt\", duplicate plugin ids, duplicate versions within a plugin, a tag that is not \"v<version>\", key prefixes used twice in the index, two archives for one platform, and the limits (index 2 MiB, 500 plugins, 200 versions per plugin).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -107,7 +107,8 @@
             "enum": [
               "native",
               "service",
-              "content"
+              "content",
+              "process"
             ]
           },
           "prefixes": {
@@ -133,7 +134,6 @@
               "required": [
                 "version",
                 "commit",
-                "sha256",
                 "compat"
               ],
               "properties": {
@@ -152,6 +152,38 @@
                 "sha256": {
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
+                },
+                "archives": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "The packages of a process plugin, one per platform; commit then says which source they were built from.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "platform",
+                      "url",
+                      "sha256"
+                    ],
+                    "properties": {
+                      "platform": {
+                        "enum": [
+                          "aarch64-apple-darwin",
+                          "x86_64-apple-darwin",
+                          "aarch64-unknown-linux-gnu",
+                          "x86_64-unknown-linux-gnu"
+                        ]
+                      },
+                      "url": {
+                        "type": "string",
+                        "pattern": "^(https://|file:///)"
+                      },
+                      "sha256": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    }
+                  }
                 },
                 "compat": {
                   "type": "object",
@@ -187,6 +219,48 @@
                 "yanked": {
                   "type": "boolean",
                   "default": false
+                }
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "tier": {
+              "const": "process"
+            }
+          },
+          "required": [
+            "tier"
+          ]
+        },
+        "then": {
+          "properties": {
+            "versions": {
+              "items": {
+                "required": [
+                  "archives"
+                ],
+                "not": {
+                  "required": [
+                    "sha256"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "versions": {
+              "items": {
+                "required": [
+                  "sha256"
+                ],
+                "not": {
+                  "required": [
+                    "archives"
+                  ]
                 }
               }
             }

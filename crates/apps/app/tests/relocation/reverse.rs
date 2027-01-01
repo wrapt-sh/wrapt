@@ -18,18 +18,20 @@ use axum::middleware::Next;
 use axum::response::Response;
 use jiff::SignedDuration;
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{AbortHandle, JoinHandle};
 use tokio_util::sync::CancellationToken;
 use wrapt_app::relocation::reverse::dial_loop;
 use wrapt_app::relocation::serve::{RestartSignal, serve_moved};
 use wrapt_app::relocation::target::services_for;
+use wrapt_relocation::client::{ClientError, Transport, TransportFactory};
 use wrapt_relocation::crypto::{SetupKey, b64_encode};
 use wrapt_relocation::reverse::{DialTuning, Dials, HubTuning, ReverseHub};
 use wrapt_relocation_api::protocol::{HEADER_REVERSE_RENDEZVOUS, REVERSE_PATH};
 
 use crate::mv::{Dst, pg_bin};
-use crate::rig::Rig;
+use crate::rig::{FlakyWire, Rig};
 use crate::support::realtime::{free_addr, wait_for};
 use crate::support::{TOM, body_json, send};
 use crate::tgt::Target;
@@ -163,7 +165,7 @@ async fn fault_layer(State(faults): State<Arc<Faults>>, request: Request, next: 
     }
 }
 
-async fn serve_http(app: wrapt_http::HttpApp) -> SocketAddr {
+pub async fn serve_http(app: wrapt_http::HttpApp) -> SocketAddr {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -196,7 +198,10 @@ impl Rev {
 
     async fn with(bin: &str, source: &[(&str, &str)]) -> Self {
         let dst = Dst::new(bin, &[]).await;
-        let rig = Rig::reverse(bin, source, dst, HUB).await;
+        Self::over(Rig::reverse(bin, source, dst, HUB).await).await
+    }
+
+    async fn over(rig: Rig) -> Self {
         let source_addr = serve_http(rig.w.http.clone()).await;
         let (net, addr) = Net::start(source_addr).await;
         Self {
@@ -341,6 +346,15 @@ impl Rev {
     /// The moved server the source becomes: a process over the source's database that serves the
     /// moved answers and the reverse route, with its own hub. The network is pointed at it.
     async fn start_moved_server(&self) -> (CancellationToken, JoinHandle<Result<(), String>>) {
+        self.start_moved_server_over(Arc::new(self.rig.transports()))
+            .await
+    }
+
+    /// As [`start_moved_server`](Self::start_moved_server), with the way to the other `servers`.
+    async fn start_moved_server_over(
+        &self,
+        servers: Arc<dyn TransportFactory>,
+    ) -> (CancellationToken, JoinHandle<Result<(), String>>) {
         let listen = free_addr();
         let mut cfg = crate::support::config(
             &self.rig.w.t.test,
@@ -354,7 +368,8 @@ impl Rev {
             .unwrap();
         // The moved process runs on the test's clock, like everything else in the rig.
         runtime.clock = self.rig.w.t.clock.clone();
-        let tasks = self.rig.moved_tasks_reverse(Arc::new(ReverseHub::new(HUB)));
+        let hub = Arc::new(ReverseHub::new(HUB));
+        let tasks = self.rig.moved_tasks_reverse(hub, servers);
         let token = CancellationToken::new();
         let restart = RestartSignal::new(token.clone());
         let to = state.moved_to.clone();
@@ -368,6 +383,53 @@ impl Rev {
         self.net.point_at(listen);
         self.net.sever();
         (token, handle)
+    }
+
+    /// The computer is out of reach, and the administrator cancels the move to it.
+    async fn cancel_while_away(&self) {
+        self.net.block(true);
+        self.net.sever();
+        let (status, body) = self.rig.post("/api/v1/admin/move:cancel", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["attempt"]["state"], "cancelled", "{body}");
+        assert_eq!(self.rig.dst.receive().await.0, "claimed");
+    }
+
+    /// Another computer dials with `code`, and never answers. What the server sends it.
+    async fn another_computer(&self, code: &str) -> Arc<Mutex<Vec<u8>>> {
+        let to = *self.net.upstream.lock().unwrap();
+        let mut stream = TcpStream::connect(to).await.unwrap();
+        let dial = format!(
+            "GET {REVERSE_PATH} HTTP/1.1\r\nhost: localhost\r\nconnection: upgrade\r\n\
+             upgrade: wrapt-move\r\n{HEADER_REVERSE_RENDEZVOUS}: {}\r\n\r\n",
+            rendezvous_of(code)
+        );
+        stream.write_all(dial.as_bytes()).await.unwrap();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hears = heard.clone();
+        tokio::spawn(async move {
+            let mut buffer = [0; 4096];
+            while let Ok(n @ 1..) = stream.read(&mut buffer).await {
+                hears.lock().unwrap().extend_from_slice(&buffer[..n]);
+            }
+        });
+        heard
+    }
+}
+
+/// Whether `heard` has a request with `path` in it.
+fn heard(heard: &Mutex<Vec<u8>>, path: &str) -> bool {
+    String::from_utf8_lossy(&heard.lock().unwrap()).contains(path)
+}
+
+/// Several servers with an address of their own, each with its own network.
+struct Servers(Vec<(&'static str, FlakyWire)>);
+
+impl TransportFactory for Servers {
+    fn transport(&self, address: &str) -> Result<Arc<dyn Transport>, ClientError> {
+        let found = self.0.iter().find(|(origin, _)| address == *origin);
+        let (_, wire) = found.unwrap_or_else(|| panic!("nobody is at {address}"));
+        Ok(Arc::new(wire.clone()))
     }
 }
 
@@ -770,6 +832,170 @@ async fn with_no_connection_a_request_fails_as_unreachable_and_retry_works_after
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_computer_that_was_away_at_the_cancel_dials_again_and_is_released() {
+    let Some(bin) = pg_bin() else { return };
+    let mut rev = Rev::new(&bin).await;
+    rev.connect().await;
+    rev.cancel_while_away().await;
+    // The computer is back: its dial is still answered, so it can be told.
+    rev.net.block(false);
+    rev.rig.released().await;
+    rev.eventually("the dial stops", || async {
+        rev.dial_state().await == "stopped"
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_that_was_away_at_the_cancel_is_released_although_another_one_is_awaited() {
+    let Some(bin) = pg_bin() else { return };
+    let mut rev = Rev::new(&bin).await;
+    rev.connect().await;
+    rev.cancel_while_away().await;
+    // The administrator pastes the code of another computer, which never dials.
+    let (status, body) = rev.await_code("wsetup_another-fictional-code").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The first computer is back. The word does not get through the first time: it dials again.
+    *rev.faults.once.lock().unwrap() = Some((":discard".to_owned(), Fault::DropRequest));
+    rev.net.block(false);
+    rev.rig.released().await;
+    assert!(!rev.faults.armed(), "the fault was used");
+    rev.eventually("the dial stops", || async {
+        rev.dial_state().await == "stopped"
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_is_released_over_its_own_connection_while_another_one_is_connected() {
+    let Some(bin) = pg_bin() else { return };
+    let mut rev = Rev::new(&bin).await;
+    rev.connect().await;
+    rev.cancel_while_away().await;
+    let code = "wsetup_another-fictional-code";
+    let (status, body) = rev.await_code(code).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let other = rev.another_computer(code).await;
+    rev.eventually("the other computer is greeted", || async {
+        heard(&other, "/hello")
+    })
+    .await;
+    rev.net.block(false);
+    rev.rig.released().await;
+    assert!(
+        !heard(&other, ":discard"),
+        "the other computer is not told about a move that is not its own"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_computer_whose_answer_to_the_release_was_lost_is_not_asked_for_ever() {
+    let Some(bin) = pg_bin() else { return };
+    let mut rev = Rev::new(&bin).await;
+    rev.connect().await;
+    *rev.faults.once.lock().unwrap() = Some((":discard".to_owned(), Fault::LoseAnswer));
+    let (status, body) = rev.rig.post("/api/v1/admin/move:cancel", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // It let go, so it does not dial any more, and this Wrapt does not know that.
+    rev.eventually("the dial stops", || async {
+        rev.dial_state().await == "stopped"
+    })
+    .await;
+    assert!(!rev.faults.armed(), "the fault was used");
+    assert_eq!(rev.rig.dst.receive().await.0, "released");
+    let platform = rev.rig.w.t.app.platform.clone();
+    let asked = async || platform.move_attempts().releases_pending().await.unwrap();
+    assert!(asked().await.is_empty(), "nobody is asked");
+    // Nor after a restart.
+    platform.recover_move_attempts().await.unwrap();
+    assert!(asked().await.is_empty(), "nobody is asked");
+    // The computer can be moved to again.
+    rev.rig.dst.t.clock.advance(SignedDuration::from_mins(5));
+    rev.connect().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_moved_goes_on_telling_the_targets_of_earlier_cancelled_moves() {
+    const OFF: &str = "https://off.example";
+    const NEW: &str = "https://new.example";
+    let Some(bin) = pg_bin() else { return };
+    let at = async |origin: &str| {
+        Dst::new(
+            &bin,
+            &[
+                ("WRAPT__IDENTITY__PUBLIC_ORIGIN", origin),
+                ("WRAPT__HTTP__APP_ORIGIN", origin),
+            ],
+        )
+        .await
+    };
+    let (off, new) = (at(OFF).await, at(NEW).await);
+    let wire = |dst: &Dst| FlakyWire {
+        inner: dst.wire.clone(),
+        faults: Arc::default(),
+    };
+    let (to_off, to_new) = (wire(&off), wire(&new));
+    let down = to_off.faults.clone();
+    let servers = Arc::new(Servers(vec![(OFF, to_off), (NEW, to_new)]));
+    let computer = Dst::new(&bin, &[]).await;
+    let transports = servers.clone();
+    let rig = Rig::hooked(&bin, &[], computer, move |hooks| {
+        hooks.reverse = Arc::new(ReverseHub::new(HUB));
+        hooks.allow_loopback_source = true;
+        hooks.transports = transports;
+        // The old process asks once: what is told later, the moved server told.
+        hooks.tuning.moved.commit_base = Duration::from_secs(3600);
+        hooks.tuning.moved.commit_max = Duration::from_secs(3600);
+    })
+    .await;
+    let mut rev = Rev::over(rig).await;
+    let connect = async |rev: &Rev, origin: &str, code: &str| {
+        let link = format!("{origin}/setup#token={code}");
+        let path = "/api/v1/admin/move/target:connect";
+        let (status, body) = rev.rig.post(path, Some(json!({"setup_link": link}))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+
+    // A move to a computer and one to a server are cancelled while they are off.
+    rev.connect().await;
+    rev.cancel_while_away().await;
+    connect(&rev, OFF, &off.code).await;
+    down.down.store(true, Ordering::SeqCst);
+    let (status, body) = rev.rig.post("/api/v1/admin/move:cancel", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(off.receive().await.0, "claimed");
+    // The move to a third one succeeds.
+    connect(&rev, NEW, &new.code).await;
+    rev.start().await;
+    let view = rev.rig.until(&["ready", "failed"]).await;
+    assert_eq!(view["attempt"]["state"], "ready", "{view}");
+    rev.rig.switch(true).await;
+
+    let (token, handle) = rev.start_moved_server_over(servers).await;
+    down.down.store(false, Ordering::SeqCst);
+    rev.net.block(false);
+    rev.eventually("the server let go", || async {
+        off.receive().await.0 == "released"
+    })
+    .await;
+    rev.eventually("the computer let go", || async {
+        rev.rig.dst.receive().await.0 == "released"
+    })
+    .await;
+    rev.eventually("the moved server knows", || async {
+        rev.source_scalar::<i64>(
+            "SELECT count(*) FROM relocation.attempt WHERE target_release_pending",
+        )
+        .await
+            == 0
+    })
+    .await;
+    assert_eq!(new.receive().await.0, "committed");
+    token.cancel();
+    handle.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_new_dial_after_a_cancelled_move_back_is_not_stopped_by_the_old_release() {
     let Some(bin) = pg_bin() else { return };
     let mut rev = Rev::new(&bin).await;
@@ -781,10 +1007,7 @@ async fn a_new_dial_after_a_cancelled_move_back_is_not_stopped_by_the_old_releas
         rev.dial_state().await == "stopped"
     })
     .await;
-    let released: String = rev
-        .computer_scalar("SELECT state FROM relocation.receive")
-        .await;
-    assert_eq!(released, "released");
+    rev.rig.released().await;
 
     // The next attempt, some time later: a new code, a new dial. The old release is not about it.
     rev.rig.dst.t.clock.advance(SignedDuration::from_mins(5));

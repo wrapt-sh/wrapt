@@ -74,7 +74,11 @@ fn parsing_and_required_arguments() {
             "--approve",
             "d",
         ],
+        vec!["plugin", "update", "p@2.0.0", "--approve", "d"],
         vec!["plugin", "upgrade", "p@2.0.0", "--approve", "d"],
+        vec!["plugin", "purge", "p", "--confirm", "p"],
+        vec!["plugin", "log", "p", "--lines", "50"],
+        vec!["plugin", "pack", "folder", "--platform", "x", "--out", "d"],
         vec!["plugin", "remove", "p"],
         vec!["plugin", "content", "p"],
     ] {
@@ -376,7 +380,7 @@ async fn upgrade_review_required_prints_the_plan_and_the_hint() {
     );
     assert!(
         out.stderr
-            .contains("wrapt plugin upgrade notes-pack@1.2.0 --approve digest-1"),
+            .contains("wrapt plugin update notes-pack@1.2.0 --approve digest-1"),
         "{out:?}"
     );
 
@@ -560,4 +564,103 @@ async fn service_deliveries_filter_and_retry() {
         server.seen()[0].target,
         "/api/v1/plugins/acme-sync/deliveries"
     );
+}
+
+#[tokio::test]
+async fn purge_shows_what_goes_and_needs_the_id_again() {
+    let server = ToolServer::start().await;
+    server.raw(200, b"{\"directory\": null}");
+    let out = server.run(&["plugin", "purge", "counters"]).await;
+    assert_eq!(out.code, 6, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/plugins/counters/purge-preview"
+    );
+    assert!(
+        out.stderr
+            .contains("wrapt plugin purge counters --confirm counters"),
+        "{out:?}"
+    );
+
+    let server = ToolServer::start().await;
+    server.raw(200, b"{\"id\": \"counters\", \"state\": \"purged\"}");
+    let out = server
+        .run(&["plugin", "purge", "counters", "--confirm", "counters"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let seen = server.seen();
+    assert_eq!(seen[0].target, "/api/v1/plugins/counters:purge");
+    assert_eq!(seen[0].body, json!({"confirm": "counters"}));
+}
+
+#[tokio::test]
+async fn log_prints_the_lines() {
+    let server = ToolServer::start().await;
+    server.raw(200, b"{\"lines\": [\"one\", \"two\"]}");
+    let out = server
+        .run(&["--format", "table", "plugin", "log", "counters"])
+        .await;
+    assert_eq!(out.code, 0, "{out:?}");
+    assert_eq!(
+        server.seen()[0].target,
+        "/api/v1/plugins/counters/log?lines=200"
+    );
+    assert_eq!(out.stdout.trim_end(), "one\ntwo");
+}
+
+#[tokio::test]
+async fn pack_needs_no_server_and_says_what_is_wrong_or_what_the_index_needs() {
+    let server = ToolServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("package");
+    let example =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/counters/package");
+    std::fs::create_dir_all(folder.join("migrations")).unwrap();
+    for file in ["wrapt-plugin.json", "LICENSE", "THIRD_PARTY_NOTICES.md"] {
+        std::fs::copy(example.join(file), folder.join(file)).unwrap();
+    }
+    let args = |folder: &std::path::Path, out: &std::path::Path| {
+        [
+            "plugin",
+            "pack",
+            "--platform",
+            "x86_64-unknown-linux-gnu",
+            "--out",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .chain([out.display().to_string(), folder.display().to_string()])
+        .collect::<Vec<_>>()
+    };
+    let words = args(&folder, dir.path());
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let out = server.run(&words).await;
+    assert_ne!(out.code, 0);
+    assert!(
+        out.stderr.contains("bin/wrapt-plugin-counters is missing"),
+        "{out:?}"
+    );
+
+    std::fs::create_dir_all(folder.join("bin")).unwrap();
+    std::fs::write(folder.join("bin/wrapt-plugin-counters"), "#!/bin/sh\n").unwrap();
+    std::fs::write(
+        folder.join("migrations/20261231120000_bad.sql"),
+        "DELETE FROM identity.\"user\";",
+    )
+    .unwrap();
+    let out = server.run(&words).await;
+    assert_ne!(out.code, 0);
+    assert!(out.stderr.contains("20261231120000_bad.sql"), "{out:?}");
+
+    std::fs::remove_file(folder.join("migrations/20261231120000_bad.sql")).unwrap();
+    let out = server.run(&words).await;
+    assert_eq!(out.code, 0, "{out:?}");
+    let packed: Value = serde_json::from_str(&out.stdout).unwrap();
+    assert_eq!(packed["sha256"].as_str().unwrap().len(), 64);
+    assert!(
+        dir.path()
+            .join("counters-1.0.0-x86_64-unknown-linux-gnu.zip")
+            .is_file()
+    );
+    assert!(server.seen().is_empty(), "no server was asked");
 }

@@ -584,12 +584,8 @@ async fn console_composition_registers_service_migrator_event_and_sweeper_rule()
             .into_iter()
             .all(|s| s.name != "console.recordings.purge")
     );
-    let rule = t
-        .app
-        .platform
-        .privacy
-        .registry()
-        .unwrap()
+    let registry = t.app.platform.privacy.registry().unwrap();
+    let rule = registry
         .rules()
         .find(|r| r.key == "console.recordings")
         .unwrap();

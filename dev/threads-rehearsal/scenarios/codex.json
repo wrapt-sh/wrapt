@@ -1,0 +1,16 @@
+{
+  "name": "rehearsal-codex",
+  "marker": "[[scenario:rehearsal-codex]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^(exec|exec_command)$",
+        "input_by_name": {
+          "exec": "const r = await tools.exec_command({ cmd: \"echo 'written by an agent' > /data/workspace/note.txt\" });\ntext(r);\n",
+          "exec_command": { "cmd": "echo 'written by an agent' > /data/workspace/note.txt" }
+        }
+      }
+    },
+    { "text": "The rehearsal's codex has written the note." }
+  ]
+}

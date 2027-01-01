@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use crate::{SettingSpec, validate_key_name};
 
 /// Validated setting specs, ordered by their full key name.
+#[derive(Default)]
 pub struct SettingsRegistry {
     specs: BTreeMap<String, SettingSpec>,
 }

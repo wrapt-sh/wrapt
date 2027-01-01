@@ -1,6 +1,7 @@
 //! Typed setting specs with an erased decoder (KR11 D3).
 
 use std::any::Any;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -86,7 +87,7 @@ impl<T: SettingValue> SpecBuilder<T> {
         };
         let validator = self.validator;
         SettingSpec {
-            key: self.key,
+            key: Cow::Borrowed(self.key),
             description: self.description,
             kind: T::KIND,
             admin_only: self.admin_only,
@@ -112,7 +113,7 @@ pub enum SettingScope {
 /// One registered runtime setting's metadata, default, schema and typed decoder.
 #[derive(Clone)]
 pub struct SettingSpec {
-    key: &'static str,
+    key: Cow<'static, str>,
     description: String,
     kind: SettingKind,
     admin_only: bool,
@@ -124,11 +125,73 @@ pub struct SettingSpec {
     decoder: Arc<Decoder>,
 }
 
+/// A setting as data: how a plugin that is a program of its own says which settings it has.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DescribedSetting {
+    /// The key.
+    pub key: String,
+    /// What it does, for administrators.
+    pub description: String,
+    /// A value or a gate.
+    pub kind: SettingKind,
+    /// Whether only administrators see it.
+    pub admin_only: bool,
+    /// The value until somebody sets one.
+    pub default: Value,
+    /// The JSON Schema every value must match.
+    pub schema: Value,
+}
+
 impl SettingSpec {
+    /// The spec of a setting that this program knows only as data. A value is checked against
+    /// the schema; a gate works like any other gate. Typed reads happen in the plugin.
+    ///
+    /// # Errors
+    /// The schema cannot be used.
+    pub fn described(setting: DescribedSetting) -> Result<Self, String> {
+        let schema = setting.schema;
+        let decoder: Arc<Decoder> = match setting.kind {
+            SettingKind::Gate => Arc::new(|value| decode::<crate::Gate>(value, None)),
+            SettingKind::Value => {
+                let check = jsonschema::validator_for(&schema)
+                    .map_err(|e| format!("the schema of `{}` is unusable: {e}", setting.key))?;
+                Arc::new(move |value| {
+                    let errors: Vec<FieldError> = check
+                        .iter_errors(value)
+                        .map(|e| {
+                            let at = format!("/value{}", e.instance_path());
+                            FieldError::new(at, "invalid", e.to_string())
+                        })
+                        .collect();
+                    if errors.is_empty() {
+                        Ok(Decoded {
+                            json: value.clone(),
+                            typed: Arc::new(value.clone()),
+                        })
+                    } else {
+                        Err(errors)
+                    }
+                })
+            }
+        };
+        Ok(Self {
+            key: Cow::Owned(setting.key),
+            description: setting.description,
+            kind: setting.kind,
+            admin_only: setting.admin_only,
+            scope: SettingScope::Workspace,
+            guarded: false,
+            default_json: setting.default,
+            default_error: None,
+            schema,
+            decoder,
+        })
+    }
+
     /// The full dot-separated key name.
     #[must_use]
     pub fn key(&self) -> &str {
-        self.key
+        &self.key
     }
 
     /// The owner, taken from the key's first dot-separated segment.
@@ -136,7 +199,7 @@ impl SettingSpec {
     pub fn owner(&self) -> &str {
         self.key
             .split_once('.')
-            .map_or(self.key, |(owner, _)| owner)
+            .map_or(&*self.key, |(owner, _)| owner)
     }
 
     /// The description shown to administrators.

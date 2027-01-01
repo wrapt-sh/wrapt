@@ -259,6 +259,16 @@ impl TargetHost for TargetHostImpl {
                 "a local owner exists on this server".into(),
             ));
         }
+        let cx = Ctx::system("relocation.plugins", self.clock.clone());
+        let programs = wrapt_plugins::kept_programs(&self.db, &cx)
+            .await
+            .map_err(|e| e.to_string())?;
+        if !programs.is_empty() {
+            return Ok(Freshness::NotFresh(format!(
+                "this server already has plugins of its own: {}",
+                super::source::names(&programs)
+            )));
+        }
         if self.store.is_available() {
             for bucket in self.inventory.buckets() {
                 // A namespace nobody provisioned (AI off, no recordings) holds nothing.

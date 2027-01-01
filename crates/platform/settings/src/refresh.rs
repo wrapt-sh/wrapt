@@ -1,6 +1,5 @@
 //! The sole reload path, change hooks and notification/poll refresh (KR11 D7).
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::postgres::PgListener;
@@ -36,27 +35,27 @@ impl Settings {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for row in rows {
-                let Some(spec) = self.registry().get(&row.key) else {
+                let Some(spec) = self.spec(&row.key) else {
                     if warnings.unknown.insert(row.key.clone()) {
                         tracing::warn!(key = %row.key, "ignoring an unregistered stored setting");
                     }
                     continue;
                 };
                 let key = row.key.clone();
-                let entry = SnapshotEntry::stored(spec, row);
+                let entry = SnapshotEntry::stored(&spec, row);
                 if entry.invalid && warnings.invalid.insert((key.clone(), entry.version())) {
                     tracing::warn!(%key, version = %entry.version(), "invalid stored setting; using its default");
                 }
                 incoming.entries.insert(key, entry);
             }
         }
-        let mut next = (*self.snapshot()).clone();
-        let changed = next.install(incoming);
-        *self
-            .inner
-            .snapshot
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(next);
+        let changed = self.change_snapshot(|now| now.install(incoming));
+        self.tell(&changed);
+        Ok(changed)
+    }
+
+    /// Calls the hooks when something changed.
+    pub(crate) fn tell(&self, changed: &[String]) {
         if !changed.is_empty() {
             // Clone the hooks and release the sync lock so hooks may read Settings
             // or register another hook. The async reload lock still orders callbacks.
@@ -67,10 +66,9 @@ impl Settings {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
             for hook in hooks {
-                hook(self, &changed);
+                hook(self, changed);
             }
         }
-        Ok(changed)
     }
 
     /// Registers a synchronous hook called after an install raises key versions.

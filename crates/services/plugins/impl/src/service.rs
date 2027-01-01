@@ -14,9 +14,9 @@ use wrapt_db::{Db, Tx};
 use wrapt_plugin_sdk::content::Validated;
 use wrapt_plugins_api::{
     CascadeRequest, ContentBundle, ContentSink, CoreInputs, PluginAvailability,
-    PluginChangeRequest, PluginEnableRequest, PluginPref, PluginPrefsStore, PluginPurges,
-    PluginState, PluginView, PluginsError, PluginsService, PurgeCtx, PurgePreview, PurgeSafeguards,
-    TemplateValidator,
+    PluginChangeRequest, PluginEnableRequest, PluginPref, PluginPrefsStore, PluginProgram,
+    PluginPurges, PluginState, PluginView, PluginsError, PluginsService, PurgeCtx, PurgePreview,
+    PurgeSafeguards, TemplateValidator,
 };
 
 use crate::SCHEMA;
@@ -64,6 +64,15 @@ pub struct PluginsDeps {
     pub core: CoreInputs,
 }
 
+/// The first part of a path of the API, which no plugin may own.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CorePath {
+    /// `/api/v1/<name>`.
+    pub path: String,
+    /// The plugin of ours that it is kept for, when this build does not contain it.
+    pub kept_for: Option<String>,
+}
+
 /// The service handle: cheap to clone.
 #[derive(Clone)]
 pub struct Plugins {
@@ -79,6 +88,11 @@ pub struct Plugins {
     /// The Directory's purge counts for the purge preview, bound by the composition root. Until
     /// it is bound a preview of a plugin that needs it is `Unavailable` (fails closed).
     pub(crate) previews: Arc<std::sync::OnceLock<Arc<dyn wrapt_plugins_api::PurgePreviews>>>,
+    /// The programs of process plugins, bound by the process that serves. Without them such a
+    /// plugin cannot be installed.
+    pub(crate) programs: Arc<std::sync::OnceLock<crate::process::Programs>>,
+    /// The first parts of the server's own paths (`/api/v1/threads`): no plugin may own one.
+    pub(crate) core_paths: Arc<std::sync::OnceLock<Vec<CorePath>>>,
     /// Parsed content by hash. The files are immutable by hash, so this is only a speed-up: state
     /// (enabled, removed, purged) is read from the database on every call.
     pub(crate) cache: Arc<Mutex<HashMap<String, Arc<Validated>>>>,
@@ -235,6 +249,8 @@ impl Plugins {
             proposals: Arc::new(std::sync::OnceLock::new()),
             projects: Arc::new(std::sync::OnceLock::new()),
             previews: Arc::new(std::sync::OnceLock::new()),
+            programs: Arc::new(std::sync::OnceLock::new()),
+            core_paths: Arc::new(std::sync::OnceLock::new()),
             cache: Arc::default(),
         }
     }
@@ -271,9 +287,15 @@ impl Plugins {
         Ok(())
     }
 
-    pub(crate) fn changed(&self, row: &PluginRow) {
+    /// Tells the server that a plugin's row has another state. When this ends, requests see it.
+    pub(crate) async fn changed(&self, row: &PluginRow) {
         if let (Some(hook), Some(state)) = (&self.deps.on_change, PluginState::parse(&row.state)) {
             hook(&row.id, state);
+        }
+        if row.tier == "process"
+            && let Some(programs) = self.programs.get()
+        {
+            programs.changed(&row.id).await;
         }
     }
 
@@ -301,6 +323,32 @@ impl Plugins {
     /// bound it.
     pub fn bind_purge_previews(&self, previews: Arc<dyn wrapt_plugins_api::PurgePreviews>) -> bool {
         self.previews.set(previews).is_ok()
+    }
+
+    /// The settings this service reads.
+    #[must_use]
+    pub fn policy(&self) -> Arc<dyn PluginsPolicy> {
+        self.deps.policy.clone()
+    }
+
+    /// The programs of process plugins, once they are bound.
+    #[must_use]
+    pub fn process_plugins(&self) -> Option<&crate::process::Programs> {
+        self.programs.get()
+    }
+
+    /// Binds the programs of process plugins (the first binding wins); returns whether this call
+    /// bound them.
+    pub fn bind_programs(&self, programs: crate::process::Programs) -> bool {
+        if let Some(hook) = &self.deps.on_change {
+            programs.on_change(hook.clone());
+        }
+        self.programs.set(programs).is_ok()
+    }
+
+    /// Tells the service which paths the server answers itself.
+    pub fn bind_core_paths(&self, paths: Vec<CorePath>) -> bool {
+        self.core_paths.set(paths).is_ok()
     }
 
     pub(crate) async fn begin(&self, cx: &Ctx) -> Result<Tx, PluginsError> {
@@ -378,6 +426,23 @@ impl Plugins {
             .collect())
     }
 
+    fn program_view(&self, row: &crate::process::repo::ProgramRow, admin: bool) -> PluginProgram {
+        let (state, version) = self.programs.get().map_or(("stopped", None), |programs| {
+            programs.status(&row.plugin_id)
+        });
+        let state = if row.step() == crate::process::repo::Step::Purging {
+            crate::process::PURGING
+        } else {
+            state
+        };
+        PluginProgram {
+            state: state.to_owned(),
+            version,
+            changing_to: row.next_version.clone(),
+            problem: row.problem.clone().filter(|_| admin),
+        }
+    }
+
     pub(crate) fn view(catalog: &PluginCatalog, row: &PluginRow) -> PluginView {
         let entry = catalog.entry(&row.id);
         PluginView {
@@ -396,6 +461,7 @@ impl Plugins {
             marketplace: row.marketplace_id.clone(),
             updated_at: row.updated_at,
             credentials: None,
+            program: None,
         }
     }
 
@@ -452,6 +518,14 @@ impl Plugins {
             options.cascade.is_some() || options.restore.is_some_and(|ids| !ids.is_empty());
         if wants_cascade && !entry.foundation {
             return Err(PluginsError::CascadeUnsupported);
+        }
+        if row.tier == "process"
+            && crate::process::repo::one(&mut tx, id)
+                .await
+                .map_err(sqlx_err)?
+                .is_some_and(|p| p.step() == crate::process::repo::Step::Purging)
+        {
+            return Err(PluginsError::InvalidState("being purged"));
         }
         let from = PluginState::parse(&row.state).ok_or_else(|| internal(&"unknown state"))?;
         let to = match (action, from) {
@@ -681,7 +755,13 @@ impl Plugins {
             return Err(db(&e));
         }
         for changed in &moved {
-            self.changed(changed);
+            self.changed(changed).await;
+        }
+        if action == Action::Remove
+            && target.tier == "process"
+            && let Some(programs) = self.programs.get()
+        {
+            programs.removed(id);
         }
         if action == Action::Enable {
             for changed in moved.iter().filter(|r| is_http_service(r)) {
@@ -726,8 +806,21 @@ impl PluginsService for Plugins {
         let mut tx = self.begin(cx).await?;
         let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
+        let programs = crate::process::repo::all(&mut tx).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
-        Ok(rows.iter().map(|r| Self::view(&catalog, r)).collect())
+        // The reason of a failure can quote the program's log.
+        let admin = gate_admin_read(cx).is_ok();
+        Ok(rows
+            .iter()
+            .map(|r| {
+                let mut view = Self::view(&catalog, r);
+                view.program = programs
+                    .iter()
+                    .find(|p| p.plugin_id == r.id && r.state != PluginState::Purged.as_str())
+                    .map(|p| Box::new(self.program_view(p, admin)));
+                view
+            })
+            .collect())
     }
 
     async fn get(&self, cx: &Ctx, id: &str) -> Result<PluginView, PluginsError> {
@@ -838,6 +931,13 @@ impl PluginsService for Plugins {
         if !blockers.is_empty() {
             return Err(PluginsError::PurgeBlocked(blockers));
         }
+        if tier == "process" {
+            tx.rollback().await.map_err(|e| db(&e))?;
+            let plugins = self.clone();
+            let (cx, id) = (cx.clone(), id.to_owned());
+            plugins.purge_program(&cx, &id).await?;
+            return plugins.get(&cx, &id).await;
+        }
         let run = async |handler: &dyn wrapt_plugins_api::PluginPurge| {
             handler
                 .purge(PurgeCtx { plugin: id, cx })
@@ -880,7 +980,7 @@ impl PluginsService for Plugins {
         )
         .await?;
         tx.commit().await.map_err(|e| db(&e))?;
-        self.changed(&updated);
+        self.changed(&updated).await;
         if updated.tier == "content" {
             self.notify_content(cx, id).await;
         }
@@ -915,6 +1015,25 @@ impl PluginsService for Plugins {
 
     async fn content(&self, cx: &Ctx, id: &str) -> Result<ContentBundle, PluginsError> {
         self.content_view(cx, id).await
+    }
+
+    async fn program_log(
+        &self,
+        cx: &Ctx,
+        id: &str,
+        lines: usize,
+    ) -> Result<Vec<String>, PluginsError> {
+        gate_admin_read(cx)?;
+        let mut tx = self.begin(cx).await?;
+        let row = crate::process::repo::one(&mut tx, id)
+            .await
+            .map_err(sqlx_err)?;
+        tx.rollback().await.map_err(|e| db(&e))?;
+        let (Some(_), Some(programs)) = (row, self.programs.get()) else {
+            return Err(PluginsError::NotFound);
+        };
+        let log = programs.log(id, lines).await;
+        Ok(log.lines().map(str::to_owned).collect())
     }
 
     async fn availability(&self, cx: &Ctx) -> Result<Vec<PluginAvailability>, PluginsError> {

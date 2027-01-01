@@ -828,6 +828,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/me/plugin-prefs/{plugin_id}/{key}",
         "/api/v1/plugins/{id}",
         "/api/v1/plugins/{id}/content",
+        "/api/v1/plugins/{id}/log",
         "/api/v1/plugins/{id}/purge-preview",
         "/api/v1/plugins/{id}:disable",
         "/api/v1/plugins/{id}:enable",

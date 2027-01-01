@@ -226,6 +226,77 @@ async fn a_symlink_out_of_the_root_is_not_followed() {
     }
 }
 
+/// The folder of the only plugin, Counters 1.0.0.
+#[derive(Debug)]
+struct Counters(PathBuf);
+
+impl wrapt_http::PluginFolders for Counters {
+    fn folder(&self, plugin: &str, version: &str) -> Option<PathBuf> {
+        (plugin == "counters" && version == "1.0.0").then(|| self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn the_screens_of_a_plugin_are_files_of_its_version_only() {
+    let dir = Dir::new();
+    let web = dir.0.join("counters/web");
+    std::fs::create_dir_all(web.join("parts")).unwrap();
+    std::fs::write(web.join("entry-1a2b.js"), "export {};").unwrap();
+    std::fs::write(web.join("parts/some.css"), ".counters {}").unwrap();
+    std::fs::write(dir.0.join("counters/program"), "outside the root").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.0.join("secret.txt"), web.join("leak.js")).unwrap();
+    let site = StaticSite::load(&dir.root(), &BTreeMap::new())
+        .unwrap()
+        .with_plugins(std::sync::Arc::new(Counters(web)));
+    let w = wrapt(Router::new());
+    let app = layers::apply_with_site(Router::new(), &Default::default(), w.cx.clone(), Some(site));
+
+    for (path, kind, body) in [
+        ("entry-1a2b.js", "text/javascript", "export {};"),
+        ("parts/some.css", "text/css", ".counters {}"),
+    ] {
+        let path = format!("/plugins/counters/1.0.0/{path}");
+        let res = send(&app, req("GET", &path)).await;
+        assert_eq!(res.status(), 200, "{path}");
+        assert!(header_str(&res, "content-type").starts_with(kind), "{path}");
+        assert_eq!(header_str(&res, "x-content-type-options"), "nosniff");
+        assert_eq!(
+            header_str(&res, "cache-control"),
+            "public, max-age=31536000, immutable"
+        );
+        assert_eq!(text(res).await, body);
+    }
+
+    // Never the app's page, and never kept by the browser: the file may come with an update.
+    for path in [
+        "/plugins/counters/1.0.0/gone.js",
+        "/plugins/counters/1.0.0/",
+        "/plugins/counters/1.0.0/parts",
+        "/plugins/counters/1.1.0/entry-1a2b.js",
+        "/plugins/other/1.0.0/entry-1a2b.js",
+        "/plugins/counters/1.0.0/leak.js",
+        "/plugins/counters/1.0.0/../program",
+        "/plugins/counters/1.0.0/%2e%2e/program",
+        "/plugins/counters/1.0.0/..%2fprogram",
+    ] {
+        let res = send(&app, req("GET", path)).await;
+        assert_eq!(res.status(), 404, "{path}");
+        assert_eq!(header_str(&res, "cache-control"), "no-store", "{path}");
+        let text = text(res).await;
+        assert!(
+            !text.contains("outside the root") && text != INDEX,
+            "{path}"
+        );
+    }
+
+    // Pages of the app.
+    for path in ["/plugins/counters/panels/main", "/plugins/counters"] {
+        let res = send(&app, req("GET", path)).await;
+        assert_eq!(text(res).await, INDEX, "{path}");
+    }
+}
+
 #[tokio::test]
 async fn static_responses_carry_the_file_headers() {
     let dir = Dir::new();

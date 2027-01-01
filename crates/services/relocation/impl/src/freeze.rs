@@ -541,7 +541,8 @@ impl Freezer {
         let next = attempt_next(row.state, AttemptEvent::Cancel, row.failed_step)?;
         sqlx::query(
             "UPDATE relocation.attempt SET state = $2, finished_at = now(), updated_at = now(), \
-             version = version + 1 WHERE id = $1",
+             target_release_pending = target_receive_id IS NOT NULL, version = version + 1 \
+             WHERE id = $1",
         )
         .bind(attempt)
         .bind(next.as_str())

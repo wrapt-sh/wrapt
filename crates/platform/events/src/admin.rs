@@ -403,23 +403,10 @@ pub async fn retry_dead_letter(
     id: Uuid,
 ) -> Result<DeadLetterOutcome, AdminError> {
     let row = dead_letter(db, cx, id).await?;
-    if row.resolved_at.is_some() || row.error_event.is_none() {
-        return Err(AdminError::Conflict);
-    }
     let spec = events
         .consumer_spec(&row.consumer)
         .ok_or(AdminError::NotFound)?;
-    let mut tx = Tx::begin(db, SCHEMA, cx).await?;
-    audit::record(
-        &mut tx,
-        security(
-            cx,
-            "events.dead_letter.retry_requested",
-            json!({"consumer":row.consumer,"dead_letter_id":id,"event_id":row.event_id}),
-        ),
-    )
-    .await?;
-    tx.commit().await?;
+    request_retry(db, cx, &row).await?;
     let never = std::pin::pin!(std::future::pending::<()>());
     let resolved = crate::consumers::retry_one(events, spec, db, cx, id, never, None, true)
         .await?
@@ -428,6 +415,49 @@ pub async fn retry_dead_letter(
         resolved,
         dead_letter: dead_letter(db, cx, id).await?,
     })
+}
+/// Writes into the audit trail that the caller wants `row` tried again.
+/// # Errors
+/// Conflict when it is settled or its event is gone, or a database failure.
+pub async fn request_retry(db: &Db, cx: &Ctx, row: &DeadLetter) -> Result<(), AdminError> {
+    if row.resolved_at.is_some() || row.error_event.is_none() {
+        return Err(AdminError::Conflict);
+    }
+    audit_alone(
+        db,
+        cx,
+        "events.dead_letter.retry_requested",
+        json!({"consumer":row.consumer,"dead_letter_id":row.id,"event_id":row.event_id}),
+    )
+    .await
+}
+/// Writes into the audit trail what came of a retry whose handler runs in another program.
+/// # Errors
+/// A database failure.
+pub async fn record_retry(
+    db: &Db,
+    cx: &Ctx,
+    row: &DeadLetter,
+    resolved: bool,
+) -> Result<(), AdminError> {
+    audit_alone(
+        db,
+        cx,
+        "events.dead_letter.retried",
+        json!({"consumer":row.consumer,"dead_letter_id":row.id,"event_id":row.event_id,"resolved":resolved}),
+    )
+    .await
+}
+async fn audit_alone(
+    db: &Db,
+    cx: &Ctx,
+    action: &str,
+    details: serde_json::Value,
+) -> Result<(), AdminError> {
+    let mut tx = Tx::begin(db, SCHEMA, cx).await?;
+    audit::record(&mut tx, security(cx, action, details)).await?;
+    tx.commit().await?;
+    Ok(())
 }
 /// Replays open dead letters, committing the request first and auditing each result atomically.
 /// # Errors
