@@ -41,6 +41,8 @@ pub struct FakeAccess {
     pub acl: RwLock<ThreadAcl>,
     /// The account `accepts_gateway` answers yes for (the managed console's, LC1).
     pub gateway: RwLock<Option<Uuid>>,
+    /// Since when the current machine runs.
+    pub running_since: RwLock<Option<jiff::Timestamp>>,
 }
 
 impl Default for FakeAccess {
@@ -50,6 +52,7 @@ impl Default for FakeAccess {
             role: RwLock::new(ThreadRole::Owner),
             acl: RwLock::new(acl()),
             gateway: RwLock::new(None),
+            running_since: RwLock::new(None),
         }
     }
 }
@@ -95,6 +98,7 @@ impl ConsoleAccess for FakeAccess {
             frozen: key == "TH-5",
             // TH-7 runs on this computer's managed runner (LC1).
             local: key == "TH-7",
+            running_since: *self.running_since.read().unwrap(),
         }))
     }
     fn accepts_gateway(&self, account: Uuid) -> bool {

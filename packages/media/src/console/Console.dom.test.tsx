@@ -169,7 +169,7 @@ describe('mockup console', () => {
     gateway.close();
     await act(() => vi.advanceTimersByTimeAsync(0));
     expect(screen.getByText('Reconnecting…')).toBeVisible();
-    expect(screen.getByText('Console connection lost; the agent keeps working')).toBeVisible();
+    expect(screen.getByText('No connection to the terminal.')).toBeVisible();
     terminal.input('offline');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     // Retry cancels the fake backoff timer synchronously. Restore real timers before the new
@@ -180,16 +180,74 @@ describe('mockup console', () => {
     expect(gateway.received.filter((data) => typeof data !== 'string')).toEqual([]);
   });
 
+  it('keeps the reason the server gave while it tries again, until the terminal is open', async () => {
+    gateway.setTicketStatus(503, 'The terminal is starting. Try again in a moment.');
+    render(<Console threadKey="TH-1" lostText="No connection while the runner is starting." />);
+    const reason = 'The terminal is starting. Try again in a moment.';
+    expect(await screen.findByText(reason)).toBeVisible();
+    expect(screen.getByText('Reconnecting…')).toBeVisible();
+    // The next answer comes without a word, from a proxy for example.
+    gateway.setTicketStatus(502);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(screen.getByText(reason)).toBeVisible();
+    gateway.setTicketStatus(200);
+    await open();
+    expect(screen.queryByText(reason)).not.toBeInTheDocument();
+    gateway.close();
+    expect(await screen.findByText('No connection while the runner is starting.')).toBeVisible();
+  });
+
+  it('forgets the reason on Retry, and when the server refuses for good without one', async () => {
+    gateway.setTicketStatus(503, 'The terminal is starting.');
+    render(<Console threadKey="TH-1" />);
+    expect(await screen.findByText('The terminal is starting.')).toBeVisible();
+    gateway.setTicketStatus(404);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(screen.queryByText('The terminal is starting.')).not.toBeInTheDocument();
+    expect(await screen.findByText('No connection to the terminal.')).toBeVisible();
+    expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument();
+  });
+
+  it('says what the person can do, and asks again when the thread changes', async () => {
+    gateway.setTicketStatus(409, 'The thread is not running (suspended).');
+    const { rerender } = render(
+      <Console threadKey="TH-1" retryOn="suspended" hint="Choose Resume in the thread's menu." />,
+    );
+    const both = "The thread is not running (suspended). Choose Resume in the thread's menu.";
+    expect(await screen.findByText(both)).toBeVisible();
+    gateway.setTicketStatus(200);
+    rerender(<Console threadKey="TH-1" retryOn="idle" />);
+    await open();
+    expect(screen.queryByText(both)).not.toBeInTheDocument();
+    // An open terminal is left alone.
+    rerender(<Console threadKey="TH-1" retryOn="running" />);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(gateway.tickets).toHaveLength(1);
+  });
+
   it('shows connection lost after forbidden and Retry restarts', async () => {
     render(<Console threadKey="TH-1" />);
     await open();
     gateway.send({ t: 'error', code: 'forbidden' });
-    expect(
-      await screen.findByText('Console connection lost; the agent keeps working'),
-    ).toBeVisible();
+    expect(await screen.findByText('No connection to the terminal.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await open();
     expect(gateway.tickets).toHaveLength(2);
+  });
+
+  it('shows why there is no terminal and stops trying; Retry asks again', async () => {
+    gateway.setTicketStatus(409, 'Suspend the thread and resume it to have it now.');
+    render(<Console threadKey="TH-1" />);
+    expect(
+      await screen.findByText('Suspend the thread and resume it to have it now.'),
+    ).toBeVisible();
+    expect(screen.queryByText('Reconnecting…')).not.toBeInTheDocument();
+    gateway.setTicketStatus(200);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await open();
+    expect(
+      screen.queryByText('Suspend the thread and resume it to have it now.'),
+    ).not.toBeInTheDocument();
   });
 
   it('shows Catching up until binary output resumes', async () => {

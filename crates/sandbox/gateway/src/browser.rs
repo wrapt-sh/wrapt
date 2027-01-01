@@ -2,7 +2,7 @@
 use crate::{
     GatewayState,
     connections::{Connection, ConnectionState},
-    output::{Outbox, Outgoing, message},
+    output::{Outbox, Outgoing, message, next_or_ping},
     tickets::{TicketError, VerifiedTicket},
     tunnel::{StreamControl, StreamError, TunnelStream},
 };
@@ -621,8 +621,7 @@ async fn write_socket(
     loop {
         let outgoing = tokio::select! {biased;
             ()=outbox.urgent.cancelled()=>Outgoing::End(outbox.take_end()),
-            outgoing=outbox.next()=>outgoing,
-            _=ping.tick()=>Outgoing::Message(Message::Ping(Bytes::new())),
+            outgoing=next_or_ping(&outbox,&mut ping)=>outgoing,
         };
         let message = match outgoing {
             Outgoing::Message(message) => message,

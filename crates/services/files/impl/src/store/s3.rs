@@ -95,6 +95,25 @@ impl S3Store {
         }
     }
 
+    /// A PUT of `bucket/key`, signed for the endpoint of `client`.
+    async fn put_url(
+        &self,
+        client: &Client,
+        bucket: &str,
+        key: &str,
+        ttl: Duration,
+        start: Timestamp,
+    ) -> StoreResult<String> {
+        let req = client
+            .put_object()
+            .bucket(bucket)
+            .key(key)
+            .presigned(self.presigning(ttl, start).await?)
+            .await
+            .map_err(|e| map_err(&e))?;
+        Ok(req.uri().to_owned())
+    }
+
     /// The presigning of a URL that starts at `start`, its `ttl` capped at the remaining lifetime
     /// of the credentials the presign client will sign with.
     async fn presigning(&self, ttl: Duration, start: Timestamp) -> StoreResult<PresigningConfig> {
@@ -251,15 +270,18 @@ impl ObjectStore for S3Store {
         ttl: Duration,
         start: Timestamp,
     ) -> StoreResult<String> {
-        let req = self
-            .presign_client
-            .put_object()
-            .bucket(bucket)
-            .key(key)
-            .presigned(self.presigning(ttl, start).await?)
+        self.put_url(&self.presign_client, bucket, key, ttl, start)
             .await
-            .map_err(|e| map_err(&e))?;
-        Ok(req.uri().to_owned())
+    }
+
+    async fn presign_put_beside(
+        &self,
+        bucket: &str,
+        key: &str,
+        ttl: Duration,
+        start: Timestamp,
+    ) -> StoreResult<String> {
+        self.put_url(&self.client, bucket, key, ttl, start).await
     }
 
     async fn create_multipart(&self, bucket: &str, key: &str) -> StoreResult<String> {
@@ -954,6 +976,38 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(expires(&url), 300);
+    }
+
+    /// A program beside the server uses the endpoint the server uses, not the one of browsers.
+    #[tokio::test]
+    async fn a_program_beside_the_server_uploads_to_the_servers_endpoint() {
+        let cfg = S3Config {
+            endpoint: "http://garage:3900".to_owned(),
+            public_endpoint: Some("https://files.wrapt.example".to_owned()),
+            region: "garage".to_owned(),
+            force_path_style: true,
+            operation_timeout_s: 30,
+            access_key_id: None,
+            secret_access_key: None,
+        };
+        let store = S3Store::with_credentials(
+            &cfg,
+            StoreCredentials::from_provider(ExpiresIn(Duration::from_secs(3600))),
+            &https_client(),
+        );
+        let (ttl, now) = (Duration::from_secs(300), SystemClock.now());
+        let beside = store.presign_put_beside("wrapt-recordings", "k", ttl, now);
+        let beside = beside.await.unwrap();
+        assert!(
+            beside.starts_with("http://garage:3900/wrapt-recordings/k?"),
+            "{beside}"
+        );
+        let public = store.presign_put("wrapt-recordings", "k", ttl, now);
+        let public = public.await.unwrap();
+        assert!(
+            public.starts_with("https://files.wrapt.example/"),
+            "{public}"
+        );
     }
 
     #[tokio::test]

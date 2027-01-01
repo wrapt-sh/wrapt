@@ -86,6 +86,37 @@ impl LinkClock for SystemLinkClock {
     }
 }
 
+/// Where the console gateway listens for the machines.
+#[derive(Clone)]
+pub enum ConsoleTarget {
+    /// `[threads.link] console_addr` (`host:port`).
+    Fixed(String),
+    /// The gateway this server runs itself: it has another address after every start, so it is
+    /// asked for at every stream. `None` while there is none.
+    Live(Arc<dyn Fn() -> Option<SocketAddr> + Send + Sync>),
+}
+
+impl std::fmt::Debug for ConsoleTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Fixed(addr) => f.debug_tuple("Fixed").field(addr).finish(),
+            Self::Live(_) => f.write_str("Live"),
+        }
+    }
+}
+
+impl ConsoleTarget {
+    async fn connect(&self) -> io::Result<TcpStream> {
+        match self {
+            Self::Fixed(addr) => TcpStream::connect(addr).await,
+            Self::Live(now) => match now() {
+                Some(addr) => TcpStream::connect(addr).await,
+                None => Err(io::ErrorKind::NotConnected.into()),
+            },
+        }
+    }
+}
+
 /// Where each stream kind goes on Wrapt's side.
 #[derive(Debug, Clone)]
 pub struct LinkTargets {
@@ -93,8 +124,8 @@ pub struct LinkTargets {
     /// dialed there any more (see [`LinkTargets::app`]): its address family chooses the loopback
     /// address reported as the peer, and it names the listener in logs.
     pub sandbox: SocketAddr,
-    /// `[threads.link] console_addr` (`host:port`): `/console` goes here.
-    pub console: String,
+    /// `/console` goes here.
+    pub console: ConsoleTarget,
     /// The sandbox listener's application, served in-process for `/control` and `/thread-core`
     /// (RS2 D3); `sandbox` only chooses the loopback peer address and names the listener in
     /// logs.
@@ -169,7 +200,7 @@ const ENDED: u8 = 3;
 pub(crate) struct LinkPolicy {
     state: AtomicU8,
     sandbox: SocketAddr,
-    console: String,
+    console: ConsoleTarget,
     /// The sandbox listener's application, served in-process for `Control` and `ThreadCore`.
     app: axum::Router,
     /// What the idempotency layer asks before it claims a key of a request served over this link
@@ -253,9 +284,7 @@ impl StreamPolicy for LinkPolicy {
 
     async fn connect(&self, kind: StreamKind) -> io::Result<Box<dyn LinkIo>> {
         let tcp = match kind {
-            StreamKind::Console => {
-                timeout(CONNECT_TIMEOUT, TcpStream::connect(&self.console)).await
-            }
+            StreamKind::Console => timeout(CONNECT_TIMEOUT, self.console.connect()).await,
             StreamKind::Control | StreamKind::ThreadCore => {
                 return self.connect_served(kind);
             }

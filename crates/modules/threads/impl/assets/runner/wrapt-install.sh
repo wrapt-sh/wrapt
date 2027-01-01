@@ -599,7 +599,7 @@ add_agents() {
 
 # ---- thread image and console relay, as relay.sh does ----
 start_plane() {
-    local config
+    local config networks network alias="tunnel.${WRAPT_THREADS_VM_DOMAIN:-sb.wrapt.example}"
     docker pull "$IMAGE"
     # The Docker provider resolves {image_repository}:{channel}; canary stays unset.
     docker tag "$IMAGE" wrapt-thread:stable
@@ -622,16 +622,26 @@ backend gateway
     server core $FORWARD_IP:8091
 HAPROXY
     )
+    # A thread at work reaches the relay in the thread's own network, where the control plane put it.
+    # The new relay takes that place too, or these threads lose their terminal until they start again.
+    networks=$(docker inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
+        "$RELAY_NAME" 2>/dev/null) || networks=''
     docker rm --force --volumes "$RELAY_NAME" >/dev/null 2>&1 || true
     # The config goes in as one argument: no interpolation into shell code, no mount.
     # shellcheck disable=SC2016 # $1 belongs to the container's shell.
     docker run --detach --name "$RELAY_NAME" --restart unless-stopped \
         --label harness.managed=true --label harness.kind=plane \
         --network "name=$PLANE_NET,gw-priority=10" \
-        --network-alias "tunnel.${WRAPT_THREADS_VM_DOMAIN:-sb.wrapt.example}" \
+        --network-alias "$alias" \
         --sysctl net.ipv4.ip_unprivileged_port_start=443 \
         --entrypoint /bin/sh "$RELAY_IMAGE" \
         -ec 'printf "%s\n" "$1" > /tmp/haproxy.cfg; exec haproxy -W -db -f /tmp/haproxy.cfg' sh "$config"
+    for network in $networks; do
+        [ "$network" != "$PLANE_NET" ] || continue
+        # A thread that ended meanwhile took its network along.
+        docker network connect --alias "$alias" --gw-priority -1 "$network" "$RELAY_NAME" \
+            || say "the terminal of a running thread comes back at its next start ($network)"
+    done
 }
 
 # ---- pairing token: from a file or the terminal, never argv ----

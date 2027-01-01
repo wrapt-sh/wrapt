@@ -78,6 +78,8 @@ impl Fx {
             r#"{"index.html":{"src":"index.html"},"src/modules/threads/Page.tsx":{"src":"src/modules/threads/Page.tsx"}}"#,
         );
         write(&r.join("fake-bin"), CORE_PROGRAM);
+        // The release builds every program into one folder; the server's archive takes the gateway.
+        write(&r.join("wrapt-gateway"), "#!/bin/sh\n# the gateway\n");
         // One plugin of the core and two that are not, with their real manifests.
         for path in ["threads", "tasks", "analytics"] {
             let file = format!("crates/modules/{path}/wrapt-plugin.json");
@@ -261,12 +263,25 @@ fn server_archive_carries_dist_config_and_optional_compose() {
     let f = files(&a, "wrapt-server");
     assert!(f.contains(&"dist/index.html".to_string()));
     assert!(f.contains(&"config/default.toml".to_string()));
+    // The server starts this program for the terminal of threads, so they come together.
+    assert!(f.contains(&"wrapt-gateway".to_string()), "{f:?}");
+    assert!(f.contains(&"THIRD_PARTY_NOTICES-wrapt-gateway.md".to_string()));
     assert!(!f.iter().any(|f| f.starts_with("config/collect")), "{f:?}");
     assert!(!f.contains(&"compose.selfhost.yaml".to_string()));
 
     let fx = Fx::new(true);
     let a = fx.build("wrapt-server");
     assert!(files(&a, "wrapt-server").contains(&"compose.selfhost.yaml".to_string()));
+}
+
+#[test]
+fn a_server_archive_needs_the_gateway_beside_the_server() {
+    let fx = Fx::new(true);
+    fs::remove_file(fx.root().join("wrapt-gateway")).expect("rm");
+    let e = err_text(assemble(&fx.args("wrapt-server")));
+    assert!(e.contains("wrapt-gateway"), "{e}");
+    // The worker starts no gateway.
+    assemble(&fx.args("wrapt-worker")).expect("worker");
 }
 
 #[test]
@@ -576,6 +591,8 @@ fn check_rejects_each_missing_required_file() {
         ("wrapt-server", "dist"),
         ("wrapt-server", "config"),
         ("wrapt-server", "wrapt-server"),
+        ("wrapt-server", "wrapt-gateway"),
+        ("wrapt-server", "THIRD_PARTY_NOTICES-wrapt-gateway.md"),
     ] {
         let a = fx.build(kind);
         repack(&a, kind, |t| {
@@ -603,6 +620,12 @@ fn check_rejects_foreign_notices() {
         .expect("w");
     });
     assert!(err_text(check(&a, None, fx.root())).contains("THIRD_PARTY_NOTICES.md"));
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        fs::write(t.join("THIRD_PARTY_NOTICES-wrapt-gateway.md"), "others\n").expect("w");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(e.contains("THIRD_PARTY_NOTICES-wrapt-gateway.md"), "{e}");
 }
 
 #[test]
@@ -613,6 +636,16 @@ fn check_rejects_a_non_executable_binary() {
         fs::set_permissions(t.join("wrapt"), fs::Permissions::from_mode(0o644)).expect("chmod");
     });
     assert!(err_text(check(&a, None, fx.root())).contains("executable"));
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        let mode = fs::Permissions::from_mode(0o644);
+        fs::set_permissions(t.join("wrapt-gateway"), mode).expect("chmod");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(
+        e.contains("wrapt-gateway") && e.contains("executable"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -1193,11 +1226,13 @@ const SERVER_IMAGE: &[(&str, &str)] = &[
     ("usr/local/bin/wrapt-worker", CORE_PROGRAM),
     ("usr/local/bin/wrapt-sandbox", "x"),
     ("usr/local/bin/wrapt", "x"),
+    ("usr/local/bin/wrapt-gateway", "x"),
     ("usr/local/bin/harness-server", "x"),
     ("usr/local/bin/workplace-worker", "x"),
     ("app/config/default.toml", "x"),
     ("app/config/selfhost.toml", "x"),
     ("usr/share/doc/workplace/notices/server.md", "x"),
+    ("usr/share/doc/workplace/notices/gateway.md", "x"),
     ("usr/local/man", "a link of Debian"),
     ("usr/share/doc/ffmpeg/copyright", "x"),
     ("etc/passwd", "x"),
@@ -1246,6 +1281,10 @@ fn image_check_accepts_the_core_and_refuses_every_part_of_a_plugin() {
     );
     let e = err_text(run(&SERVER_IMAGE[1..]));
     assert!(e.contains("/usr/local/bin/wrapt-server is missing"), "{e}");
+    let mut files = SERVER_IMAGE.to_vec();
+    files.retain(|(path, _)| *path != "usr/local/bin/wrapt-gateway");
+    let e = err_text(run(&files));
+    assert!(e.contains("/usr/local/bin/wrapt-gateway is missing"), "{e}");
     let tar = image_tar(&fx, SERVER_IMAGE);
     let e = err_text(run_image_check("wrapt-dbt", &tar, fx.root()));
     assert!(e.contains("wrapt, wrapt-web"), "{e}");

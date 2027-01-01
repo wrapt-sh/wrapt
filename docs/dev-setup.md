@@ -468,6 +468,8 @@ A `sandbox` loop run starts a `loop_run` thread in the threads VM. You need the 
 
 The console gateway (ADR-0053) connects browsers (`/console`), local `ssh` (`/ssh`) and private previews to the thread's tmux session through `wrapt-threadd`, which dials out over an mTLS tunnel. In development the gateway runs on the Mac: public listener `127.0.0.1:8090`, tunnel listener `127.0.0.1:8091`. The threads VM's plane container `workplace-tunnel` relays TCP from `tunnel.sb.wrapt.example:443` to `host.lima.internal:8091`; TLS stays end to end between threadd and the gateway. `config/development.toml` points the server at `ws://localhost:8090`, with previews on `http://<port>--th-1.preview.localhost:8090`. Threads implements `ConsoleAccess` (AG6a); AG6c installs/runs the full threadd daemon in AG1's image and delivers the SSH user CA.
 
+An installation needs none of this: with `[console] managed = true`, which `config/selfhost.toml` sets, the server starts `wrapt-gateway` itself, for the terminal only. The steps here are for a gateway of your own, which also serves SSH and previews.
+
 ```sh
 # 1. The SSH user CA: put the private key in .env as WRAPT__CONSOLE__SSH__CA_KEY="…" (double
 #    quotes, line breaks kept); the last line printed is the public key.

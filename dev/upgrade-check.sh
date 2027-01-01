@@ -35,4 +35,6 @@ echo "== The upgrade to $new"
 after="$(version)"
 [ "$after" != "$before" ] || fail "the server still says it is $before"
 "$here/selfhost-kept-check.sh" "$work/session" "$work/kept"
+# An installation from before the terminal has it after the upgrade, with nothing set up by hand.
+"$here/selfhost-terminal-check.sh" "$work/session"
 echo "ok: upgraded from $before to $after"

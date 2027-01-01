@@ -84,7 +84,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.getByText('Loading the terminal…')).toHaveCount(0);
         // The mock build has no console server: wait for the connection-lost bar and the terminal's
         // refit above it, as the cloud thread's console case does, so the capture is stable.
-        const lost = page.getByText('Console connection lost; the agent keeps working');
+        const lost = page.getByText('No connection to the terminal.');
         await expect(lost).toBeVisible();
         await expect
           .poll(async () => {

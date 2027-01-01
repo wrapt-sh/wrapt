@@ -25,6 +25,7 @@ use crate::{
 pub struct TunnelCa {
     issuer: Issuer<'static, KeyPair>,
     certificate: String,
+    since: Timestamp,
 }
 
 impl fmt::Debug for TunnelCa {
@@ -82,6 +83,7 @@ impl TunnelCa {
         Ok(Self {
             issuer: Issuer::new(params, key),
             certificate,
+            since: Timestamp::from_second(now.as_second()).map_err(time_error)?,
         })
     }
 
@@ -126,7 +128,15 @@ impl TunnelCa {
         Ok(Self {
             issuer: Issuer::new(params, key),
             certificate: cert_pem.to_owned(),
+            since: Timestamp::from_second(cert.validity().not_before.timestamp())
+                .map_err(time_error)?,
         })
+    }
+
+    /// Since when there is this CA, to the second: no certificate of it is older.
+    #[must_use]
+    pub const fn since(&self) -> Timestamp {
+        self.since
     }
 
     /// The public CA certificate in PEM form.

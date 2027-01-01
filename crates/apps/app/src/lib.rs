@@ -57,6 +57,7 @@ mod setup_env;
 mod setup_sources;
 mod startup;
 pub mod supervise;
+pub mod terminal;
 mod wiring;
 pub mod worker;
 

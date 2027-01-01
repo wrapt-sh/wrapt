@@ -242,6 +242,8 @@ pub struct LocalDiskStore {
     root: PathBuf,
     signer: Signer,
     blob_origin: String,
+    /// The blob listener, for a program on this machine.
+    beside: String,
     app_origin: String,
     single_cap: AtomicU64,
     part_cap: AtomicU64,
@@ -253,6 +255,18 @@ impl fmt::Debug for LocalDiskStore {
             .field("blob_origin", &self.blob_origin)
             .finish_non_exhaustive()
     }
+}
+
+/// Where a program on this machine reaches a listener on `listen`.
+fn on_this_machine(mut listen: std::net::SocketAddr) -> std::net::SocketAddr {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+    if listen.ip().is_unspecified() {
+        listen.set_ip(match listen {
+            SocketAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+            SocketAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+        });
+    }
+    listen
 }
 
 fn io_err(e: &io::Error) -> StoreError {
@@ -525,6 +539,7 @@ impl LocalDiskStore {
             root,
             signer: Signer::new(&key),
             blob_origin: config.blob_origin.trim_end_matches('/').to_owned(),
+            beside: format!("http://{}", on_this_machine(config.blob_listen)),
             app_origin: app_origin.to_owned(),
             single_cap: AtomicU64::new(wrapt_files_api::SINGLE_UPLOAD_LIMIT_BYTES),
             part_cap: AtomicU64::new(
@@ -1180,6 +1195,19 @@ impl ObjectStore for LocalDiskStore {
         start: Timestamp,
     ) -> StoreResult<String> {
         self.signed_url(BlobOp::Put, bucket, key, ttl, start, None, None, None, None)
+    }
+
+    async fn presign_put_beside(
+        &self,
+        bucket: &str,
+        key: &str,
+        ttl: Duration,
+        start: Timestamp,
+    ) -> StoreResult<String> {
+        // The signature is over the path and the query, not over the host.
+        let url = self.presign_put(bucket, key, ttl, start).await?;
+        let path = url.strip_prefix(&self.blob_origin).unwrap_or(&url);
+        Ok(format!("{}{path}", self.beside))
     }
 
     async fn create_multipart(&self, bucket: &str, key: &str) -> StoreResult<String> {

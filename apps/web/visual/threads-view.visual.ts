@@ -98,7 +98,7 @@ const chatReady = async (page: Page) => {
 const consoleReady = async (page: Page) => {
   await expect(page.getByRole('button', { name: 'Connect' })).toBeVisible();
   await expect(page.getByText('Loading the terminal…')).toHaveCount(0);
-  const lost = page.getByText('Console connection lost; the agent keeps working');
+  const lost = page.getByText('No connection to the terminal.');
   await expect(lost).toBeVisible();
   await expect
     .poll(async () => {

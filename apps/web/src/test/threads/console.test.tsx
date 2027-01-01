@@ -1,4 +1,5 @@
 import { cleanup, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { ws } from 'msw/ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -50,6 +51,52 @@ describe('the real console', () => {
     expect(await screen.findByRole('tabpanel', { name: 'Terminal' })).toBeVisible();
     expect(screen.queryByText('wrapt thread ssh TH-1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+  });
+
+  it('says that the runner is starting while the terminal has no connection', async () => {
+    server.use(
+      http.post(
+        '/api/v1/threads/:key/console/ticket',
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+    );
+    const thread = mockThreads.threads.get('TH-4')?.thread;
+    if (!thread?.runner) throw new Error('fixture TH-4 runner');
+    thread.status = 'idle';
+    setDriver('TH-4', 'console');
+    Object.assign(thread.runner, {
+      state: 'offline',
+      starting_until: new Date(Date.now() + 80_000).toISOString(),
+    });
+    await open('/threads/TH-4?mode=console');
+    expect(
+      await screen.findByText('No connection to the terminal while the runner is starting.'),
+    ).toBeVisible();
+  });
+
+  it('points to Resume in the menu while the thread is suspended, if the person has it', async () => {
+    const words = 'The thread is not running (suspended).';
+    server.use(
+      http.post('/api/v1/threads/:key/console/ticket', () =>
+        HttpResponse.json(
+          { code: 'thread_not_running', status: 409, title: words, detail: words },
+          { status: 409, headers: { 'content-type': 'application/problem+json' } },
+        ),
+      ),
+    );
+    const thread = mockThreads.threads.get('TH-1')?.thread;
+    if (!thread) throw new Error('fixture');
+    thread.status = 'suspended';
+    await open('/threads/TH-1?mode=console');
+    const hint = `${words} Choose Resume in the thread’s menu to go on.`;
+    expect(await screen.findByText(hint)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Thread actions' }));
+    expect(await screen.findByRole('menuitem', { name: 'Resume' })).toBeVisible();
+    cleanup();
+
+    asViewer('TH-1');
+    await open('/threads/TH-1?mode=console', { user: INES_INDEX });
+    expect(await screen.findByText(words)).toBeVisible();
   });
 
   it('lets the terminal fill the pane and refits it when the pane is resized', async () => {

@@ -519,6 +519,108 @@ async fn encoded_traversal_is_refused_and_never_reads_outside_the_bucket() {
     assert_eq!((status, body.as_slice()), (200, b"fine".as_slice()));
 }
 
+/// The server keeps the authority of its terminal in `.console` beside the buckets, as it keeps
+/// `.signing-key`. Neither is a bucket: no operation of the store and no URL reaches it, also not
+/// one that is signed correctly, and the sweep leaves it alone.
+#[tokio::test]
+async fn what_the_server_keeps_beside_the_buckets_is_out_of_reach() {
+    let t = Blob::new().await;
+    let folder = t.fx.dir.path().join(".console/tunnel-ca");
+    std::fs::create_dir_all(folder.join("objects")).unwrap();
+    std::fs::write(folder.join("ca.key"), "fictional").unwrap();
+    let signing = std::fs::read_to_string(t.fx.dir.path().join(".signing-key")).unwrap();
+    let exp = now().as_jiff().as_second() + 300;
+    for (bucket, key) in [
+        (".console", "tunnel-ca/ca.key"),
+        (".console/tunnel-ca", "ca.key"),
+        (".", ".console/tunnel-ca/ca.key"),
+        (".", ".signing-key"),
+    ] {
+        let s = t.store();
+        assert!(s.list_keys(bucket, "").await.is_err(), "{bucket}");
+        assert!(s.head(bucket, key).await.is_err(), "{bucket}");
+        assert!(s.sha256(bucket, key).await.is_err(), "{bucket}");
+        assert!(
+            s.put_object(bucket, key, "text/plain", b"x".to_vec())
+                .await
+                .is_err()
+        );
+        assert!(s.delete_all_versions(bucket, key).await.is_err());
+        let presigned = s.presign_get(bucket, key, TTL, now(), "text/plain", "inline");
+        assert!(presigned.await.is_err(), "{bucket}");
+        let sig = forge(signing.trim().as_bytes(), "get", bucket, key, exp);
+        for target in [
+            format!("/b/{bucket}/{key}?op=get&exp={exp}&sig={sig}"),
+            format!(
+                "/b/{}/{key}?op=get&exp={exp}&sig={sig}",
+                bucket.replace('.', "%2e").replace('/', "%2f")
+            ),
+        ] {
+            let (status, _, body) = raw(&t.base, "GET", &target, &[]).await;
+            assert!(matches!(status, 400 | 404), "{target}: {status}");
+            assert!(!String::from_utf8_lossy(&body).contains("fictional"));
+        }
+    }
+    let years = jiff::SignedDuration::from_hours(24 * 365 * 3);
+    let later = Timestamp::from_jiff(now().as_jiff().checked_add(years).unwrap());
+    t.fx.store.sweep(later).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(folder.join("ca.key")).unwrap(),
+        "fictional"
+    );
+}
+
+/// A program beside the server uploads to the listener itself: the address browsers use may be
+/// one that this machine cannot reach, or whose certificate it does not know.
+#[tokio::test]
+async fn a_program_beside_the_server_uploads_to_the_listener_itself() {
+    let fx = LocalStoreFixture::new();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    for listen in [format!("0.0.0.0:{port}"), format!("127.0.0.1:{port}")] {
+        let mut config = LocalStoreFixture::config_at(fx.dir.path());
+        config.blob_origin = "https://files.wrapt.example".to_owned();
+        config.blob_listen = listen.parse().unwrap();
+        let store = wrapt_files::LocalDiskStore::open(&config, LOCAL_APP_ORIGIN).unwrap();
+        let url = store
+            .presign_put_beside(&fx.bucket, "a/b.bin", TTL, now())
+            .await
+            .unwrap();
+        assert!(
+            url.starts_with(&format!("http://127.0.0.1:{port}/b/")),
+            "{url}"
+        );
+        let public = store
+            .presign_put(&fx.bucket, "a/b.bin", TTL, now())
+            .await
+            .unwrap();
+        assert!(public.starts_with("https://files.wrapt.example/b/"));
+    }
+    let router = blob_router(fx.store.clone(), Arc::new(SystemClock), None);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let mut config = LocalStoreFixture::config_at(fx.dir.path());
+    config.blob_origin = "https://files.wrapt.example".to_owned();
+    config.blob_listen = format!("0.0.0.0:{port}").parse().unwrap();
+    let store = wrapt_files::LocalDiskStore::open(&config, LOCAL_APP_ORIGIN).unwrap();
+    let url = store
+        .presign_put_beside(&fx.bucket, "a/b.bin", TTL, now())
+        .await
+        .unwrap();
+    let answer = client().put(&url).body("bytes").send().await.unwrap();
+    assert_eq!(answer.status(), 200, "{url}");
+    assert_eq!(
+        store
+            .head(&fx.bucket, "a/b.bin")
+            .await
+            .unwrap()
+            .unwrap()
+            .size,
+        5
+    );
+}
+
 #[tokio::test]
 async fn cookies_and_authorization_change_nothing_and_no_cookie_is_set() {
     let t = Blob::new().await;

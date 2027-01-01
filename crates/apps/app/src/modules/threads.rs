@@ -18,6 +18,7 @@ use wrapt_realtime::{
     StreamMode, StreamSource,
 };
 use wrapt_threads::pool::account::{CodexLogin, codex_login, codex_token_expiring};
+use wrapt_threads::runner::link::ConsoleTarget;
 use wrapt_threads::runner::pairing::LinkDirectionSetting as PairingLinkDirection;
 use wrapt_threads::seats::{AccountInfo, AesSeatSecrets, ProbeOutcome, SeatProbe};
 use wrapt_threads::stream::StreamSink;
@@ -143,7 +144,13 @@ pub async fn start_link_hub(
             return None;
         }
     };
-    let console = deps.pairing.settings().link_console_addr().to_owned();
+    let console = match &app.platform.terminal {
+        Some(terminal) => {
+            let gateway = terminal.gateway.clone();
+            ConsoleTarget::Live(Arc::new(move || gateway.live().map(|live| live.tunnel)))
+        }
+        None => ConsoleTarget::Fixed(deps.pairing.settings().link_console_addr().to_owned()),
+    };
     // `Control` and `ThreadCore` are served in-process with the sandbox listener's application
     // (RS2 D3), which takes any `Host` here; without it the link stays off, never a raw pipe.
     let http_app = match crate::http::link_app(app) {
@@ -195,7 +202,10 @@ fn pairing_settings(p: &Platform) -> wrapt_threads::runner::pairing::PairingSett
             LinkDirectionSetting::RunnerDials => PairingLinkDirection::RunnerDials,
         },
         link_console_addr: Some(p.threads.link.console_addr.clone()),
-        tunnel_ca_dir: config.tunnel_ca_dir.clone(),
+        tunnel_ca_dir: match &p.terminal {
+            Some(terminal) => Some(terminal.ca_dir().display().to_string()),
+            None => config.tunnel_ca_dir.clone(),
+        },
     }
 }
 

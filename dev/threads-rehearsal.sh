@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rehearsal of threads in a release: a stranger installs Wrapt and a runner on Ubuntu with the
 # documented commands, and then agents work there: a thread and a loop with Claude Code, and a thread
-# and a loop with Codex.
+# and a loop with Codex. In the first thread the person also uses the terminal.
 #   MACHINES=1  both on one computer. After a restart of the computer it goes on.
 #   MACHINES=2  the runner on a computer of its own, and Wrapt under the address https://wrapt.example.
 #               The certificate is Caddy's own; the two computers trust it like a public one.
@@ -130,7 +130,8 @@ program() { # program <image> <path>
 program caddy:2.10.2 /usr/bin/caddy
 program registry:3 /bin/registry
 program node:24-trixie-slim /usr/local/bin/node
-cp -R "$here/../images/thread/tests/mock-llm" "$here/threads-rehearsal/scenarios" "$here/threads-rehearsal/internet.sh" "$work/net/"
+cp -R "$here/../images/thread/tests/mock-llm" "$here/threads-rehearsal/scenarios" "$here/threads-rehearsal/internet.sh" \
+  "$here/threads-rehearsal/terminal.mjs" "$work/net/"
 mkdir -p "$work/net/releases"
 cp -R "$releases/v$version" "$work/net/releases/"
 printf %s "$version" > "$work/net/latest"
@@ -223,6 +224,9 @@ for agent in $agents; do
   on "person loop $agent"
 done
 
+say "The terminal of the first thread"
+on 'person terminal "$(cat rehearsal/thread.claude)"'
+
 if [ "$runner" = "$name" ]; then
   say "The computer restarts"
   start limactl stop "$name"
@@ -236,6 +240,6 @@ fi
 
 say "The same command once more, as for an update"
 install
-on 'person online && person again "$(cat rehearsal/thread.claude)"'
+on 'person online && person again "$(cat rehearsal/thread.claude)" && person terminal "$(cat rehearsal/thread.claude)"'
 
 say "Done: agents work on what was set up from release files"

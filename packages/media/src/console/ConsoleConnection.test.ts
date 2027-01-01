@@ -329,6 +329,32 @@ describe('retry lifecycle', () => {
     expect(getTicket).toHaveBeenCalledTimes(8);
   });
 
+  it('stops with the reason the server gives when it refuses a ticket for one', async () => {
+    const reason = 'The terminal opens after the next start of this thread\u2019s machine.';
+    const getTicket = vi.fn(() => Promise.reject(new ConsoleTicketError(409, reason)));
+    const connection = connect({ getTicket });
+    const error = vi.fn();
+    connection.on('error', error);
+    await vi.waitFor(() => {
+      expect(connection.state).toBe('stopped');
+    });
+    expect(error).toHaveBeenCalledWith(expect.objectContaining({ status: 409, reason }));
+    expect(getTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the reason from the answer of the API', async () => {
+    gateway.setTicketStatus(409, 'Close a terminal and try again.');
+    const connection = connect();
+    const error = vi.fn();
+    connection.on('error', error);
+    await vi.waitFor(() => {
+      expect(connection.state).toBe('stopped');
+    });
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'Close a terminal and try again.' }),
+    );
+  });
+
   it('does not connect after disposal or allow a stale ticket to replace a newer retry', async () => {
     let resolveOld: ((ticket: ConsoleTicket) => void) | undefined;
     const first = new Promise<ConsoleTicket>((resolve) => {

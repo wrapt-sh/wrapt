@@ -302,6 +302,7 @@ async fn the_module_gates_are_registered_and_the_full_registry_has_eight_keys() 
             "system.mail_delivery",
             "system.maintenance",
             "system.release",
+            "system.terminal",
             "tasks.archive_after_days",
             "tasks.enabled",
             "tasks.github",

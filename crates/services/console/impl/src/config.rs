@@ -28,6 +28,9 @@ impl Clone for SshConfig {
 pub struct ConsoleConfig {
     /// Gateway WebSocket origin, without `/console` or `/ssh`.
     pub gateway_url: Option<String>,
+    /// Without a `gateway_url`, the server runs the gateway itself, for the terminal only: no SSH
+    /// and no previews.
+    pub managed: bool,
     /// Separate private preview domain, including the listener port in development.
     pub preview_domain: Option<String>,
     /// HTTPS, or HTTP in development only.
@@ -51,6 +54,7 @@ impl Default for ConsoleConfig {
     fn default() -> Self {
         Self {
             gateway_url: None,
+            managed: false,
             preview_domain: None,
             preview_scheme: "https".into(),
             gateway_accounts: vec![],

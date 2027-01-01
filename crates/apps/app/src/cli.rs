@@ -1023,20 +1023,24 @@ pub async fn serve_with(
     ));
     // The supervisor's drain at shutdown needs the sandbox listener (a reused loopback one is the
     // controller's way to the core): it keeps serving until the supervisor is done.
-    // Two supervisors share it (the managed local runner and the Lima runner): it is done when
-    // both are.
+    // Three supervisors share it (the managed local runner, the Lima runner and the terminal's
+    // gateway): it is done when all are.
     let supervisor_done = CancellationToken::new();
     let local_done = CancellationToken::new();
     let lima_done = CancellationToken::new();
+    // The terminal's gateway says through it which terminals ended.
+    let terminal_done = CancellationToken::new();
     {
-        let (local, lima, all) = (
+        let (local, lima, terminal, all) = (
             local_done.clone(),
             lima_done.clone(),
+            terminal_done.clone(),
             supervisor_done.clone(),
         );
         tokio::spawn(async move {
             local.cancelled().await;
             lima.cancelled().await;
+            terminal.cancelled().await;
             all.cancel();
         });
     }
@@ -1127,6 +1131,22 @@ pub async fn serve_with(
         ));
     } else {
         local_done.cancel();
+    }
+    // The terminal (ADR-0053): its gateway is a child of the server's and uses the same listener.
+    if let Some(terminal) = app.platform.terminal.clone() {
+        let platform = std::sync::Arc::new((*app.platform).clone());
+        let listener = managed_listener.clone();
+        let done = terminal_done.clone();
+        tasks.push(Task::new(
+            "terminal",
+            move |token: CancellationToken| async move {
+                crate::terminal::gateway::run(terminal, platform, listener, token).await;
+                done.cancel();
+                Ok::<(), String>(())
+            },
+        ));
+    } else {
+        terminal_done.cancel();
     }
     // The Lima runner (OV4i): its own supervisor and lock, the same listener. While its phase is
     // `off` it only reads the setting.

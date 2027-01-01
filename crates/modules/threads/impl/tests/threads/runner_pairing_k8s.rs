@@ -483,7 +483,9 @@ async fn the_endpoint_fallback_identity_is_accepted_like_the_namespace_uid_one()
 
 use std::sync::Arc;
 
-use wrapt_threads::runner::link::{LinkHub, LinkHubHandle, LinkOptions, LinkTargets};
+use wrapt_threads::runner::link::{
+    ConsoleTarget, LinkHub, LinkHubHandle, LinkOptions, LinkTargets,
+};
 use wrapt_threads::runner::link_key::load_or_create;
 use wrapt_threads::runner::pairing::{PairingRuntime, PairingSettings};
 use wrapt_threads::seats::AesSeatSecrets;
@@ -611,7 +613,7 @@ async fn start_hub(api: &Api) -> LinkHubHandle {
         key,
         LinkTargets {
             sandbox: nowhere,
-            console: nowhere.to_string(),
+            console: ConsoleTarget::Fixed(nowhere.to_string()),
             app: axum::Router::new(),
         },
         LinkOptions::default(),

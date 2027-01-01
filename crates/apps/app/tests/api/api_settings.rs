@@ -87,6 +87,7 @@ async fn admins_list_sorted_keys_and_get_metadata_and_default_versions() {
             "system.mail_delivery",
             "system.maintenance",
             "system.release",
+            "system.terminal",
             "tasks.archive_after_days",
             "tasks.enabled",
             "tasks.github",

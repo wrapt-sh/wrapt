@@ -100,13 +100,13 @@ jobs:
           mkdir -p "$src" "$out"
           node dev/ci-scope/image-sources.mjs images/harness/Dockerfile rust-build | xargs git archive HEAD | tar -x -C "$src"
           cd "$src"
-          cargo build --locked --no-default-features -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-cli
+          cargo build --locked --no-default-features -p wrapt-server -p wrapt-worker -p wrapt-sandbox -p wrapt-gateway -p wrapt-cli
           for b in server worker sandbox; do
             cp "$CARGO_TARGET_DIR/debug/wrapt-$b" "$out/"
             ln -s "wrapt-$b" "$out/harness-$b"
             ln -s "wrapt-$b" "$out/workplace-$b"
           done
-          cp "$CARGO_TARGET_DIR/debug/wrapt" "$out/"
+          cp "$CARGO_TARGET_DIR/debug/wrapt" "$CARGO_TARGET_DIR/debug/wrapt-gateway" "$out/"
           ls -l "$out"
       # The layer cache on GHCR is of the x64 release build.
       - name: Registry cache owner
@@ -330,7 +330,10 @@ jobs:
         env:
           STORAGE: ${{ matrix.storage }}
           STACK_HOME: ${{ runner.temp }}/server
+          SESSION_FILE: ${{ runner.temp }}/session
         run: dev/selfhost-boot-check.sh "$RUNNER_TEMP/up.out" "$STORAGE"
+      - name: The terminal of threads
+        run: dev/selfhost-terminal-check.sh "$RUNNER_TEMP/session"
       # The server connects as harness_app, never as the superuser; the roles are not superusers;
       # the standalone migrate command works with the two logins and can be repeated.
       - name: Database roles

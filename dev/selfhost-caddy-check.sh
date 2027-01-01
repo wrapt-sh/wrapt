@@ -35,6 +35,8 @@ cat > "$tmp/server.Caddyfile" <<'CADDY'
     real={http.request.header.X-Real-Ip}
     proto={http.request.header.X-Forwarded-Proto}
     key={http.request.header.X-Wrapt-Proxy-Key}
+    upgrade={http.request.header.Upgrade}
+    origin={http.request.header.Origin}
     TEXT 200
 }
 :8080 {
@@ -101,6 +103,16 @@ for path in / /api/v1/bootstrap /auth/login /_hx/e /_hx/../auth/login; do
   want "$path" proto http
 done
 echo "ok: a forged host, address or scheme does not come through"
+
+# The two WebSockets of the web app, the live updates and the terminal, come through as they are.
+for path in /api/v1/ws '/api/v1/terminal/console?ticket=a.b.c'; do
+  ask "$path" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Origin: http://wrapt.example.test'
+  want "$path" port 8080
+  want "$path" uri "$path"
+  want "$path" upgrade websocket
+  want "$path" origin http://wrapt.example.test
+done
+echo "ok: the WebSockets of the web app come through"
 
 # With runner links the three paths of the runners go to their own port, as before.
 key="$(printf '0123456789abcdef%.0s' 1 2 3 4)"

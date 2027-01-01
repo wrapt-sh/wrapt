@@ -298,6 +298,8 @@ pub struct Platform {
     pub console: ConsoleConfig,
     /// `[sandbox] egress_accounts`: the egress tier's service accounts on the sandbox listener.
     pub sandbox_egress_accounts: Arc<[uuid::Uuid]>,
+    /// The terminal the server runs itself (`[console] managed`), when this installation has it.
+    pub terminal: Option<crate::terminal::Terminal>,
     /// Core console service over the registered Threads access seam.
     pub console_service: wrapt_console::ConsoleService,
     /// The integrations service (ADR-0015): connections to external providers. Threads takes
@@ -607,6 +609,8 @@ pub struct Overrides {
     /// The seams of the move's target side (restart request, restore pipeline, emptying); the
     /// defaults ask for no restart, record the restore call and empty nothing.
     pub move_hooks: Option<Arc<crate::relocation::MoveHooks>>,
+    /// Start the terminal's gateway this way instead of as the program beside the server.
+    pub terminal: Option<crate::terminal::Start>,
     /// Use this port as the join port of laptop servers (the one their firewall opens and Wrapt
     /// dials) instead of the pairing port (tests run the machine end on an ephemeral port).
     pub pairing_join_port: Option<u16>,
@@ -631,6 +635,7 @@ impl std::fmt::Debug for Overrides {
             .field("search_backend", &self.search_backend.is_some())
             .field("host_facts", &self.host_facts.is_some())
             .field("move_hooks", &self.move_hooks.is_some())
+            .field("terminal", &self.terminal.is_some())
             .field("pairing_join_port", &self.pairing_join_port)
             .field("extra", &self.extra.len())
             .finish()
@@ -944,6 +949,9 @@ async fn compose(
     let search_backend = overrides.search_backend;
     // The way back sends over the computer's connection: the move's transports are wrapped once,
     // here, so every use of them (connect, upload, commit, abort) reaches the hub (OV4g D8).
+    let terminal_start = overrides
+        .terminal
+        .unwrap_or_else(crate::terminal::Start::system);
     let overrides_move_hooks = Arc::new(
         overrides
             .move_hooks
@@ -1102,6 +1110,8 @@ async fn compose(
         .map_err(|e| BuildError::Registration {
             problems: vec![e.to_string()],
         })?;
+    let terminal =
+        crate::terminal::Terminal::new(&console, &files.config, &http.app_origin, terminal_start);
     let console_service = services::console::service(wrapt_console::ConsoleDeps {
         db: db.clone(),
         identity: identity.clone(),
@@ -1109,13 +1119,20 @@ async fn compose(
         access: console_access
             .or(console_access_default)
             .unwrap_or_else(|| Arc::new(wrapt_console_api::NoConsoleAccess)),
-        store: services::console::recording_store(&files, clock.clone(), prepare_recordings, &http)
-            .await,
+        store: services::console::recording_store(
+            &files,
+            clock.clone(),
+            prepare_recordings,
+            terminal.is_some(),
+            &http,
+        )
+        .await,
         config: Arc::new(console.clone()),
     })
     .map_err(|e| BuildError::Registration {
         problems: vec![e.to_string()],
-    })?;
+    })?
+    .with_managed(terminal.as_ref().map(|t| t.gateway.clone()));
     let built = services::integrations::build(
         integrations,
         &db,
@@ -1291,6 +1308,7 @@ async fn compose(
         tools,
         console,
         sandbox_egress_accounts: sandbox.egress_accounts.into(),
+        terminal,
         console_service,
         integrations: built.integrations,
         privacy,

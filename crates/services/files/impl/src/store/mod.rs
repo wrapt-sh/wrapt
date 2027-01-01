@@ -156,6 +156,19 @@ pub trait ObjectStore: Send + Sync + fmt::Debug {
         start: Timestamp,
     ) -> StoreResult<String>;
 
+    /// [`presign_put`](Self::presign_put) for a program that runs beside this server: at the
+    /// address the server itself uses, which need not be the one browsers use. The default is a
+    /// store with one address.
+    async fn presign_put_beside(
+        &self,
+        bucket: &str,
+        key: &str,
+        ttl: Duration,
+        start: Timestamp,
+    ) -> StoreResult<String> {
+        self.presign_put(bucket, key, ttl, start).await
+    }
+
     /// Starts a multipart upload and returns its upload id.
     async fn create_multipart(&self, bucket: &str, key: &str) -> StoreResult<String>;
 

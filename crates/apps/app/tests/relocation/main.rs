@@ -29,6 +29,7 @@ mod host;
 mod idp;
 mod keys;
 mod lifecycle;
+mod local_disk;
 mod matrix;
 mod moved;
 mod mv;
