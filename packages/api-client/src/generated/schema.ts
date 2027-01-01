@@ -26273,6 +26273,11 @@ export interface components {
        */
       plugin_store_bytes: number;
       /**
+       * @description One of the servers keeps its files in an object store, which does not tell what it has
+       *     free. Nobody checks then whether the copy fits there.
+       */
+      space_unknown: boolean;
+      /**
        * Format: int64
        * @description The sum.
        */
@@ -44640,7 +44645,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, plugins, checks_failed, or no_sign_in_method */
+      /** @description wrong_state, no_space, plugins, checks_failed, or no_sign_in_method */
       409: {
         headers: {
           [name: string]: unknown;

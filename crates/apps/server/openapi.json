@@ -8323,7 +8323,7 @@
             }
           },
           "409": {
-            "description": "wrong_state, plugins, checks_failed, or no_sign_in_method",
+            "description": "wrong_state, no_space, plugins, checks_failed, or no_sign_in_method",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -83981,7 +83981,8 @@
           "buckets",
           "plugin_store_bytes",
           "total_bytes",
-          "downtime_minutes"
+          "downtime_minutes",
+          "space_unknown"
         ],
         "properties": {
           "buckets": {
@@ -84008,6 +84009,10 @@
             "format": "int64",
             "description": "The installed plugin files.",
             "minimum": 0
+          },
+          "space_unknown": {
+            "type": "boolean",
+            "description": "One of the servers keeps its files in an object store, which does not tell what it has\nfree. Nobody checks then whether the copy fits there."
           },
           "total_bytes": {
             "type": "integer",

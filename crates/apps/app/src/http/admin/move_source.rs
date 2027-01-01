@@ -698,7 +698,7 @@ async fn admin_move_target_await_get(
     responses((status = 200, description = "The move started", body = MoveView),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
     (status = 403, description = "Admin access or recent sign-in required", body = Problem, content_type = "application/problem+json"),
-    (status = 409, description = "wrong_state, plugins, checks_failed, or no_sign_in_method", body = Problem, content_type = "application/problem+json"),
+    (status = 409, description = "wrong_state, no_space, plugins, checks_failed, or no_sign_in_method", body = Problem, content_type = "application/problem+json"),
     (status = 503, description = "A service did not answer", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_start(
     State(platform): State<Platform>,

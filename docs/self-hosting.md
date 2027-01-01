@@ -263,6 +263,8 @@ Each setup code gives the server a new fingerprint. A server that runs an earlie
 - The new server checks each package against the version you approved and starts each program once, before you switch. Until then the plugins do no work of their own there.
 - After a cancel they work on the old server again at once, and nothing of them stays on the new one.
 
+**Space.** The copy is made where the files are, on both servers. If they are in a folder, which is the default, Wrapt checks before the start that it has room there. An object store such as S3 does not tell how much room it has, so check that yourself.
+
 **What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), and the local-disk signing key for file URLs. The bundle holds no cluster roles: the new server keeps its own database logins.
 
 **Keys after a move.** The moved instance's keys travel in the bundle. The new server seals them in its database under its seal key. They replace the matching `.env` values, which are then unused. Keep the new server's `.env` with the seal key in the backup: without it the stored keys cannot be read.

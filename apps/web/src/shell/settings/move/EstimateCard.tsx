@@ -109,6 +109,12 @@ export function EstimateCard({
             About {plural(estimate.downtime_minutes, 'minute', 'minutes')} of downtime. Changes are
             paused until the move finishes.
           </Fine>
+          {estimate.space_unknown ? (
+            <Fine>
+              Wrapt cannot see how much room is left in a file storage such as S3. Check that the
+              copy fits on both servers.
+            </Fine>
+          ) : null}
         </div>
         <WriteGate>
           {(disabled) => (

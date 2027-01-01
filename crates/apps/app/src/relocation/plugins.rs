@@ -27,14 +27,16 @@ use super::restore::{COPY_BUF, Reader, StepFailure, corrupt, feed, pg_failure};
 use super::source::MoveError;
 use crate::{App, Platform};
 
-/// The computer this server runs on, with the free space for plugins at `store`.
+/// The computer this server runs on, with the free space for plugins at `store` and for the files
+/// at `files`.
 #[must_use]
-pub(super) fn computer(store: &Path) -> Option<ComputerV1> {
+pub(super) fn computer(store: &Path, files: Option<&Path>) -> Option<ComputerV1> {
     let (platform, protocol) = wrapt_plugins::this_server()?;
     Some(ComputerV1 {
         platform: platform.to_owned(),
         protocol,
         plugins_free: wrapt_plugins::free_space(store),
+        files_free: files.and_then(wrapt_plugins::free_space),
     })
 }
 
@@ -156,7 +158,7 @@ pub(super) fn check_arrivals(plugins: &[MovedPlugin], store: &Path) -> Result<()
         return Ok(());
     }
     let here =
-        computer(store).ok_or_else(|| failure("No plugin runs on this kind of computer."))?;
+        computer(store, None).ok_or_else(|| failure("No plugin runs on this kind of computer."))?;
     let (ids, schemas): (BTreeSet<_>, BTreeSet<_>) =
         plugins.iter().map(|p| (&p.id, &p.schema)).unzip();
     if ids.len() != plugins.len() || schemas.len() != plugins.len() {

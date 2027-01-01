@@ -206,6 +206,12 @@ describe('Move Wrapt: the checks', () => {
     expect(screen.getByText('ClickHouse analytics')).toBeVisible();
   });
 
+  it('says when nobody can check whether the copy fits', async () => {
+    await open('checks-s3');
+    const text = /Wrapt cannot see how much room is left in a file storage such as S3/;
+    expect(await screen.findByText(text)).toBeVisible();
+  });
+
   it('Deactivate asks first, then deactivates the person', async () => {
     const user = userEvent.setup();
     await open('checks-blocked');

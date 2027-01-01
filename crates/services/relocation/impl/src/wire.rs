@@ -213,6 +213,7 @@ mod tests {
             platform: platform.to_owned(),
             protocol: 0,
             plugins_free: Some(1),
+            files_free: None,
         };
         let (mac, linux) = (of("aarch64-apple-darwin"), of("x86_64-unknown-linux-gnu"));
         let none = hello_answer_digest(&providers(), &signs(), true, None, None, None);

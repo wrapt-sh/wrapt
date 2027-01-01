@@ -78,6 +78,9 @@ pub struct ComputerV1 {
     /// The free space where it keeps plugins, in bytes, when it can tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugins_free: Option<u64>,
+    /// The free space where it keeps files, in bytes. An object store does not tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files_free: Option<u64>,
 }
 
 /// What the connect step keeps of the target's authenticated hello answer, for the checks that

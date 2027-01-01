@@ -546,6 +546,7 @@ async fn hello_states_the_computer_to_a_source_that_asks() {
         platform: "aarch64-apple-darwin".to_owned(),
         protocol: 0,
         plugins_free: Some(5),
+        files_free: Some(7),
     };
     w.host.state.lock().unwrap().computer = Some(mac.clone());
     let asks = [FEATURE_COMPUTER];

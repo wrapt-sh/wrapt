@@ -184,6 +184,9 @@ pub struct ChecksReport {
     pub keys: KeysReport,
     /// What moves and for how long.
     pub estimate: Estimate,
+    /// A server keeps its files in an object store or does not say what it has free: nobody
+    /// checks whether the copy fits there.
+    pub space_unknown: bool,
     /// What pauses.
     pub pauses: Pauses,
     /// What stays behind.
@@ -510,6 +513,7 @@ impl Platform {
             worktree,
             keys,
             estimate,
+            space_unknown: self.space_is_unknown(&facts),
             pauses,
             does_not_move: self.does_not_move().await,
             runners,

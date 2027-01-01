@@ -369,3 +369,25 @@ async fn a_key_that_cannot_open_its_store_blocks_the_start() {
             .contains("no key is configured")
     );
 }
+
+#[tokio::test]
+async fn a_copy_that_does_not_fit_on_the_new_server_is_refused_before_anything_stops() {
+    let w = World::new().await;
+    let mut says = facts(true);
+    says["computer"] = json!({"platform": "x86_64-unknown-linux-gnu", "protocol": 0,
+                              "files_free": 900_000_000});
+    w.draft_with_target(NEW, says).await;
+    // The files of this server are in an object store.
+    let (_, body) = get(&w, CHECKS).await;
+    assert_eq!(body["estimate"]["space_unknown"], true, "{body}");
+    let (status, body) = post(&w, "/api/v1/admin/move:start", None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["reason"], "no_space");
+    let detail = body["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("The new server has 0.9 GB free where its files are"),
+        "{detail}"
+    );
+    let (_, body) = get(&w, "/api/v1/admin/move").await;
+    assert_eq!(body["attempt"]["state"], "draft", "{body}");
+}

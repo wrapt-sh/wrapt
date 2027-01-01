@@ -85,6 +85,7 @@ pub async fn host_services(
                 config.server.sandbox_listen,
             ),
             plugins_dir: crate::services::plugins::default_store_dir().into(),
+            files_dir: super::space::files_folder(&files.config),
         },
         hooks,
     );
