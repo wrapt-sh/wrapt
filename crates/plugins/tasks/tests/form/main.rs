@@ -34,6 +34,8 @@ mod trust;
 
 #[path = "../../../../apps/app/tests/api/api_tasks/mod.rs"]
 mod api_tasks;
+#[path = "../../../../apps/app/tests/modules/ask_tasks.rs"]
+mod ask_tasks;
 #[path = "../../../../apps/app/tests/mcp/loops_agents.rs"]
 mod loops_agents;
 #[path = "../../../../apps/app/tests/mcp/loops_source.rs"]

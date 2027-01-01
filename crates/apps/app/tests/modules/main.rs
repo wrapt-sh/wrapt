@@ -23,6 +23,8 @@ mod actor;
 mod ai;
 mod ai_live;
 mod ask;
+#[cfg(feature = "bundled-plugins")]
+mod ask_tasks;
 mod audit;
 mod identity_events;
 mod multi_class;
