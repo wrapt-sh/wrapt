@@ -802,6 +802,18 @@ impl World {
         .unwrap_or_default()
     }
 
+    /// The names of the archives the store keeps of the plugin.
+    pub(crate) fn archives(&self) -> Vec<String> {
+        let folder = self.store.path().join("programs").join(self.id);
+        let names = std::fs::read_dir(folder).unwrap();
+        let mut names: Vec<String> = names
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.ends_with(".zip"))
+            .collect();
+        names.sort();
+        names
+    }
+
     pub(crate) async fn create(&self, name: &str) -> String {
         let counter = self
             .post("/counters", json!({"name": name, "project_id": null}))

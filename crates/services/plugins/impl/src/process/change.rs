@@ -12,6 +12,7 @@ use wrapt_plugin_link::wire::{Describe, PLUGIN, Purged};
 use wrapt_plugin_link::{Call, Caller, Mode};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::package;
+use wrapt_plugin_sdk::process::platform;
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::web::WebFile;
 use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
@@ -130,7 +131,11 @@ impl Programs {
         let unpack = move || {
             let version = manifest.plugin.version.to_string();
             folder.unpack(&archive, &version)?;
-            package::check_unpacked_migrations(&folder.package(&version), &manifest)
+            package::check_unpacked_migrations(&folder.package(&version), &manifest)?;
+            match platform() {
+                Some(platform) => folder.keep_archive(&archive, &version, platform).map(drop),
+                None => Ok(()),
+            }
         };
         tokio::task::spawn_blocking(unpack)
             .await

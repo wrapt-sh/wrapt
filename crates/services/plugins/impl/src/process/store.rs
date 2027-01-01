@@ -1,14 +1,21 @@
 //! Where the packages of process plugins live: `<store>/programs/<id>/<version>/`, one folder for
 //! each version, next to the log and the dump of an update that is under way. Of the version
 //! before the installed one only the screens stay, for pages that are still open.
+//!
+//! Beside the folder of the installed version stays its archive, as it was downloaded and checked.
+//! An instance that moves to another server takes it along, also when the marketplace is gone.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::package;
+use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::web;
+
+/// How the name of a package's archive ends.
+const ARCHIVE: &str = "zip";
 
 /// The folder of one plugin.
 #[derive(Debug, Clone)]
@@ -26,13 +33,20 @@ fn gone(result: io::Result<()>) -> io::Result<()> {
     }
 }
 
-/// The folders in a folder.
-fn folders(path: &Path) -> Vec<PathBuf> {
+/// What is in a folder.
+fn inside(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     let entries = std::fs::read_dir(path).into_iter().flatten().flatten();
-    entries
-        .map(|entry| entry.path())
-        .filter(|path| path.is_dir())
-        .collect()
+    entries.map(|entry| entry.path())
+}
+
+/// The folders in a folder.
+fn folders(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    inside(path).filter(|path| path.is_dir())
+}
+
+/// The kept archives in a folder.
+fn archives(path: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    inside(path).filter(|path| path.extension().is_some_and(|e| e == ARCHIVE))
 }
 
 /// Creates a folder only the server's user can open: a dump and the log hold people's data.
@@ -91,6 +105,24 @@ impl Folder {
         self.dump().with_extension("part")
     }
 
+    /// The archive of a version for a platform.
+    pub(crate) fn archive(&self, version: &str, platform: &str) -> PathBuf {
+        self.0.join(format!("{version}-{platform}.{ARCHIVE}"))
+    }
+
+    /// Moves a checked archive to its place beside the packages. A download is on the same disk.
+    pub(crate) fn keep_archive(
+        &self,
+        archive: &Path,
+        version: &str,
+        platform: &str,
+    ) -> Result<PathBuf, Refusal> {
+        private_folder(&self.0).map_err(|e| disk(&e))?;
+        let to = self.archive(version, platform);
+        std::fs::rename(archive, &to).map_err(|e| disk(&e))?;
+        Ok(to)
+    }
+
     /// Unpacks a checked archive. The folder of the version appears when it is complete.
     pub(crate) fn unpack(&self, archive: &Path, version: &str) -> Result<(), Refusal> {
         private_folder(&self.0).map_err(|e| disk(&e))?;
@@ -109,13 +141,23 @@ impl Folder {
         self.package(version).join(web::FOLDER)
     }
 
-    /// Deletes the packages of every other version, except the screens of `before`.
+    /// Deletes the packages and archives of every other version, except the screens of `before`.
+    /// Of `version` only the archive for this server stays.
     pub(crate) fn keep_only(&self, version: &str, before: Option<&str>) {
         let delete = |path: &Path| {
-            if let Err(error) = std::fs::remove_dir_all(path) {
+            let done = if path.is_dir() {
+                std::fs::remove_dir_all(path)
+            } else {
+                std::fs::remove_file(path)
+            };
+            if let Err(error) = done {
                 tracing::warn!(path = %path.display(), %error, "an old package stays");
             }
         };
+        let kept = platform().map(|platform| self.archive(version, platform));
+        for archive in archives(&self.0).filter(|path| Some(path) != kept.as_ref()) {
+            delete(&archive);
+        }
         for package in folders(&self.0) {
             let name = package.file_name().unwrap_or_default();
             if name == version {
@@ -134,6 +176,9 @@ impl Folder {
     }
 
     pub(crate) fn remove_package(&self, version: &str) -> io::Result<()> {
+        for platform in PLATFORMS {
+            gone(std::fs::remove_file(self.archive(version, platform)))?;
+        }
         gone(std::fs::remove_dir_all(self.package(version)))
     }
 
@@ -183,8 +228,16 @@ mod tests {
             }
         }
         std::fs::write(folder.log(), "a line\n").unwrap();
+        let here = platform().unwrap();
+        for version in ["1.1.0", "1.2.0"] {
+            for platform in PLATFORMS {
+                std::fs::write(folder.archive(version, platform), "").unwrap();
+            }
+        }
 
         folder.keep_only("1.2.0", Some("1.1.0"));
+        let kept: Vec<PathBuf> = archives(&folder.0).collect();
+        assert_eq!(kept, [folder.archive("1.2.0", here)]);
         assert!(!folder.package("1.0.0").exists());
         assert!(folder.screens("1.1.0").join("file").is_file());
         assert!(!folder.package("1.1.0").join("bin").exists());
@@ -195,5 +248,9 @@ mod tests {
         assert!(!folder.package("1.1.0").exists());
         assert!(folder.package("1.2.0").join("bin/file").is_file());
         assert_eq!(folder.last_lines(5), "a line");
+
+        folder.remove_package("1.2.0").unwrap();
+        assert!(!folder.package("1.2.0").exists());
+        assert_eq!(archives(&folder.0).count(), 0);
     }
 }

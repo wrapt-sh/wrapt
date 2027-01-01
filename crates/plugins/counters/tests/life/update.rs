@@ -45,6 +45,13 @@ async fn old_one_works(world: &World, key: &str) {
     let folder = world.store.path().join("programs/counters");
     assert!(!folder.join("before-update.dump").exists());
     assert!(folder.join("1.0.0").is_dir());
+    assert_eq!(world.archives(), [archive("1.0.0")]);
+}
+
+/// How the archive of a version is called in the store.
+fn archive(version: &str) -> String {
+    let platform = wrapt_plugin_sdk::process::platform().unwrap();
+    format!("{version}-{platform}.zip")
 }
 
 async fn has_column(world: &World, name: &str) -> bool {
@@ -86,6 +93,7 @@ async fn an_update_keeps_the_data() {
     assert!(before.join("web").exists());
     assert!(!before.join("bin").exists() && !before.join("migrations").exists());
     assert!(!folder.join("before-update.dump").exists());
+    assert_eq!(world.archives(), [archive("1.1.0")]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
