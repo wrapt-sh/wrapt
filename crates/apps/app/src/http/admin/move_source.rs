@@ -181,7 +181,9 @@ struct MoveAttemptView {
     /// Always the six steps, in order.
     steps: Vec<MoveStepView>,
     failure: Option<MoveFailureView>,
-    /// The new server could not be told to release; it still holds a fenced copy.
+    /// The move is cancelled and the new server has not confirmed yet that it let go: until then
+    /// it holds a copy that serves nothing, and refuses another move. It is asked again until it
+    /// confirms.
     target_release_pending: bool,
     keep_fallback: bool,
     /// The earliest expiry of the issued links, at `ready`.
@@ -610,8 +612,8 @@ async fn admin_move_target_connect(
     show(&platform, Some(id)).await
 }
 
-/// Releases the connected new server: it forgets the move and is a fresh server again. Only
-/// while the move is a draft.
+/// Releases the connected new server: once told, it forgets the move and is a fresh server again.
+/// Only while the move is a draft.
 #[utoipa::path(post, path = "/admin/move/target:release", operation_id = "admin_move_target_release", tag = "admin",
     responses((status = 200, description = "The attempt is cancelled", body = MoveView),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
@@ -710,13 +712,14 @@ async fn admin_move_start(
     answer
 }
 
-/// Retries a failed move from the step that failed: the new server is reset unless the failure
-/// was before the upload, and a fresh bundle is made from this computer.
+/// Retries a failed move: from the freeze when that failed, otherwise the new server is reset
+/// and a fresh bundle is made from this computer. The answer does not wait for the reset: when
+/// the new server cannot be reset, the move fails again, at the export with `target_unreachable`.
 #[utoipa::path(post, path = "/admin/move:retry", operation_id = "admin_move_retry", tag = "admin",
     responses((status = 200, description = "The move runs again", body = MoveView),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
     (status = 403, description = "Admin access or recent sign-in required", body = Problem, content_type = "application/problem+json"),
-    (status = 409, description = "wrong_state, or target_unreachable", body = Problem, content_type = "application/problem+json"),
+    (status = 409, description = "wrong_state, or fingerprint_unchecked", body = Problem, content_type = "application/problem+json"),
     (status = 503, description = "A service did not answer", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_retry(
     State(platform): State<Platform>,
@@ -730,8 +733,9 @@ async fn admin_move_retry(
     answer
 }
 
-/// Cancels the move: a running step stops, the new server is told to release, the bundle is
-/// deleted, and this computer opens for writes again. Threads that were suspended stay suspended.
+/// Cancels the move: a running step stops, the bundle is deleted, and this computer opens for
+/// writes again. The new server is told to let go after the answer (`target_release_pending`).
+/// Threads that were suspended stay suspended.
 #[utoipa::path(post, path = "/admin/move:cancel", operation_id = "admin_move_cancel", tag = "admin",
     responses((status = 200, description = "The move is cancelled", body = MoveView),
     (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
