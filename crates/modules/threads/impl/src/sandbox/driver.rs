@@ -8,7 +8,8 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use wrapt_db::{RetryPolicy, retry_tx};
 use wrapt_threads_api::internal::{
-    DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery, DriverCommandsResponse,
+    ACK_STALE_GENERATION, DriverCommand, DriverCommandAck, DriverCommandBody, DriverCommandsQuery,
+    DriverCommandsResponse,
 };
 use wrapt_threads_api::{CommandOutcome, DriverCommandKind, ThreadId, ThreadsError};
 
@@ -38,6 +39,10 @@ pub(crate) fn body_of(kind: &str, payload: &Value) -> Result<DriverCommandBody, 
 /// (`service::waiting`). With `wait` and nothing to
 /// deliver the call holds until a command is queued (`NOTIFY threads_driver_commands`),
 /// re-checking every two seconds, and answers an empty list when the wait ends.
+///
+/// **A machine that is to stop gets no message.** Its runner asks until it has stopped, and in
+/// the generation of the stop, which the driver does not belong to: it refuses what it gets. The
+/// messages wait for the next machine, also when a resume overtakes the stop.
 ///
 /// # Errors
 /// `StaleGeneration` (also while waiting, when the generation moves on), `NotFound`.
@@ -132,12 +137,14 @@ async fn pending(
             let rows = sqlx::query(
                 "SELECT seq, generation, kind, payload FROM threads.driver_command
                  WHERE thread_id = $1 AND generation = $2 AND seq > $3 AND acked_at IS NULL
+                   AND (kind <> 'send' OR NOT $5)
                  ORDER BY seq LIMIT $4 FOR UPDATE",
             )
             .bind(row.id)
             .bind(sb.generation)
             .bind(after)
             .bind(LIMIT)
+            .bind(sb.stopping)
             .fetch_all(&mut **tx)
             .await?;
             let mut out = Vec::with_capacity(rows.len());
@@ -183,6 +190,9 @@ async fn pending(
 /// the release barrier: the thread's `releasing` seat leases become `released`, and a handover
 /// that waits for the scrub finishes. A `failed` outcome confirms nothing.
 ///
+/// A message refused as [`ACK_STALE_GENERATION`] stays unconfirmed: a machine it was not meant
+/// for got it. The right one still gets it, and if none does the chat says so.
+///
 /// # Errors
 /// `StaleGeneration` (the ack names another generation than the sandbox's), `NotFound` (no such
 /// command).
@@ -215,6 +225,12 @@ pub async fn ack_driver_command(
             let kind: String = command.try_get("kind")?;
             let command_generation: i64 = command.try_get("generation")?;
             let release: Option<Vec<uuid::Uuid>> = command.try_get("release_leases")?;
+            if kind == "send"
+                && ack.outcome == CommandOutcome::Failed
+                && ack.detail.as_deref() == Some(ACK_STALE_GENERATION)
+            {
+                return Ok(None);
+            }
             // Only the first successful acknowledgement acts (a failed one may be retried): a replay
             // or a late duplicate changes nothing.
             let first = sqlx::query(

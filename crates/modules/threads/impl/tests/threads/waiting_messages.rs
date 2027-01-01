@@ -74,23 +74,23 @@ fn texts(commands: &[(u64, DriverCommandBody)]) -> Vec<String> {
 
 async fn confirm(fx: &Fx, generation: u64, commands: &[(u64, DriverCommandBody)]) {
     for (seq, _) in commands {
-        sandbox::ack_driver_command(
-            &fx.deps,
-            SANDBOX,
-            *seq,
-            &DriverCommandAck {
-                generation,
-                outcome: CommandOutcome::Ok,
-                detail: None,
-            },
-        )
-        .await
-        .unwrap();
+        answer(fx, generation, *seq, CommandOutcome::Ok, None).await;
     }
 }
 
 /// The runner reports that the machine of `generation` does not run any more.
 async fn machine_stopped(fx: &Fx, generation: u64) {
+    machine_is(
+        fx,
+        generation,
+        Transition::Observe,
+        SandboxState::SuspendedHot,
+    )
+    .await;
+}
+
+/// The runner reports `state` of the machine of `generation`.
+async fn machine_is(fx: &Fx, generation: u64, transition: Transition, state: SandboxState) {
     sandbox::report_state(
         &fx.deps,
         SANDBOX,
@@ -98,15 +98,47 @@ async fn machine_stopped(fx: &Fx, generation: u64) {
             epoch: None,
             runner_user: None,
             generation,
-            transition: Transition::Observe,
+            transition,
             attempt: 1,
-            state: SandboxState::SuspendedHot,
+            state,
             machine: None,
             workspace_ref: Some("wrapt-ws-example".into()),
             snapshot_ref: None,
             dirty: Some(true),
             error: None,
             unsupported: None,
+        },
+    )
+    .await
+    .unwrap();
+}
+
+/// What the container of an earlier generation does with what it gets for `generation`: it
+/// refuses it. Returns what it got.
+async fn refuse(fx: &Fx, generation: u64) -> Vec<String> {
+    let got = fetch(fx, generation).await;
+    for (seq, _) in &got {
+        answer(
+            fx,
+            generation,
+            *seq,
+            CommandOutcome::Failed,
+            Some("stale generation"),
+        )
+        .await;
+    }
+    texts(&got)
+}
+
+async fn answer(fx: &Fx, generation: u64, seq: u64, outcome: CommandOutcome, detail: Option<&str>) {
+    sandbox::ack_driver_command(
+        &fx.deps,
+        SANDBOX,
+        seq,
+        &DriverCommandAck {
+            generation,
+            outcome,
+            detail: detail.map(str::to_owned),
         },
     )
     .await
@@ -472,6 +504,125 @@ async fn a_finished_thread_takes_no_message_along() {
     fx.service.resume(&cx, KEY, None).await.unwrap();
     assert_eq!(now(&fx).await, is("resuming", "running", 3));
     assert!(fetch(&fx, 3).await.is_empty());
+}
+
+// ---- while the container stops ----------------------------------------------------------------
+
+/// The runner goes on asking until the container has stopped, and it asks in the generation of
+/// the suspension. The container belongs to the one before and refuses what it gets.
+#[tokio::test]
+async fn a_container_that_is_to_stop_gets_no_message() {
+    let fx = Fx::new().await;
+    live(&fx).await;
+    say(&fx, "one").await;
+    let cx = fx.cx(member(1));
+    fx.service.suspend(&cx, KEY, None).await.unwrap();
+    assert!(refuse(&fx, 2).await.is_empty(), "before the stop begins");
+    machine_is(&fx, 2, Transition::Observe, SandboxState::Suspending).await;
+    assert!(refuse(&fx, 2).await.is_empty(), "while it stops");
+    machine_stopped(&fx, 2).await;
+    fx.service.resume(&cx, KEY, None).await.unwrap();
+    let got = fetch(&fx, 3).await;
+    assert_eq!(texts(&got), ["one"]);
+    confirm(&fx, 3, &got).await;
+    assert!(fetch(&fx, 3).await.is_empty());
+    assert!(undelivered(&fx).await.is_empty());
+}
+
+/// The thread is resumed before its container has stopped. The runner ends the stop in the
+/// generation of the resume, and only the next container gets the messages.
+#[tokio::test]
+async fn a_resume_that_overtakes_the_stop_leaves_the_messages_to_the_next_container() {
+    let fx = Fx::new().await;
+    live(&fx).await;
+    say(&fx, "one").await;
+    let cx = fx.cx(member(1));
+    fx.service.suspend(&cx, KEY, None).await.unwrap();
+    fx.service.resume(&cx, KEY, None).await.unwrap();
+    say(&fx, "two").await;
+    assert_eq!(now(&fx).await, is("resuming", "running", 3));
+    assert!(refuse(&fx, 3).await.is_empty(), "before the stop begins");
+    machine_is(&fx, 3, Transition::Observe, SandboxState::Suspending).await;
+    assert!(refuse(&fx, 3).await.is_empty(), "while it stops");
+    machine_is(&fx, 3, Transition::Terminate, SandboxState::Resuming).await;
+    let got = fetch(&fx, 3).await;
+    assert_eq!(texts(&got), ["one", "two"]);
+    confirm(&fx, 3, &got).await;
+    assert!(fetch(&fx, 3).await.is_empty());
+    assert!(undelivered(&fx).await.is_empty());
+}
+
+/// Admission queues the first message again with the resume, so it is in the same place.
+#[tokio::test]
+async fn a_container_that_is_to_stop_does_not_get_the_first_message_either() {
+    let fx = Fx::new().await;
+    fx.service
+        .create(&fx.cx(member(1)), input(json!({"message": "first"})))
+        .await
+        .unwrap();
+    let cx = fx.cx(member(1));
+    fx.service.suspend(&cx, KEY, None).await.unwrap();
+    fx.service.resume(&cx, KEY, None).await.unwrap();
+    assert_eq!(now(&fx).await, is("resuming", "running", 3));
+    assert!(refuse(&fx, 3).await.is_empty());
+    machine_is(&fx, 3, Transition::Terminate, SandboxState::Resuming).await;
+    assert_eq!(texts(&fetch(&fx, 3).await), ["first"]);
+}
+
+/// The container that is to stop still gets what ends its work.
+#[tokio::test]
+async fn a_container_that_is_to_stop_still_gets_the_other_commands() {
+    let fx = Fx::new().await;
+    live(&fx).await;
+    fx.service
+        .suspend(&fx.cx(member(1)), KEY, None)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO threads.driver_command (thread_id, seq, generation, kind, payload)
+         SELECT id, 900, 2, 'scrub_credentials', '{}'::jsonb FROM threads.thread WHERE number = 1",
+    )
+    .execute(fx.test.admin())
+    .await
+    .unwrap();
+    assert!(matches!(
+        fetch(&fx, 2).await[..],
+        [(900, DriverCommandBody::ScrubCredentials)]
+    ));
+}
+
+/// A second container of the thread that should be gone asks as well. It refuses the message, and
+/// that settles nothing: the right container still gets it.
+#[tokio::test]
+async fn a_message_the_wrong_container_refused_still_reaches_the_agent() {
+    let fx = Fx::new().await;
+    live(&fx).await;
+    say(&fx, "one").await;
+    assert_eq!(refuse(&fx, 1).await, ["one"]);
+    let got = fetch(&fx, 1).await;
+    assert_eq!(texts(&got), ["one"]);
+    confirm(&fx, 1, &got).await;
+    // A refusal that comes late takes nothing back.
+    answer(
+        &fx,
+        1,
+        got[0].0,
+        CommandOutcome::Failed,
+        Some("stale generation"),
+    )
+    .await;
+    assert!(fetch(&fx, 1).await.is_empty());
+}
+
+/// If nobody else took the message, the chat says so.
+#[tokio::test]
+async fn a_refused_message_is_reported_when_the_container_stops() {
+    let fx = Fx::new().await;
+    live(&fx).await;
+    let m = say(&fx, "one").await;
+    assert_eq!(refuse(&fx, 1).await, ["one"]);
+    machine_stopped(&fx, 1).await;
+    assert_eq!(undelivered(&fx).await, [m]);
 }
 
 /// Waits until a statement of another connection waits for a row lock.

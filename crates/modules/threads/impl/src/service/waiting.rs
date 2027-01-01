@@ -5,17 +5,16 @@
 //! message has to follow, or it is lost:
 //!
 //! * One that **no driver ever fetched** moves along, with its place in the order.
+//! * A container that is to stop is served none (`sandbox::driver_commands`): it refuses what
+//!   belongs to the next one.
 //! * One that a driver **fetched and did not confirm** stays behind: the agent may have acted on
 //!   it. The chat says so at the message and offers to send it again ([`Service::resend_in`]).
 //! * Only commands of the generation just before count, and only those with a `message_seq`. What
 //!   was lost earlier stays lost, and the other kinds of commands belong to the container they
 //!   were written for.
 //!
-//! **During an upgrade** a server of the version before may run beside this one. It does not mark
-//! what it hands out (`driver_command.fetched_at`): a message it handed out and nobody confirmed
-//! looks unfetched here, and would run a second time if the container stops right then. The
-//! self-hosted installation stops the old server before it starts the new one, so it has no such
-//! window.
+//! No release exists yet, so no older server can run beside this one; the rule about the version
+//! before starts with the first release.
 
 use serde_json::{Value, json};
 use uuid::Uuid;
