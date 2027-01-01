@@ -29,10 +29,11 @@ use serde_json::Value;
 use uuid::Uuid;
 use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind};
+use wrapt_core::refs::Ref;
 use wrapt_core::remote::{Call, Carried, Carrier, Lost};
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_files_api::{FilesService, RemoteFilesService};
-use wrapt_graph::{Records, RemoteRecords};
+use wrapt_graph::{MOST_REFS, Records, RecordsError, RemoteRecords, Resolution};
 use wrapt_identity::{People, PeopleError, Person, PersonBrief, RemotePeople};
 use wrapt_integrations_api::domain::{GithubApi, RemoteGithubApi};
 use wrapt_plugin_link::wire::{AskRights, OFF, WriteSetting};
@@ -170,6 +171,20 @@ impl People for PeopleOfWrapt {
     }
 }
 
+/// Records, as many as the plugin likes: one question names a limited number.
+struct RecordsOfWrapt(RemoteRecords);
+
+#[async_trait]
+impl Records for RecordsOfWrapt {
+    async fn resolve(&self, cx: &Ctx, refs: &[Ref]) -> Result<Vec<Resolution>, RecordsError> {
+        let mut all = Vec::with_capacity(refs.len());
+        for page in refs.chunks(MOST_REFS) {
+            all.extend(self.0.resolve(cx, page).await?);
+        }
+        Ok(all)
+    }
+}
+
 impl Host {
     fn to_wrapt(&self, path: &'static str) -> Arc<dyn Carrier> {
         Arc::new(ToWrapt {
@@ -217,10 +232,10 @@ impl Host {
         Arc::new(RemoteSavedViewReader::new(self.to_wrapt("")))
     }
 
-    /// The titles of records, also of other plugins.
+    /// The titles of records, also of other plugins. Ask for all that a page needs in one call.
     #[must_use]
     pub fn records(&self) -> Arc<dyn Records> {
-        Arc::new(RemoteRecords::new(self.to_wrapt("")))
+        Arc::new(RecordsOfWrapt(RemoteRecords::new(self.to_wrapt(""))))
     }
 
     /// The review queue.

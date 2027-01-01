@@ -13142,7 +13142,7 @@ export interface components {
           integration: string;
           /** @enum {string} */
           type: 'integration';
-          /** @description The system user. */
+          /** @description That person, or the system user. */
           user_id: components['schemas']['UserId'];
         }
       | {

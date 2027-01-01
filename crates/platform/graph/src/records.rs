@@ -13,7 +13,7 @@ use wrapt_db::{Db, Tx};
 use crate::{Graph, GraphError, Resolution, SCHEMA};
 
 /// The most references of one question.
-pub const MOST_REFS: usize = 100;
+pub const MOST_REFS: usize = 500;
 
 /// Why records cannot be looked up.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
@@ -47,7 +47,10 @@ impl From<Lost> for RecordsError {
 #[async_trait]
 pub trait Records: Send + Sync {
     /// What `cx` may see of each of `refs`, in their order. One that nobody has and one that the
-    /// caller may not see are the same answer.
+    /// caller may not know of are the same answer,
+    /// [`Unavailable`](crate::ResolveState::Unavailable). One that they may know of and not read,
+    /// because they lack its data class, is [`Restricted`](crate::ResolveState::Restricted) and
+    /// has no title.
     ///
     /// # Errors
     /// More than [`MOST_REFS`] references, or the database's.
