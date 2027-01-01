@@ -91,9 +91,9 @@ Now start a thread. An account for Codex serves one thread at a time on such a m
 
 Without Claude: put `--without-claude` at the end of the command. Threads with Claude Code then do not start, all others do.
 
-**The port.** The command opens port 8097 in `ufw`, if `ufw` is active. A firewall of your provider is yours to open. Open the port only for the server that Wrapt runs on.
+**The port.** If `ufw` is active, the command opens port 8097 in it, for every address. In a firewall of your provider, open the port yourself, and only for the server that Wrapt runs on.
 
-**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay.
+**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay, and a new thread starts when the time is over.
 
 After a restart of the machine, a message that you sent in that time may get no answer. Send it again.
 
@@ -112,7 +112,8 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | "the Docker of this machine comes from Ubuntu" | Remove it with the command in the message, then run the installation again. Containers and volumes stay |
 | "Wrapt could not reach that machine" | Check the address, and that port 8097 is open for the server |
 | "That code is wrong or has expired" | `runner status` shows the current code |
-| The runner is offline | `sudo systemctl restart wrapt-runner`. Threads keep running |
+| The runner is offline | `sudo systemctl restart wrapt-runner`, then wait as after any restart. Threads keep running |
+| "claude is not installed in this image" | Claude Code was left out or could not be fetched. Run the command again, without `--without-claude`, and start a new thread |
 | "Only Codex works on this runner until then" | A download from another maker failed. Run the same command again |
 | "This server has no runner to offer yet" | This Wrapt was built from source. Only a release brings a runner |
 
