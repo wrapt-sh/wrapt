@@ -1,5 +1,5 @@
 //! The supervisor of the gateway's process: it starts it, says where it answers, and starts it
-//! again when it ends.
+//! again when it ends or answers no more.
 //!
 //! Every start gets two free loopback ports and a new token of one service account. The account
 //! is made once and recorded in `system.terminal`; it is never found by its name. The token is in
@@ -23,7 +23,7 @@ use super::Terminal;
 use crate::Platform;
 use crate::local_runner::{
     ConsoleLaunch, CoreUrl, GATEWAY_TOKEN_VAR, IdentityTokens, ManagedConsole, ManagedListener,
-    SpawnSpec, Spawned, TokenIssuer, bind_managed,
+    SpawnSpec, Spawned, TokenIssuer, bind_managed, healthz,
 };
 
 /// The tracing target of the supervisor's lines and the gateway's output.
@@ -40,6 +40,10 @@ const STEADY: Duration = Duration::from_secs(120);
 
 /// How long a gateway may take to answer after its start.
 const READY: Duration = Duration::from_secs(30);
+
+/// A gateway that owes this many answers in a row hangs. Ending it ends everybody's terminals, so
+/// one answer that a busy computer did not give in time is not enough.
+const MISSED: u32 = 3;
 
 /// How long a gateway may take to say goodbye to its terminals.
 const GRACE: Duration = Duration::from_secs(12);
@@ -173,7 +177,8 @@ impl Supervisor {
         result
     }
 
-    /// Waits until the started gateway answers, says so, and waits for its end or for `stop`.
+    /// Waits until the started gateway answers, says so, and waits for its end, for its silence or
+    /// for `stop`.
     async fn watch(
         &self,
         spawned: Spawned,
@@ -194,6 +199,9 @@ impl Supervisor {
                 tokio::select! {
                     () = stop.cancelled() => Ok(()),
                     end = child.wait() => Err(format!("it ended: {end}")),
+                    () = hangs(live.browser, self.terminal.start.ask_every) => {
+                        Err("it did not answer any more".to_owned())
+                    }
                 }
             } else {
                 Err("it did not answer".to_owned())
@@ -253,6 +261,21 @@ impl Supervisor {
             return Err(error.to_string());
         }
         Ok(created.id)
+    }
+}
+
+/// Ends when the gateway at `address` has missed [`MISSED`] answers in a row. It sleeps after every
+/// answer instead of asking by the clock, so a computer that wakes up does not ask for all the
+/// answers of its sleep at once.
+async fn hangs(address: SocketAddr, ask_every: Duration) {
+    let mut missed = 0;
+    while missed < MISSED {
+        tokio::time::sleep(ask_every).await;
+        missed = if healthz(address).await {
+            0
+        } else {
+            missed + 1
+        };
     }
 }
 

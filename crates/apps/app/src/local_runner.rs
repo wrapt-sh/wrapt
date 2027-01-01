@@ -3198,7 +3198,7 @@ impl ConsoleLaunch for ManagedConsole {
 
 /// Whether `GET /healthz` on the gateway's loopback browser listener answers 200 (plain
 /// HTTP/1.1 over loopback, bounded at two seconds).
-async fn healthz(addr: SocketAddr) -> bool {
+pub(crate) async fn healthz(addr: SocketAddr) -> bool {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let probe = async {
         let mut stream = tokio::net::TcpStream::connect(addr).await.ok()?;

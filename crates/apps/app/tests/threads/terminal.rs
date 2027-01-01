@@ -17,7 +17,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
 use support::realtime::{free_addr, serving};
 use support::*;
-use tokio::net::TcpStream;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::{Error, Message, client::IntoClientRequest};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
@@ -95,6 +95,42 @@ impl ConsoleAccess for Access {
 struct InProcess {
     started: Mutex<Vec<SpawnSpec>>,
     current: Mutex<CancellationToken>,
+    door: Arc<Door>,
+}
+
+/// The gateway's HTTP address: it lets connections through, or leaves them without an answer as a
+/// program that hangs does.
+#[derive(Default)]
+struct Door {
+    shut_for: AtomicUsize,
+    answered: AtomicUsize,
+}
+
+impl Door {
+    /// The next `n` connections get no answer.
+    fn shut_for(&self, n: usize) {
+        self.shut_for.store(n, Ordering::SeqCst);
+    }
+
+    async fn stand(self: Arc<Self>, listener: TcpListener, gateway: SocketAddr) {
+        let mut unanswered = Vec::new();
+        while let Ok((mut caller, _)) = listener.accept().await {
+            let shut = self
+                .shut_for
+                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+            if shut.is_ok() {
+                unanswered.push(caller);
+                continue;
+            }
+            self.answered.fetch_add(1, Ordering::SeqCst);
+            tokio::spawn(async move {
+                // It can have ended by now, as the program behind a real port can.
+                if let Ok(mut gateway) = TcpStream::connect(gateway).await {
+                    let _ = tokio::io::copy_bidirectional(&mut caller, &mut gateway).await;
+                }
+            });
+        }
+    }
 }
 
 impl InProcess {
@@ -144,7 +180,7 @@ impl Spawner for InProcess {
         let loader = wrapt_config::Loader::new()
             .dir(&environment["WRAPT_CONFIG_DIR"])
             .environment(environment);
-        let config = wrapt_gateway::GatewayConfig::load(&loader).unwrap().gateway;
+        let mut config = wrapt_gateway::GatewayConfig::load(&loader).unwrap().gateway;
         let (say, lines) = mpsc::unbounded_channel();
         // What the program logs at its start, and a token it would never log.
         say.send(format!(
@@ -154,9 +190,13 @@ impl Spawner for InProcess {
             token_of(spec).unwrap()
         ))
         .unwrap();
+        let listener = TcpListener::bind(config.public_listen).await?;
+        config.public_listen.set_port(0);
         let running = wrapt_gateway::start(config, wrapt_gateway::tunnel::Timings::default())
             .await
             .map_err(std::io::Error::other)?;
+        self.door.shut_for(0);
+        let door = tokio::spawn(self.door.clone().stand(listener, running.public_addr));
         let (stop, ended) = (CancellationToken::new(), CancellationToken::new());
         *self.current.lock().unwrap() = stop.clone();
         tokio::spawn({
@@ -164,6 +204,7 @@ impl Spawner for InProcess {
             async move {
                 stop.cancelled().await;
                 running.shutdown().await;
+                door.abort();
                 drop(say);
                 ended.cancel();
             }
@@ -220,6 +261,7 @@ impl World {
                         path_env: String::new(),
                     },
                     spawner: gateways.clone(),
+                    ask_every: Duration::from_millis(100),
                 }),
                 extra: vec![Box::new(|b: &mut AppBuilder| {
                     b.console_access(Arc::new(Access));
@@ -810,6 +852,60 @@ async fn a_terminal_comes_back_after_the_gateway_ended() {
         let known = w.t.app.platform.identity.resolve(&credentials).await;
         assert!(known.is_err());
     }
+}
+
+/// A gateway that hangs is not taken for one that runs: the server ends it and starts the next,
+/// where the page gets its terminal again.
+#[tokio::test]
+async fn a_gateway_that_stops_answering_is_replaced() {
+    let w = Box::pin(World::new()).await;
+    w.serve(|| async {
+        let first = w.gateway(None).await;
+        w.gateways.door.shut_for(usize::MAX);
+        w.gateway(Some(first)).await;
+        assert_eq!(w.gateways.tokens().len(), 2);
+
+        let mut machine = Machine::dial(&w).await;
+        let maya = w.person(MAYA).await;
+        let mut terminal = maya.open().await;
+        let pty = machine.pty().await;
+        pty.print(b"back").await;
+        assert_eq!(terminal.output().await, b"back");
+    })
+    .await;
+}
+
+/// Ending a gateway ends everybody's terminals, so a slow answer or two on a busy computer, or
+/// after its sleep, is no reason for it.
+#[tokio::test]
+async fn a_gateway_that_misses_an_answer_keeps_its_terminals() {
+    let w = Box::pin(World::new()).await;
+    w.serve(|| async {
+        let first = w.gateway(None).await;
+        let mut machine = Machine::dial(&w).await;
+        let maya = w.person(MAYA).await;
+        let mut terminal = maya.open().await;
+        let pty = machine.pty().await;
+        terminal.frame("mode").await;
+
+        let door = &w.gateways.door;
+        for missed in [1, 2] {
+            let before = door.answered.load(Ordering::SeqCst);
+            door.shut_for(missed);
+            tokio::time::timeout(PATIENCE, async {
+                while door.answered.load(Ordering::SeqCst) < before + 3 {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await
+            .expect("the server asks again");
+            assert!(w.live() == Some(first), "{missed} missed");
+        }
+        assert_eq!(w.gateways.tokens().len(), 1);
+        pty.print(b"still here").await;
+        assert_eq!(terminal.output().await, b"still here");
+    })
+    .await;
 }
 
 /// The token is in the gateway's environment only. Neither it nor the gateway's addresses are in

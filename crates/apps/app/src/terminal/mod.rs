@@ -22,6 +22,7 @@ pub mod socket;
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use wrapt_console::{ConsoleConfig, ManagedGateway, TerminalLimits};
 use wrapt_files::FilesConfig;
@@ -39,6 +40,8 @@ pub struct Start {
     pub locator: Locator,
     /// Starts it.
     pub spawner: Arc<dyn Spawner>,
+    /// How long after one answer it is asked again whether it still answers.
+    pub ask_every: Duration,
 }
 
 impl Start {
@@ -48,6 +51,7 @@ impl Start {
         Self {
             locator: Locator::system(),
             spawner: Arc::new(ProcessSpawner),
+            ask_every: Duration::from_secs(10),
         }
     }
 }
