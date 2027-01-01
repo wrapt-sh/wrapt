@@ -672,11 +672,17 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 `crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, one event it publishes, one it reads, one setting, and its privacy work. Copy it.
 
-**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
+**The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`, `on_enable_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
 
 **Who is asking.** Wrapt sends the caller of every request with it, so `Ctx` works as in the server. Only Wrapt can make a caller. The runtime hands a sealed copy back with every question to Wrapt (`Host::core`), so pass on the `Ctx` you were given and never build one for a person. Before each attempt of a job the runtime asks Wrapt what the person who started it may do now.
 
 **Settings.** Register your own with `setting` and list its key in `permissions.settings`; administrators change it where they change Wrapt's. Wrapt checks a value against the JSON Schema of your type. To read a setting of Wrapt or of another plugin, register it with `uses_setting` and list it in `uses.settings`. Values and changes are delivered to the program, and `Host::settings` reads them. A key you did not register is an error, not an empty value.
+
+**Contracts.** Wrapt and other plugins can call your plugin through a trait of an `-api` crate with `#[wrapt_core::contract(remote = "…")]`. Register it with `contract_with` and name the methods that may be called: those that only read, and those that write. List the contract with its major version in `provides.contracts`. Its name is your plugin's name (`counters`) or begins with it (`counters_import`), so nobody can answer in the place of another plugin.
+
+**Proposals and the Inbox.** `apply_handlers_with` registers your kinds of proposal (`permissions.review_handlers`), `inbox_type` and `conditions_with` your types of Inbox item. Wrapt keeps both; it asks your program to check, apply and undo a proposal, and whether a snoozed item still matters. When an answer gets lost, Wrapt asks with `settle` what became of the change, so write the attempt down in the transaction of your change. A proposal may only create records of your plugin, and only in projects the person can use. Register a tool that files a proposal by itself with `reviewed_tool_with`: an agent whose changes need a review can use no other tool of yours that writes.
+
+**When rights change.** Wrapt tells your program when somebody signs out or may do more or less. The runtime then asks for the present rights before the next question to Wrapt, and stops a running job of that person at its next `await`; the job begins again with the rights that are left, or ends when there are none.
 
 **The package** is a folder:
 

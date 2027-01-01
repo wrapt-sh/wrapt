@@ -231,9 +231,12 @@ pub(super) fn deps(p: &Platform, late: &LoopsLate) -> LoopsDeps {
             wrapt_tasks::service(super::tasks::deps(p)),
         ),
         #[cfg(not(feature = "bundled-plugins"))]
-        tasks: wrapt_plugins_api::Optional::new(
+        tasks: wrapt_plugins_api::Optional::bound(
             wrapt_tasks_api::MODULE,
             Arc::new(p.plugin_gate.clone()),
+            Arc::new(wrapt_tasks_api::RemoteTasksService::new(Arc::new(
+                p.plugins.carrier(wrapt_tasks_api::CONTRACT_VERSION),
+            ))),
         ),
         // Runs create pages as their agent; the review gate is the edit path's, not create's.
         #[cfg(feature = "bundled-plugins")]

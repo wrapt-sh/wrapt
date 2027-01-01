@@ -123,7 +123,10 @@ pub enum ProcessRule {
     #[error("a plugin may not hold this scope")]
     Scope,
     /// A contract name or version that is not usable.
-    #[error("use a lower-case name and a major version from 1")]
+    #[error(
+        "use a lower-case name and a major version from 1; a contract the plugin provides begins \
+         with the plugin's own name"
+    )]
     Contract,
 }
 
@@ -286,7 +289,12 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
         ("uses", &m.uses.contracts),
     ] {
         for (name, major) in contracts {
+            // Whoever answers a contract hears what others say in it, so its name is the owner's.
+            let own = name
+                .strip_prefix(&m.namespace())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('_'));
             let ok = *major > 0
+                && (own || table == "uses")
                 && name.starts_with(|c: char| c.is_ascii_lowercase())
                 && name
                     .bytes()

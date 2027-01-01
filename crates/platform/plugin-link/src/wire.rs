@@ -27,6 +27,11 @@ pub const FIRST: &str = "first";
 /// The first call with this key still runs, or its program ended before it was done.
 pub const RUNNING: &str = "running";
 
+/// The code of a refusal while the program is being updated: nothing was done.
+pub const PAUSED: &str = "plugin_paused";
+/// The code of a refusal while the plugin is off: nothing was done.
+pub const OFF: &str = "plugin_unavailable";
+
 /// Everything a plugin registers, as it answers `describe`. Wrapt keeps the last answer, so it
 /// knows this while the program is not running.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -68,6 +73,8 @@ pub struct Describe {
     pub review_kinds: Vec<ReviewKind>,
     /// The types of Inbox item it raises.
     pub inbox_types: Vec<InboxType>,
+    /// The contracts it answers.
+    pub contracts: Vec<Contract>,
     /// Its part of the OpenAPI document: `paths` and `components`.
     pub openapi: Value,
 }
@@ -193,6 +200,19 @@ pub struct InboxType {
     pub rate_limit_per_hour: u32,
     /// Whether a person may mark it as done.
     pub done_allowed: bool,
+}
+
+/// A contract that Wrapt and, through it, other plugins may call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contract {
+    /// Its name.
+    pub name: String,
+    /// Its major version.
+    pub version: u32,
+    /// The methods that change nothing.
+    pub reads: Vec<String>,
+    /// The methods that write. A call of one carries an idempotency key.
+    pub writes: Vec<String>,
 }
 
 /// A public route.

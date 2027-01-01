@@ -101,6 +101,19 @@ impl Server {
         body: &Value,
         key: &str,
     ) -> Option<(u16, Value)> {
+        self.request_at(who, method, path, body, key, "*").await
+    }
+
+    /// A request about the version `at` of a record.
+    pub(crate) async fn request_at(
+        &self,
+        who: Who,
+        method: Method,
+        path: &str,
+        body: &Value,
+        key: &str,
+        at: &str,
+    ) -> Option<(u16, Value)> {
         assert!(!self.done.is_finished(), "the server stopped");
         let person = &self.people[who as usize];
         let mut request = reqwest::Client::new()
@@ -111,7 +124,7 @@ impl Server {
                 .header("origin", ORIGIN)
                 .header("x-csrf-token", &person.csrf)
                 .header("idempotency-key", key)
-                .header("if-match", "*")
+                .header("if-match", at)
                 .json(body);
         }
         let answer = request.send().await.ok()?;
@@ -493,16 +506,22 @@ impl World {
 
     // ------------------------------------------------------------ agents
 
+    /// The administrator, who has just signed in.
+    pub(crate) fn maya(&self) -> wrapt_core::Ctx {
+        let clock = self.app().platform.clock.clone();
+        let maya = FIXTURE_PEOPLE[0].id;
+        let principal =
+            Principal::new(maya, Role::Admin, PrincipalKind::Session).with_auth_time(clock.now());
+        let actor = wrapt_core::Actor::User { user_id: maya };
+        wrapt_core::Ctx::builder(actor, principal, clock)
+            .build()
+            .unwrap()
+    }
+
     /// A new token of the administrator, with the usual scopes unless `scopes` names others.
     pub(crate) async fn token(&self, scopes: Option<&[&str]>) -> CreatedPat {
         let platform = &self.app().platform;
-        let maya = FIXTURE_PEOPLE[0].id;
-        let principal = Principal::new(maya, Role::Admin, PrincipalKind::Session)
-            .with_auth_time(platform.clock.now());
-        let actor = wrapt_core::Actor::User { user_id: maya };
-        let cx = wrapt_core::Ctx::builder(actor, principal, platform.clock.clone())
-            .build()
-            .unwrap();
+        let cx = self.maya();
         let new = CreatePat {
             name: "agent".to_owned(),
             scopes: scopes.map(|names| names.iter().map(|s| s.parse().unwrap()).collect()),

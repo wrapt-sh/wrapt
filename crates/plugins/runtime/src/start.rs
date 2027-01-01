@@ -25,6 +25,7 @@ use wrapt_privacy_api::PrivacyEntry;
 use wrapt_settings::{SettingKind, SettingSpec, Settings, SettingsConfig, SettingsRegistry};
 
 use crate::builder::{Host, PluginBuilder};
+use crate::contracts;
 use crate::core::Core;
 use crate::gate::{Gate, Work};
 use crate::replies::Replies;
@@ -202,6 +203,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         tools.insert(tool.name.to_owned(), tool);
     }
     let shell = Shell::of(&mut plugin, &host)?;
+    let contracts = contracts::of(std::mem::take(&mut plugin.contracts), &host)?;
     let enable = plugin.enable.take().map(|e| e(&host));
     let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
     let mut consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
@@ -307,6 +309,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             .collect(),
         review_kinds: shell.review_kinds.clone(),
         inbox_types: shell.inbox_types.clone(),
+        contracts: contracts::described(&contracts),
         openapi: serde_json::json!({
             "paths": paths,
             "components": serde_json::to_value(&api.openapi.components)?,
@@ -362,6 +365,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         privacy: privacy.and_then(|p| p.handler),
         purge,
         shell,
+        contracts,
         enable,
         public,
         replies,

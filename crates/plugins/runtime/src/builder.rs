@@ -2,6 +2,8 @@
 
 use std::sync::Arc;
 
+use axum::body::Bytes;
+use wrapt_core::remote::Unserved;
 use wrapt_core::time::Clock;
 use wrapt_db::{Db, Schema};
 use wrapt_events::{ConsumerSpec, Events, ModuleEvents};
@@ -67,10 +69,35 @@ pub type EnableStep = Arc<
         + Sync,
 >;
 
+/// Answers the calls of a contract: the caller, the method and its arguments as they came. The
+/// function that `#[wrapt_core::contract(remote = "…")]` writes does the work, `serve_<trait>`.
+pub type ContractHandler = Arc<
+    dyn Fn(
+            wrapt_core::Ctx,
+            String,
+            Bytes,
+        ) -> futures_util::future::BoxFuture<'static, Result<Vec<u8>, Unserved>>
+        + Send
+        + Sync,
+>;
+
+/// A contract the plugin answers.
+#[derive(Debug, Clone, Copy)]
+pub struct Provided {
+    /// Its name.
+    pub name: &'static str,
+    /// Its major version.
+    pub version: u32,
+    /// The methods others may call and that change nothing.
+    pub reads: &'static [&'static str],
+    /// The methods others may call and that write.
+    pub writes: &'static [&'static str],
+}
+
 /// The check of a type of Inbox item with a condition.
 type Condition = (&'static str, Arc<dyn ConditionCheck>);
 
-type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
+pub(crate) type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
 
 /// Collects what a plugin registers. The calls are the ones a module of the server has.
 #[derive(Default)]
@@ -82,6 +109,7 @@ pub struct PluginBuilder {
     pub(crate) inbox_types: Vec<InboxTypeSpec>,
     pub(crate) conditions: Vec<Factory<Vec<Condition>>>,
     pub(crate) enable: Option<Factory<EnableStep>>,
+    pub(crate) contracts: Vec<(Provided, Factory<ContractHandler>)>,
     pub(crate) queues: Vec<QueueSpec>,
     pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
     pub(crate) schedules: Vec<StaticSchedule>,
@@ -166,6 +194,19 @@ impl PluginBuilder {
         factory: impl FnOnce(&Host) -> EnableStep + 'static,
     ) -> &mut Self {
         self.enable = Some(Box::new(factory));
+        self
+    }
+
+    /// Registers a contract that Wrapt and, through it, other plugins call. It is in the manifest
+    /// with its version (`provides.contracts`), under the plugin's own name. Only the methods in
+    /// `provided` can be called. The caller is whoever Wrapt says: a method that is for Wrapt
+    /// alone checks that itself.
+    pub fn contract_with(
+        &mut self,
+        provided: Provided,
+        factory: impl FnOnce(&Host) -> ContractHandler + 'static,
+    ) -> &mut Self {
+        self.contracts.push((provided, Box::new(factory)));
         self
     }
 

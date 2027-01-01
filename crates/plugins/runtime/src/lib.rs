@@ -17,6 +17,7 @@
 //! is gone itself.
 
 mod builder;
+mod contracts;
 mod core;
 mod gate;
 mod replies;
@@ -25,7 +26,7 @@ mod shell;
 mod start;
 mod work;
 
-pub use builder::{EnableStep, Host, PluginBuilder, PurgeHandler};
+pub use builder::{ContractHandler, EnableStep, Host, PluginBuilder, Provided, PurgeHandler};
 pub use core::{ActorError, Core};
 pub use start::run;
 pub use wrapt_plugin_link::LinkError;
