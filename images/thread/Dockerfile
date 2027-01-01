@@ -152,6 +152,9 @@ COPY images/thread/third-party/ /usr/local/lib/wrapt/notices-src/third-party/
 COPY images/thread/provision.d/96-notices.sh /usr/local/lib/wrapt/provision.d/96-notices.sh
 RUN /usr/local/lib/wrapt/provision.d/96-notices.sh
 
+# Not run here: somebody who downloaded the image adds the layers with it, on their own computer.
+COPY images/thread/add-layers.sh /usr/local/lib/wrapt/add-layers.sh
+
 ARG IMAGE_VERSION=harness-dev
 ARG CHANNEL=canary
 ARG COMMIT=unknown

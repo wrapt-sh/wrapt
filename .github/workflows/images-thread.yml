@@ -12,11 +12,11 @@ name: images-thread
 #               gitleaks scan gate), then the Syft SBOM and the Grype gate, and records the image size, peak disk
 #               use and per-case results in the job summary. Two images per architecture (OS7d-3b): canary, the
 #               default of build.sh with all layers (images/thread/layers), is the image of record and runs the whole
-#               suite; canary-base is the plain base (no layer), the one that may be published, and runs u-47, u-48 and u-52 only.
+#               suite; canary-base is the plain base (no layer), the one that may be published, and runs u-47, u-48, u-52 and u-57 only.
 #               On main it is skipped when the identical tree passed the full suite on its pull request.
 #   cli-stage   only when the CLI's shared Cargo inputs changed and the image inputs did not: builds the
 #               Dockerfile's wrapt-cli stage for arm64 and amd64 and runs the binary
-# Nothing here publishes an image.
+# Nothing here publishes an image; thread-image.yml does.
 
 on:
   push:
@@ -41,6 +41,7 @@ on:
       - "workspace-hack/**"
       - "xtask/Cargo.toml"
       - ".github/workflows/images-thread.yml"
+      - ".github/actions/thread-image-scan/**"
       - "dev/licences/**"
       - "LICENSE"
       - "NOTICE"
@@ -134,7 +135,7 @@ jobs:
           image=false
           cli=false
           # shellcheck disable=SC2086  # $crates is a newline-separated list of path prefixes
-          changed images/thread/ compose.selfhost.yaml .env.selfhost.example sdks/agent-plugin/ .github/workflows/images-thread.yml dev/licences/ LICENSE NOTICE THIRD_PARTY_NOTICES.md LICENSES/ $crates && image=true
+          changed images/thread/ compose.selfhost.yaml .env.selfhost.example sdks/agent-plugin/ .github/workflows/images-thread.yml .github/actions/thread-image-scan/ dev/licences/ LICENSE NOTICE THIRD_PARTY_NOTICES.md LICENSES/ $crates && image=true
           grep -Eq '^(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml|\.cargo/|\.config/|workspace-hack/|xtask/Cargo\.toml$|crates/.*Cargo\.toml$)' "$RUNNER_TEMP/changed.txt" && cli=true
           # The pull request of a tested tree ran build-test for exactly these inputs. The shared Cargo
           # inputs below count as an image change on main only, so they are always built here.
@@ -291,15 +292,15 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       # The plain base (OS7d-3b): the same Dockerfile with no manifest, so no Claude Code, no Claude Agent SDK and no
       # tool of a layer. The base layers come from the build cache, only the harness-tools step and what follows it are
-      # built again. Only the cases that assert the absence (and agent_unavailable) and check the notices run on it.
+      # built again. Only the cases that assert the absence (and agent_unavailable), check the notices and add the layers run on it.
       - name: Build the plain base image (WRAPT_THREAD_HARNESS_MANIFESTS="")
         run: |
           set -o pipefail
           WRAPT_THREAD_CHANNEL=canary-base \
           WRAPT_THREAD_HARNESS_MANIFESTS="" \
             images/thread/build.sh 2>&1 | tee "$RUNNER_TEMP/build-base.log"
-      - name: Base image contract tests (u-47, u-48 with no browsers, u-52)
-        run: WRAPT_EXPECT_LAYERS=none WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:canary-base --only u-47-agent-fragment,u-48-browsers,u-52-notices --results "$RUNNER_TEMP/results-base.tsv"
+      - name: Base image contract tests (u-47, u-48 with no browsers, u-52, u-57)
+        run: WRAPT_EXPECT_LAYERS=none WRAPT_EXPECT_BROWSERS=absent images/thread/tests/run.sh --image wrapt-thread:canary-base --only u-47-agent-fragment,u-48-browsers,u-52-notices,u-57-add-layers --results "$RUNNER_TEMP/results-base.tsv"
       - name: Base image result
         if: always()
         run: |
@@ -312,73 +313,13 @@ jobs:
               while IFS=$'\t' read -r name status secs; do echo "| $name | $status | $secs |"; done < "$RUNNER_TEMP/results-base.tsv"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-      # Syft and Grype are CI-only (plan D17): pinned in versions.toml, verified against its sha256 values.
-      - name: Install Syft and Grype (pinned, checksummed)
+      # The same steps scan the image that thread-image.yml publishes.
+      - name: SBOM and vulnerability gate (Syft, Grype)
         if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          export VERSIONS_TOML="$PWD/images/thread/versions.toml"
-          # shellcheck source=/dev/null
-          source images/thread/lib/common.sh
-          d="$RUNNER_TEMP/scanners"
-          mkdir -p "$d"
-          for t in syft grype; do
-            v="$(version "tools.$t.version")"
-            fetch "https://github.com/anchore/$t/releases/download/v$v/${t}_${v}_linux_$(arch).tar.gz" "$(tool_sha256 "$t")" "$d/$t.tgz"
-            tar -xzf "$d/$t.tgz" -C "$d" "$t"
-            "$d/$t" version | head -3
-          done
-      - name: Save the image for the scanners
-        if: ${{ !cancelled() }}
-        run: docker save wrapt-thread:canary -o "$RUNNER_TEMP/image.tar"
-      # The second output is for Grype, which would otherwise catalogue the image once more (7 minutes).
-      # Grype drops an advisory for a Go program that does not contain the vulnerable function, and
-      # needs the symbols for that; Syft leaves them out by default. With them the findings are the
-      # same as from the image itself: 1,334 and 6,540 ignored.
-      - name: SBOM (Syft, SPDX JSON)
-        if: ${{ !cancelled() }}
-        env:
-          SYFT_GOLANG_CAPTURE_SYMBOLS: all
-        run: |
-          "$RUNNER_TEMP/scanners/syft" "docker-archive:$RUNNER_TEMP/image.tar" \
-            -o "spdx-json=$RUNNER_TEMP/wrapt-thread.spdx.json" -o "syft-json=$RUNNER_TEMP/wrapt-thread.syft.json"
-          jq '{spdx: .spdxVersion, packages: (.packages | length)}' "$RUNNER_TEMP/wrapt-thread.spdx.json"
-      - name: Upload the SBOM
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: ./.github/actions/thread-image-scan
         with:
-          name: wrapt-thread-sbom-${{ matrix.arch }}
-          path: ${{ runner.temp }}/wrapt-thread.spdx.json
-          if-no-files-found: error
-      - name: Vulnerability gate (Grype, critical with a fix fails)
-        if: ${{ !cancelled() }}
-        run: |
-          set +e
-          "$RUNNER_TEMP/scanners/grype" "sbom:$RUNNER_TEMP/wrapt-thread.syft.json" -c images/thread/grype.yaml \
-            -o table -o "json=$RUNNER_TEMP/grype.json" 2>&1 | tee "$RUNNER_TEMP/grype.log"
-          rc=${PIPESTATUS[0]}
-          {
-            echo "## Grype (${{ matrix.arch }})"
-            echo
-            echo "| Severity | Matches |"
-            echo "|---|---|"
-            jq -r '[.matches[].vulnerability.severity] | group_by(.) | map("| \(.[0]) | \(length) |") | .[]' "$RUNNER_TEMP/grype.json" || true
-            echo
-            echo
-            echo "Critical findings with a fix (package, version, fixed in, location):"
-            echo '```'
-            jq -r '.matches[] | select(.vulnerability.severity == "Critical" and (.vulnerability.fix.state == "fixed")) | "\(.vulnerability.id)  \(.artifact.name) \(.artifact.version)  fix \(.vulnerability.fix.versions | join(","))  \(.artifact.locations[0].path)"' "$RUNNER_TEMP/grype.json" | sort -u || true
-            echo '```'
-            echo "Gate: fail-on-severity critical, only-fixed (images/thread/grype.yaml); exit status $rc"
-          } >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
-      - name: Upload the Grype report
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: wrapt-thread-grype-${{ matrix.arch }}
-          path: ${{ runner.temp }}/grype.json
-          if-no-files-found: ignore
+          image: wrapt-thread:canary
+          arch: ${{ matrix.arch }}
       - name: Disk at the end
         if: always()
         run: |

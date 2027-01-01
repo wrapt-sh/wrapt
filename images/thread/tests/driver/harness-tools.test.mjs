@@ -89,6 +89,18 @@ test('installs the archive member and a plain file, with the fragment', (t) => {
   ] });
 });
 
+test('a second run in a finished image keeps the tools that are there, and replaces one it installs again', (t) => {
+  const s = sandbox(t);
+  const tool = (id, version) => {
+    const f = s.plain(`${id}-${version}`, `${id} ${version}\n`);
+    return { id, url: f.url, sha256: f.sha256, version, command: id };
+  };
+  assert.equal(s.run(s.manifest('one', [tool('alpha', '1.0.0'), tool('bravo', '1.0.0')])).status, 0);
+  const r = s.run(s.manifest('two', [tool('bravo', '2.0.0'), tool('charlie', '1.0.0')]));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(s.fragment().harness_tools.map((x) => `${x.id} ${x.version}`), ['alpha 1.0.0', 'bravo 2.0.0', 'charlie 1.0.0']);
+});
+
 test('the member defaults to the command', (t) => {
   const s = sandbox(t);
   const a = s.tarball('gamma', { gamma: 'echo gamma\n' });
@@ -362,4 +374,38 @@ test('the upstream layer has OpenCode and cargo-binstall for both architectures,
   // The licences and versions of the three are known, so the notices name them where the layer is installed.
   const comps = JSON.parse(readFileSync(join(upstream, 'components.json'), 'utf8')).components;
   assert.deepEqual(comps.map((c) => c.id).sort(), ['bun', 'cargo-binstall', 'opencode']);
+});
+
+// --- add-layers.sh: the layers on top of a downloaded image (tests/cases/u-57-add-layers.sh runs it) ------------
+
+test('add-layers.sh refuses wrong arguments with exit 2 and calls no docker', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'add-layers-test-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'docker'), '#!/bin/sh\necho called >> "$0.calls"\nexit 1\n', { mode: 0o755 });
+  const run = (...args) => spawnSync('bash', [join(thread, 'add-layers.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+  const from = ['--from', 'example.test/image:1'];
+  for (const args of [[], from, ['--tag', 'x:y'], [...from, '--tag'], [...from, '--tag', ''], [...from, '--tag', 'x:y', '--other'], [...from, '--tag', 'x:y', 'more']]) {
+    const r = run(...args);
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stderr}`);
+    assert.match(r.stderr, /^add-layers: /);
+    assert.equal(r.stdout, '');
+  }
+  assert.ok(!existsSync(join(dir, 'docker.calls')));
+  const help = run('--help');
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /--from REF --tag NAME:TAG \[--without-claude\]/);
+  // An image that cannot be read is a failure (1), not a wrong argument.
+  const missing = run(...from, '--tag', 'x:y');
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Cannot read the image example\.test\/image:1\. x:y is what it was before\./);
+});
+
+test('add-layers.sh is in the image and names layers that exist', () => {
+  const script = readFileSync(join(thread, 'add-layers.sh'), 'utf8');
+  for (const layer of ['anthropic', 'upstream']) {
+    assert.ok(script.includes(`${layer}/harness.json`), layer);
+    assert.ok(existsSync(join(thread, 'layers', layer, 'harness.json')), layer);
+  }
+  assert.match(readFileSync(join(thread, 'Dockerfile'), 'utf8'), /COPY images\/thread\/add-layers\.sh \/usr\/local\/lib\/wrapt\/add-layers\.sh/);
+  assert.ok(statSync(join(thread, 'add-layers.sh')).mode & 0o111, 'executable');
 });

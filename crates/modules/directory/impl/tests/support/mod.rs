@@ -4,6 +4,7 @@
 //! the way the composition root issues the delegations.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod generated;
 pub mod http;
 pub mod sources;
 
@@ -35,10 +36,12 @@ pub struct Fx {
 
 impl Fx {
     pub async fn new() -> Self {
+        Self::with_ids(Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()).await
+    }
+
+    /// A database whose users and project have the given ids.
+    pub async fn with_ids(user: Uuid, other_admin: Uuid, project: Uuid) -> Self {
         let test = TestDb::new().await.unwrap();
-        let user = Uuid::now_v7();
-        let other_admin = Uuid::now_v7();
-        let project = Uuid::now_v7();
         sqlx::query(
             "INSERT INTO identity.\"user\" (id, email, handle, display_name, role, status, created_at, updated_at) \
              VALUES ($1, 'fx-admin@fixture.example', '@fxadmin', 'Fx Admin', 'member', 'active', now(), now())",

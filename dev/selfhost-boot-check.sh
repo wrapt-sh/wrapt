@@ -152,17 +152,26 @@ if [ -z "${STACK_HOME:-}" ]; then
   exit 0
 fi
 
+stack=(docker compose --project-directory "$STACK_HOME" -f "$STACK_HOME/compose.selfhost.yaml" --env-file "$STACK_HOME/.env")
+
 # The help of the command line names no command of a plugin that is not here.
-docker compose --project-directory "$STACK_HOME" -f "$STACK_HOME/compose.selfhost.yaml" --env-file "$STACK_HOME/.env" \
-  exec -T server wrapt --help > "$tmp/help.txt" || fail "wrapt --help does not run in the server's container"
+"${stack[@]}" exec -T server wrapt --help > "$tmp/help.txt" || fail "wrapt --help does not run in the server's container"
 grep -qE '^  threads ' "$tmp/help.txt" || fail "wrapt --help does not list threads: $(trim "$tmp/help.txt")"
 listed="$(grep -oE '^  (ab|boards|campaigns|crm|mail|meetings|notes|product|revenue|seed|tasks|web) ' "$tmp/help.txt" | tr -d '\n')" || true
 [ -z "$listed" ] || fail "wrapt --help lists commands of plugins:$listed"
 echo "ok: the command line lists no command of a plugin"
 
+# The part that connects to runners runs, and nobody outside the container reaches its listener.
+"${stack[@]}" logs --no-color server > "$tmp/server.log" 2>&1 || fail "no log of the server"
+grep -q 'serving the sandbox listener' "$tmp/server.log" || fail "the server does not connect to runners"
+published="$("${stack[@]}" port server 8081 2>/dev/null || true)"
+case "$published" in ''|*:0) ;; *) fail "the sandbox listener is published at $published" ;; esac
+"${stack[@]}" exec -T server getent hosts host.docker.internal >/dev/null \
+  || fail "the server does not know the computer it runs on (host.docker.internal)"
+echo "ok: the server can connect to a runner on its own computer"
+
 # What a real computer announces to the server, and an account of a made-up person.
-docker compose --project-directory "$STACK_HOME" -f "$STACK_HOME/compose.selfhost.yaml" --env-file "$STACK_HOME/.env" \
-  exec -T postgres psql -q -v ON_ERROR_STOP=1 -U workplace -d workplace <<'SQL' || fail "no computer for the thread"
+"${stack[@]}" exec -T postgres psql -q -v ON_ERROR_STOP=1 -U workplace -d workplace <<'SQL' || fail "no computer for the thread"
 INSERT INTO threads.runner_binding (profile, account) VALUES ('default', 'control-plane') ON CONFLICT DO NOTHING;
 INSERT INTO threads.runner_profile (name, kind, enabled, implicit, backend_identity)
   VALUES ('default', 'k8s', true, true, 'k8s:boot-check/default') ON CONFLICT DO NOTHING;

@@ -2584,6 +2584,21 @@ pub(crate) mod link {
         };
         assert_eq!(names(&over_link), names(&off_link));
 
+        // A guest calls the address its machine gives it, which is none of the listener's own. The
+        // listener goes on refusing it (the DNS rebinding check).
+        for address in [
+            "10.209.255.1:8081",
+            "wrapt-tunnel.threads.svc.cluster.local:8081",
+        ] {
+            let named = request.replace(&live.sandbox.to_string(), address);
+            assert_ne!(named, request);
+            let over_link = over(&p.link, StreamKind::ThreadCore, &named).await;
+            assert_eq!(over_link.status, 200, "{address}: {}", over_link.body);
+            assert_eq!(names(&over_link), names(&off_link), "{address}");
+            let off_link = direct(&live, &named).await;
+            assert_eq!(off_link.status, 403, "{address}: {}", off_link.body);
+        }
+
         // `GET /mcp` keeps the 405 a Streamable-HTTP client sees off the link.
         let get = bare(&live, "GET", "/mcp", &agent.token, &[], None);
         let over_link = over(&p.link, StreamKind::ThreadCore, &get).await;

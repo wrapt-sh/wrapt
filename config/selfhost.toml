@@ -7,6 +7,10 @@
 # The server migrates its own database on start. One replica per instance; a rollback needs this
 # off or a restore of the pre-upgrade dump.
 auto_migrate = true
+# The part of the server that connects to runners starts only with this listener. Loopback: in the
+# Compose stack that is the server's own container, and compose.selfhost.yaml publishes no port for
+# it. The server reaches a runner through its SSH link, and that brings the runner's calls back here.
+sandbox_listen = "127.0.0.1:8081"
 
 [telemetry]
 environment = "selfhost"

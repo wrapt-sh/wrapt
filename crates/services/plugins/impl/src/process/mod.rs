@@ -82,11 +82,17 @@ pub trait SharedData: Send + Sync {
         owner: &str,
     ) -> Result<(), String>;
 
-    /// Takes the plugin's rights away again. `conn` acts as the migrator. Safe to repeat.
+    /// Takes the plugin's rights away again, before its roles go. `conn` acts as the migrator.
+    /// Safe to repeat, also when `owner`, the role of its schema, is gone.
     ///
     /// # Errors
     /// What went wrong, in plain words.
-    async fn forget(&self, conn: &mut PgConnection, plugin: &str) -> Result<(), String>;
+    async fn forget(
+        &self,
+        conn: &mut PgConnection,
+        plugin: &str,
+        owner: &str,
+    ) -> Result<(), String>;
 
     /// Those of `ids` that are records of `module`, in the same order.
     ///

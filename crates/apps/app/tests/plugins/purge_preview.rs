@@ -61,11 +61,17 @@ async fn id_named(t: &TestApp, table: &str, column: &str, name: &str) -> Uuid {
 }
 
 /// `plugin` asserts the person or the organization as it asserts what it knows from a signal: the
-/// Directory row gets the plugin as another source.
+/// Directory row gets the plugin as another source. Only the CRM may write whole records, so the
+/// test admits the plugin to that first.
 async fn asserts(t: &TestApp, plugin: &str, schema: &str, people: &[Uuid], orgs: &[Uuid]) {
     let reader = wrapt_directory::DirectoryReader::new(t.test.db().clone());
     let cx = Ctx::system("purge.preview.tests", t.clock.clone());
     let writer = wrapt_app::modules::directory::writer_for(&t.app.platform, plugin);
+    sqlx::query("SELECT directory_api_v1._admit('harness_' || $1, true)")
+        .bind(schema)
+        .execute(t.test.admin())
+        .await
+        .unwrap();
     let mut tx = wrapt_db::Tx::begin(t.test.db(), wrapt_db::Schema::parse(schema).unwrap(), &cx)
         .await
         .unwrap();

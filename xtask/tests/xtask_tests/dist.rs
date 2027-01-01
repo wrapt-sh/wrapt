@@ -1073,6 +1073,52 @@ fn image_check_accepts_the_core_and_refuses_every_part_of_a_plugin() {
     assert!(e.contains("wrapt, wrapt-web"), "{e}");
 }
 
+const THREAD_IMAGE: &[(&str, &str)] = &[
+    ("usr/local/bin/wrapt", "a script"),
+    ("usr/local/bin/wp", "x"),
+    ("usr/local/bin/codex", "a program of somebody else"),
+    ("usr/local/bin/wrapt-threadd", "x"),
+    ("usr/local/lib/wrapt/bin/wrapt", "x"),
+    ("opt/wrapt/plugins/wrapt/skills/wrapt-writes/SKILL.md", "x"),
+    ("etc/codex/skills/wrapt-context/SKILL.md", "x"),
+    // The same words outside the folders of the agents mean nothing.
+    ("usr/share/doc/tasks/copyright", "x"),
+];
+
+#[test]
+fn image_check_finds_a_part_of_a_plugin_in_the_thread_image() {
+    let fx = Fx::new(true);
+    let run =
+        |files: &[(&str, &str)]| run_image_check("wrapt-thread", &image_tar(&fx, files), fx.root());
+    run(THREAD_IMAGE).expect("the core");
+    for path in [
+        "usr/local/bin/wrapt-collect",
+        "usr/local/lib/wrapt/bin/wrapt-dbt",
+        "etc/codex/skills/tasks-plan/SKILL.md",
+        "etc/claude-code/.claude/skills/tasks/SKILL.md",
+        "opt/wrapt/plugins/wrapt/skills/wrapt-writes/plugins/tasks.md",
+        "usr/local/lib/wrapt/sdks/agent-plugin/plugins/tasks/SKILL.md",
+    ] {
+        let mut files = THREAD_IMAGE.to_vec();
+        files.push((path, "x"));
+        let e = err_text(run(&files));
+        assert!(e.contains(&format!("/{path}")), "{path}: {e}");
+    }
+    let with_a_plugin = program_with("crates/modules/tasks/impl/src/service.rs");
+    for index in [3, 4] {
+        let mut files = THREAD_IMAGE.to_vec();
+        files[index].1 = &with_a_plugin;
+        let e = err_text(run(&files));
+        assert!(e.contains("contains the plugin `tasks`"), "{e}");
+        files.remove(index);
+        let e = err_text(run(&files));
+        assert!(
+            e.contains(&format!("/{} is missing", THREAD_IMAGE[index].0)),
+            "{e}"
+        );
+    }
+}
+
 #[test]
 fn image_check_reads_the_list_of_the_web_app() {
     let fx = Fx::new(true);

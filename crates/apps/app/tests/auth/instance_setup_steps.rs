@@ -168,7 +168,16 @@ async fn the_runner_step_is_done_only_when_an_enabled_profile_is_the_default() {
     assert_eq!(status, 201, "{made}");
     assert_eq!(read().await["state"], "todo");
 
-    // Enabled, but not the default.
+    // Enabled, but somebody chose to have no default.
+    let (status, _, out) = api
+        .call(
+            Some(&api.maya),
+            "POST",
+            SET_DEFAULT,
+            Some(&json!({"name": null})),
+        )
+        .await;
+    assert_eq!(status, 200, "{out}");
     let (status, _, out) = api
         .call(
             Some(&api.maya),

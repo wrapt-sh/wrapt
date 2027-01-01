@@ -109,6 +109,14 @@ run_bad 'check-address: specific route on another device fails' 'eth1' check add
 run_bad 'check-address: wide route on another device fails' 'eth1' check addr-plain.txt route-wide.txt
 run_bad 'check-address: bad arguments' 'usage' "$DIR/provision.sh" --check-address "$FIP" "$DATA/addr-plain.txt"
 
+# Docker is started as the installer of a runner does it, whose test runs that step.
+start_docker() { sed -n '/^# start_docker VERB/,/^}/p' "$1"; }
+[ -n "$(start_docker "$DIR/provision.sh")" ] || fail 'provision has no start_docker'
+[ "$(start_docker "$DIR/provision.sh")" = "$(start_docker "$ROOT/crates/modules/threads/impl/assets/runner/wrapt-install.sh")" ] \
+    || fail 'provision and wrapt-install start Docker in different ways'
+[ "$(grep -cE 'systemctl (re)?start docker.service' "$DIR/provision.sh")" -eq 0 ] || fail 'provision starts Docker past start_docker'
+ok 'provision starts Docker as the installer of a runner does'
+
 # provision --print
 "$DIR/provision.sh" --print "$FIP" 8081,8091 > "$TMP/p-default.out"
 "$DIR/provision.sh" --print "$FIP" '' > "$TMP/p-empty.out"

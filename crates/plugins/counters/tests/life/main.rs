@@ -18,6 +18,7 @@ mod world;
 
 mod answers;
 mod asked;
+mod contacts;
 mod crash;
 mod data;
 mod install;

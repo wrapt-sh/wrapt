@@ -497,6 +497,21 @@ fn mail_validation_dives_into_the_section_and_smtp_settings() {
     }
 }
 
+/// Every log line carries the running version, unless `[telemetry] version` names another one.
+#[test]
+fn the_log_carries_the_version_of_the_release() {
+    let text = format!("{DEFAULT}\n[release]\nversion = \"1.2.3-rc.4\"\n");
+    let dir = dir_with(&text, None);
+    let log_version = |pairs: &[(&str, &str)]| load(dir.path(), pairs).unwrap().telemetry.version;
+    assert_eq!(log_version(&[]), "1.2.3-rc.4");
+    assert_eq!(
+        log_version(&[("WRAPT__TELEMETRY__VERSION", "mine")]),
+        "mine"
+    );
+    let plain = dir_with(DEFAULT, None);
+    assert_eq!(load(plain.path(), &[]).unwrap().telemetry.version, "dev");
+}
+
 #[test]
 fn the_document_configuration_keeps_mail_disabled() {
     assert!(!AppConfig::for_document().unwrap().mail.is_enabled());
@@ -512,6 +527,40 @@ fn the_sandbox_listener_is_off_unless_configured() {
     assert_eq!(config.server.sandbox_listen, None);
     let dir = dir_with(DEFAULT, None);
     assert_eq!(load(dir.path(), &[]).unwrap().server.sandbox_listen, None);
+}
+
+/// The part that connects to runners starts only with this listener, so a self-hosted server has it
+/// from the start. In a container it is that container's own loopback: nothing outside reaches it.
+#[test]
+fn a_self_hosted_server_has_the_sandbox_listener_on_its_loopback() {
+    let selfhost = [
+        ("WRAPT_ENV", "selfhost"),
+        ("WRAPT__DB__URL", "postgres://u:pw-3@127.0.0.1:5432/harness"),
+        (
+            "WRAPT__MIGRATOR__URL",
+            "postgres://m:pw-2@127.0.0.1:5432/harness",
+        ),
+        ("WRAPT__PRIVACY__PEPPER", PRIVACY_PEPPER),
+        ("WRAPT__IDENTITY__PUBLIC_ORIGIN", "http://localhost:8080"),
+        ("WRAPT__HTTP__APP_ORIGIN", "http://localhost:8080"),
+    ];
+    let listener = |more: &[(&str, &str)]| {
+        let mut pairs = selfhost.to_vec();
+        pairs.extend(more);
+        load(&repo_config(), &pairs)
+            .unwrap()
+            .server
+            .sandbox_listen
+            .map(|a| a.to_string())
+    };
+    assert_eq!(listener(&[]).as_deref(), Some("127.0.0.1:8081"));
+    // `pairing.env` (`wrapt server up --runner-links`) and `wrapt server run` set their own.
+    for own in ["0.0.0.0:8081", "127.0.0.1:19081"] {
+        assert_eq!(
+            listener(&[("WRAPT__SERVER__SANDBOX_LISTEN", own)]).as_deref(),
+            Some(own)
+        );
+    }
 }
 
 #[test]

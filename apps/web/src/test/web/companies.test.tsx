@@ -110,7 +110,8 @@ describe('Companies rows (D13)', () => {
       'Brightline Health',
     );
     expect(cells(await row('Brightline Health'))[4]).toBe('Yesterday');
-    expect(cells(await row('copperline.example'))[4]).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
+    // Twelve days ago; in early January that is a day of last year, which is shown with its year.
+    expect(cells(await row('copperline.example'))[4]).toMatch(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
   });
 
   it('shows Add to CRM with the plus icon where the CRM does not hold the company', async () => {

@@ -115,20 +115,12 @@ impl Api {
         let fx = Fx::new().await;
         let installed = Installed::new();
         let db = fx.test.db().clone();
-        let events = wrapt_events::Events::builder().build().unwrap();
-        let graph = wrapt_graph::Graph::new(wrapt_graph::GraphRegistry::builder().build().unwrap());
         let routes = wrapt_directory::routes(DirectoryHttp::new(DirectoryHttpDeps {
             db: db.clone(),
             plugins: Arc::new(installed.clone()),
             extensions: Arc::new(installed.clone()),
             sections: Vec::new(),
-            merges: Arc::new(wrapt_directory::DirectoryMerger::new(
-                db,
-                graph,
-                events.clone(),
-                None,
-            )),
-            events,
+            merges: Arc::new(wrapt_directory::DirectoryMerger::new(db, None)),
             graph: None,
             projects: None,
             backfills: Arc::default(),

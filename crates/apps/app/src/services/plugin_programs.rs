@@ -253,9 +253,13 @@ impl SharedData for Shared {
         sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "GRANT wrapt_api_user TO \"{owner}\" WITH INHERIT TRUE, SET FALSE"
         )))
-        .execute(conn)
+        .execute(&mut *conn)
         .await
         .map_err(text)?;
+        #[cfg(feature = "bundled-plugins")]
+        wrapt_directory::admit_program(conn, manifest, owner)
+            .await
+            .map_err(text)?;
         self.jobs()?
             .sync_plugin(
                 &self.db,
@@ -267,7 +271,19 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
-    async fn forget(&self, conn: &mut sqlx::PgConnection, plugin: &str) -> Result<(), String> {
+    async fn forget(
+        &self,
+        conn: &mut sqlx::PgConnection,
+        plugin: &str,
+        owner: &str,
+    ) -> Result<(), String> {
+        #[cfg(feature = "bundled-plugins")]
+        wrapt_directory::dismiss_program(conn, plugin, owner)
+            .await
+            .map_err(text)?;
+        // Without the Directory nothing here belongs to the role.
+        #[cfg(not(feature = "bundled-plugins"))]
+        let _ = owner;
         rights::unregister(conn, plugin).await.map_err(text)?;
         self.jobs()?
             .sync_plugin(

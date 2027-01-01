@@ -824,16 +824,6 @@ impl Platform {
                 }
                 return;
             }
-            // From here on nobody installs anything.
-            if let Err(error) = self.no_programs_stay().await {
-                let (reason, detail) = match error {
-                    MoveError::Conflict { reason, detail } => (reason, detail),
-                    other => ("freeze_failed".to_owned(), format!("{other:?}")),
-                };
-                self.step_failed(&attempts, attempt, Step::Freezing, &reason, &detail)
-                    .await;
-                return;
-            }
         }
         if !self
             .step_export(&attempts, attempt, &token, &progress)
@@ -862,6 +852,16 @@ impl Platform {
         let _ = attempts
             .log(attempt, "exporting", "started", serde_json::json!({}))
             .await;
+        // The instance is still, so nobody installs anything any more.
+        if let Err(error) = self.no_programs_stay().await {
+            let (reason, detail) = match error {
+                MoveError::Conflict { reason, detail } => (reason, detail),
+                other => ("export_failed".to_owned(), format!("{other:?}")),
+            };
+            self.step_failed(attempts, attempt, Step::Exporting, &reason, &detail)
+                .await;
+            return false;
+        }
         let Ok(env) = self.move_env_ref() else {
             self.step_failed(
                 attempts,

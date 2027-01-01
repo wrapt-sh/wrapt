@@ -746,12 +746,10 @@ async fn a_created_record_is_the_one_a_source_made() {
     w.switch(PAYERS, true).await;
     let person = w.visitor("una+news@stranger.example").await.person.unwrap();
     let org = w.payer("payer.example").await.organization.unwrap();
-    w.ensure(
-        "fxdep",
-        &w.arrival("lead@stranger.example", CreationPolicy::Always),
-    )
-    .await
-    .unwrap();
+    // Somebody chose the payer's organization for this one: a row of the CRM names it already.
+    let mut lead = w.arrival("lead@stranger.example", CreationPolicy::Always);
+    lead.organization = OrganizationLink::Forced(org.id);
+    w.ensure("fxdep", &lead).await.unwrap();
     let crm = w.writer("crm");
     let mut tx = w.fx.begin().await;
     let claim = |kind, value: &str| ClaimRecord {

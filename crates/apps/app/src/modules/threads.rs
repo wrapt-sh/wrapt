@@ -144,9 +144,9 @@ pub async fn start_link_hub(
         }
     };
     let console = deps.pairing.settings().link_console_addr().to_owned();
-    // `Control` and `ThreadCore` are served in-process with the sandbox listener's own
-    // application (RS2 D3); without it the link stays off, never a raw pipe.
-    let http_app = match crate::http::sandbox_app_for(app, sandbox) {
+    // `Control` and `ThreadCore` are served in-process with the sandbox listener's application
+    // (RS2 D3), which takes any `Host` here; without it the link stays off, never a raw pipe.
+    let http_app = match crate::http::link_app(app) {
         Ok(http_app) => http_app,
         Err(error) => {
             tracing::error!(%error, "the link to paired runners is off: the sandbox application did not build");
@@ -175,6 +175,11 @@ fn pairing_settings(p: &Platform) -> wrapt_threads::runner::pairing::PairingSett
         core_url: config.core_url.clone(),
         thread_core_url: config.thread_core_url().map(str::to_owned),
         thread_console_addr: config.thread_console_addr(),
+        // Only a release has files to download: `dev` and the commit of an unreleased image are
+        // no versions.
+        release: semver::Version::parse(&p.release.version)
+            .is_ok()
+            .then(|| p.release.version.clone()),
         runner_binary_url: config.runner_binary_url.clone(),
         runner_binary_sha256: config.runner_binary_sha256.clone(),
         thread_image: config.thread_image.clone(),

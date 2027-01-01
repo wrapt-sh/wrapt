@@ -244,3 +244,14 @@ test('legacy tool scenarios still answer generic startup/title requests with no 
   const answer = await post('/v1/messages', { messages: [{ role: 'user', content: '[[scenario:claude-basic]] Title this conversation.' }] });
   assert.equal(answer.content[0].text, 'Mock answer for a request outside the scenario.');
 }));
+
+test('Codex offers the tools of its newer models as an input item', async () => withMock(async ({ post }) => {
+  // The tools come as the item `additional_tools`, and shell commands go through the custom tool `exec`.
+  const answer = await post('/v1/responses', { input: [
+    { type: 'additional_tools', role: 'developer', tools: [{ type: 'namespace', name: 'functions', tools: [{ type: 'custom', name: 'apply_patch' }] }] },
+    { role: 'user', content: '[[scenario:driver-codex]] Run the task.' }, { type: 'function_call_output', call_id: 'shell', output: 'done' },
+  ] });
+  const call = answer.output.find(i => i.type === 'custom_tool_call');
+  assert.ok(call, JSON.stringify(answer));
+  assert.equal(call.namespace, 'functions');
+}));

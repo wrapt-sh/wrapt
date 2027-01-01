@@ -46,7 +46,7 @@ if [ "$has_opencode" = 1 ]; then
   t_eq "image.json records opencode" "$oc_ver" "$(img tools.opencode)"
 fi
 check_ver "wrapt CLI" wrapt.cli tools.wrapt_cli 'wrapt --version | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" | head -1'
-binaries="codex wrapt"
+binaries="codex codex-code-mode-host wrapt"
 [ "$has_claude" = 0 ] || binaries="$binaries claude"
 [ "$has_opencode" = 0 ] || binaries="$binaries opencode cargo-binstall"
 for b in $binaries; do
