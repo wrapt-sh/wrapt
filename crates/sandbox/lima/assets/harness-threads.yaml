@@ -42,10 +42,9 @@ provision:
     gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:'
     echo "deb [arch=arm64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
     apt-get update
-    V='5:29.8.2-1~ubuntu.24.04~noble'
-    # containerd.io and buildx pinned to the versions the Docker 29.8.2 install resolved on 2026-10-25
-    # on the development Mac to determine their versions without a network fetch.
-    apt-get install -y "docker-ce=$V" "docker-ce-cli=$V" "containerd.io=2.4.2-3~ubuntu.24.04~noble" "docker-buildx-plugin=0.38.1-1~ubuntu.24.04~noble"
+    V='5:29.10.2-1~ubuntu.24.04~noble'
+    # The versions of the thread image (images/thread/versions.toml); docker-versions.test.mjs compares them.
+    apt-get install -y "docker-ce=$V" "docker-ce-cli=$V" "containerd.io=2.4.3-1~ubuntu.24.04~noble" "docker-buildx-plugin=0.39.1-1~ubuntu.24.04~noble"
     mkdir -p /etc/docker
     # The label lets the provider reject other daemons. No TCP listener is added.
     # Keep thread subnets away from Lima's 192.168.5.0/24; bound logs use local.

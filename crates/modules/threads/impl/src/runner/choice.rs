@@ -60,6 +60,10 @@ impl Snapshot {
         self.leases.get(name).map(|l| l.renewed_at)
     }
 
+    fn starting_until(&self, name: &str) -> Option<Timestamp> {
+        self.leases.get(name)?.starting_until(self.now)
+    }
+
     /// The runners the viewer may name: enabled, not retired and permitted by `allowed_for`;
     /// draining ones included (shown, not selectable). By name.
     pub(crate) fn options(&self, viewer: Viewer) -> Vec<RunnerOption> {
@@ -75,6 +79,7 @@ impl Snapshot {
                 kind: r.kind.clone(),
                 state: self.state_of(r),
                 last_seen: self.last_seen(&r.name),
+                starting_until: self.starting_until(&r.name),
                 running: self.running.get(&r.name).copied().unwrap_or(0),
                 max_running: health::announced_max(&r.capabilities),
                 local: r.kind == "host" && r.name == super::local::MANAGED_PROFILE,
@@ -92,6 +97,7 @@ impl Snapshot {
             name: row.name.clone(),
             state: self.state_of(row),
             last_seen: self.last_seen(&row.name),
+            starting_until: self.starting_until(&row.name),
             allowed: row.allowed_for.permits(viewer.user, viewer.admin),
         })
     }

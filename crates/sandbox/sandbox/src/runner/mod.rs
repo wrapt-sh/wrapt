@@ -25,6 +25,7 @@ use std::{
 use wrapt_threads_api::internal::{RunnerAnnounce, SandboxCommand};
 
 pub mod build;
+pub mod calls;
 pub mod check;
 
 pub use build::{Defaults, ProviderSpec, SecretResolver, provider_spec};
@@ -291,6 +292,8 @@ pub struct GuardedProvider {
     lease: Arc<Lease>,
     clock: crate::control::ControlClock,
     bound: Duration,
+    /// A paired runner's record of the calls in flight.
+    record: Option<Arc<calls::CallRecord>>,
 }
 
 impl GuardedProvider {
@@ -304,7 +307,15 @@ impl GuardedProvider {
             lease,
             clock,
             bound: MAX_OPERATION,
+            record: None,
         }
+    }
+
+    /// Writes each call that changes something into `record` while it is in flight.
+    #[must_use]
+    pub fn with_record(mut self, record: Option<Arc<calls::CallRecord>>) -> Self {
+        self.record = record;
+        self
     }
 
     async fn call<T>(
@@ -315,13 +326,16 @@ impl GuardedProvider {
         if mutating {
             self.lease.check(self.clock.now())?;
         }
-        tokio::time::timeout(self.bound, call)
-            .await
-            .unwrap_or_else(|_| {
-                Err(SandboxError::Timeout(
-                    "a provider call exceeded the longest allowed operation".into(),
-                ))
-            })
+        let call = tokio::time::timeout(self.bound, call);
+        match &self.record {
+            Some(record) => record.scope(call).await,
+            None => call.await,
+        }
+        .unwrap_or_else(|_| {
+            Err(SandboxError::Timeout(
+                "a provider call exceeded the longest allowed operation".into(),
+            ))
+        })
     }
 }
 

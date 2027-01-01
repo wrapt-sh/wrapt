@@ -65,6 +65,7 @@ pub use archive::{
 };
 pub use binding::{binding, repo_config};
 pub(crate) use binding::{build_binding_with, pins_of};
+pub(crate) use commands::note_waiting;
 pub use commands::{commands, commands_as, commands_for, sandbox_command};
 pub use credentials::credentials;
 pub(crate) use driver::body_of;

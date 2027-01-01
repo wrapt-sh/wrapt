@@ -44,8 +44,9 @@ skopeo copy --preserve-digests --retry-times 3 "oci-archive:$dir/image-arm64.tar
 docker buildx imagetools create -t "$image:$version" "${refs[@]}"
 digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image:$version")"
 {
-  echo "Published. The line for \`config/default.toml\`:"
+  echo "Published. For \`config/default.toml\`:"
   echo '```'
+  echo "[threads.pairing]"
   echo "thread_image = \"$image:$version@$digest\""
   echo '```'
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"

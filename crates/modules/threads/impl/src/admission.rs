@@ -699,6 +699,7 @@ pub(crate) async fn named_runner(
         running,
         max_running,
         last_seen: lease.map(|l| l.renewed_at),
+        starting_until: lease.and_then(|l| l.starting_until(now)),
         state: Some(state),
     })
 }

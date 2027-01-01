@@ -222,12 +222,26 @@ export interface QueueRunnerInfo {
   last_seen?: string | null | undefined;
   /** The runner's state now (OV4e); older servers send none. */
   state?: RunnerState | null | undefined;
+  /** When a runner that starts again is ready. */
+  starting_until?: string | null | undefined;
+}
+
+/**
+ * About how many minutes a runner that starts again still needs: at least 1, also when it is late.
+ * `null` for a runner that does not start.
+ */
+export function startingMinutes(
+  runner: Pick<QueueRunnerInfo, 'state' | 'starting_until'>,
+  now: number = Date.now(),
+): number | null {
+  if (runner.state !== 'offline' || !runner.starting_until) return null;
+  return Math.max(1, Math.ceil((Date.parse(runner.starting_until) - now) / 60_000));
 }
 
 /**
  * The sentence of a runner reason: "lab-docker is full (4/4); the thread will start when a slot
- * frees.", "... is offline (last seen 14:05); ...", "... has not connected yet; ...", "You may not
- * use ...", and for a runner that takes no new threads "... is draining and takes no new threads.",
+ * frees.", "... is starting (about 14 min); ...", "... is offline (last seen 14:05); ...", "... has
+ * not connected yet; ...", "You may not use ...", and for a runner that takes no new threads "... is draining and takes no new threads.",
  * "... is turned off.", "... was unpaired." (OV4e). "The runner" when the server named none.
  */
 export function runnerQueueText(
@@ -242,12 +256,16 @@ export function runnerQueueText(
         runner && typeof max === 'number' ? ` (${String(runner.running)}/${String(max)})` : '';
       return `${runnerName} is full${counts}; the thread will start when a slot frees.`;
     }
-    case 'runner_offline':
+    case 'runner_offline': {
       // A thread pinned to an unpaired runner waits as offline, with the state "retired".
       if (runner?.state === 'retired') return `${runnerName} was unpaired.`;
+      const minutes = runner ? startingMinutes(runner) : null;
+      if (minutes !== null)
+        return `${runnerName} is starting (about ${String(minutes)} min); the thread will start when it is ready.`;
       return runner?.last_seen
         ? `${runnerName} is offline (last seen ${clockTime(runner.last_seen)}); the thread will start when it reconnects.`
         : `${runnerName} has not connected yet; the thread will start when it connects.`;
+    }
     case 'runner_not_allowed':
       return `You may not use ${runner?.name ?? 'the runner'}; ask an administrator.`;
     case 'local_model_elsewhere':

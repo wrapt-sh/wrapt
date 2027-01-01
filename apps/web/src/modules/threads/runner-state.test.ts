@@ -5,6 +5,7 @@ import {
   continueMode,
   continueRunners,
   preselectRunner,
+  runnerPillText,
   runnerSelectable,
   runnerWaitText,
   runnerSlots,
@@ -12,6 +13,7 @@ import {
   runnerStateText,
   runnerStateTone,
   runnerWhyNot,
+  type RunnerStateFacts,
 } from './runner-state';
 
 const at = (hh: number, mm: number): string => new Date(2026, 11, 2, hh, mm).toISOString();
@@ -74,6 +76,32 @@ describe('runner state words (OV4e, mockup rnStatePill and rnStateText)', () => 
     expect(runnerWhyNot('disabled')).toBe('is turned off');
     expect(runnerWhyNot('retired')).toBe('was unpaired');
     expect(runnerWhyNot('online')).toBeNull();
+  });
+});
+
+describe('a runner that starts again', () => {
+  const inMinutes = (n: number): string => new Date(Date.now() + n * 60_000 - 5_000).toISOString();
+  const starting = (minutes: number): RunnerStateFacts => ({
+    state: 'offline',
+    last_seen: '2026-12-01T14:05:00.000Z',
+    starting_until: inMinutes(minutes),
+  });
+
+  it('says so and about how long, in the pill and in the sentence', () => {
+    for (const say of [runnerPillText, runnerStateText]) {
+      expect(say(starting(14))).toBe('Starting, about 14 min');
+      expect(say(starting(1))).toBe('Starting, about 1 min');
+      // Late, and not there yet.
+      expect(say(starting(-2))).toBe('Starting, about 1 min');
+    }
+  });
+
+  it('keeps the word of its state when the runner does not start', () => {
+    expect(runnerPillText({ state: 'offline', starting_until: null })).toBe('Offline');
+    expect(runnerPillText({ state: 'disabled', starting_until: inMinutes(3) }, 'admin')).toBe(
+      'Disabled',
+    );
+    expect(runnerPillText({ state: 'online' })).toBe('Online');
   });
 });
 

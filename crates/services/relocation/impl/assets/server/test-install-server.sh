@@ -34,9 +34,16 @@ fake() {
     chmod +x "$FAKES/$1"
 }
 fake apt-get
-fake systemctl
+# FAKE_DOCKER_DOWN: Docker's service does not run.
+fake systemctl 'case "$1" in is-active) [ -z "${FAKE_DOCKER_DOWN:-}" ] ;; esac'
+fake docker '[ -z "${FAKE_DOCKER_SILENT:-}" ]'
 fake gpg 'echo "fpr:::::::::${FAKE_FPR:-9DC858229FC7DD38854AE2D88D81803C0EBFCD88}:"'
-fake dpkg 'echo amd64'
+# FAKE_PACKAGES: what is installed, as `name=version`. FAKE_REMOVED: one that was removed and not purged.
+fake dpkg '[ "$1" = --compare-versions ] || { echo amd64; exit 0; }
+[ "$3" = ge ] && [ "$(printf "%s\\n" "$2" "$4" | sort -V | tail -1)" = "$2" ]'
+fake dpkg-query 'for a in "$@"; do name=$a; done
+if [ "$name" = "${FAKE_REMOVED:-}" ]; then echo config-files; exit 0; fi
+for p in ${FAKE_PACKAGES:-}; do if [ "$name" = "${p%%=*}" ]; then case "$*" in *Version*) echo "installed ${p#*=}" ;; *) echo installed ;; esac; exit 0; fi; done; exit 1'
 fake id 'echo "${FAKE_UID:-0}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
 fake curl 'out=""; prev=""; for a in "$@"; do if [ "$prev" = -o ]; then out=$a; fi; prev=$a; done
@@ -58,7 +65,7 @@ run() {
         WRAPT_INSTALL_OS_RELEASE="$ROOT/os-release" WRAPT_INSTALL_CONFIG_DIR="$ROOT/etc/wrapt" \
         WRAPT_INSTALL_BIN_DIR="$ROOT/bin" WRAPT_INSTALL_TMPDIR="$ROOT" \
         WRAPT_INSTALL_KEYRING_DIR="$ROOT/etc/keyrings" WRAPT_INSTALL_APT_SOURCES_DIR="$ROOT/etc/sources" \
-        WRAPT_INSTALL_DOCKER_DIR="$ROOT/etc/docker" \
+        WRAPT_INSTALL_DOCKER_DIR="$ROOT/etc/docker" WRAPT_INSTALL_DOCKER_DATA="$ROOT/var/lib/docker" \
         sh "$INSTALLER" "$@" > "$OUT" 2> "$ERR" || RC=$?
 }
 BASE_ARGS="--cli-url https://download.example/wrapt --cli-sha256 $CLI_SHA --setup-token-sha256 $HASH"
@@ -69,11 +76,11 @@ run domain --domain wrapt.example.com $BASE_ARGS
 contains "$LOGS/wrapt.log" "server up --domain wrapt.example.com --setup-token-sha256-file $ROOT/etc/wrapt/setup-token.sha256 --runner-links" "domain flags"
 lacks "$LOGS/wrapt.log" --files-domain "no files domain unless given"
 lacks "$LOGS/wrapt.log" --home-network "no home network unless given"
-contains "$LOGS/apt-get.log" "docker-ce=5:29.8.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.8.2-1~ubuntu.24.04~noble containerd.io=2.4.2-3~ubuntu.24.04~noble docker-compose-plugin" "Docker packages"
+contains "$LOGS/apt-get.log" "install -y docker-ce=5:29.10.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.10.2-1~ubuntu.24.04~noble containerd.io=2.4.3-1~ubuntu.24.04~noble docker-compose-plugin" "Docker packages"
 lacks "$LOGS/apt-get.log" docker.io "no distribution docker.io"
 contains "$ROOT/etc/sources/docker.list" "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" "Docker repository line"
 contains "$ROOT/etc/docker/daemon.json" '"containerd-snapshotter": true' "containerd image store on"
-contains "$LOGS/systemctl.log" "restart docker.service" "docker restarted for the new setting"
+contains "$LOGS/systemctl.log" "restart docker.socket docker.service" "docker restarted for the new setting"
 for f in "$OUT" "$ERR" "$LOGS"/*.log; do lacks "$f" "$HASH" "the hash must not leak"; done
 [ -x "$ROOT/bin/wrapt" ] || fail "wrapt not installed"
 contains "$ROOT/etc/wrapt/setup-token.sha256" "$HASH" "hash file content"
@@ -114,8 +121,65 @@ env PATH="$FAKES:$PATH" FAKE_LOGS="$ROOT/logs" FAKE_CLI_BODY="$CLI_BODY" WRAPT_I
     WRAPT_INSTALL_DOCKER_DIR="$ROOT/etc/docker" sh "$INSTALLER" --domain wrapt.example.com $BASE_ARGS > /dev/null 2>&1 \
     || fail "second run failed"
 cmp -s "$ROOT/etc/docker/daemon.json" "$ROOT/daemon.before" || fail "a repeat run changed daemon.json"
-lacks "$ROOT/logs/systemctl.log" "restart docker.service" "no restart when the store is already on"
+lacks "$ROOT/logs/systemctl.log" "restart docker" "no restart when the store is already on"
 ok "repeat run keeps daemon.json and does not restart Docker"
+env PATH="$FAKES:$PATH" FAKE_DOCKER_DOWN=1 FAKE_LOGS="$ROOT/logs" FAKE_CLI_BODY="$CLI_BODY" WRAPT_INSTALL_OS_RELEASE="$ROOT/os-release" \
+    WRAPT_INSTALL_CONFIG_DIR="$ROOT/etc/wrapt" WRAPT_INSTALL_BIN_DIR="$ROOT/bin" WRAPT_INSTALL_TMPDIR="$ROOT" \
+    WRAPT_INSTALL_KEYRING_DIR="$ROOT/etc/keyrings" WRAPT_INSTALL_APT_SOURCES_DIR="$ROOT/etc/sources" \
+    WRAPT_INSTALL_DOCKER_DIR="$ROOT/etc/docker" sh "$INSTALLER" --domain wrapt.example.com $BASE_ARGS > /dev/null 2>&1 \
+    || fail "run with a stopped Docker failed"
+contains "$ROOT/logs/systemctl.log" "restart docker.socket docker.service" "a Docker that does not run is started, with its socket"
+ok "a Docker that does not run is started, with its socket"
+
+# an older Docker is updated, a newer one stays
+FAKE_PACKAGES='docker-ce=5:29.8.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.8.2-1~ubuntu.24.04~noble containerd.io=99.1.0-1~ubuntu.24.04~noble'; export FAKE_PACKAGES
+run older --domain wrapt.example.com $BASE_ARGS
+[ "$RC" -eq 0 ] || { cat "$ERR" >&2; fail "run beside an older Docker failed ($RC)"; }
+contains "$LOGS/apt-get.log" "install -y docker-ce=5:29.10.2-1~ubuntu.24.04~noble docker-ce-cli=5:29.10.2-1~ubuntu.24.04~noble docker-compose-plugin" "an older Docker is updated, a newer containerd stays"
+FAKE_PACKAGES='docker-ce=5:99.1.0-1~ubuntu.24.04~noble docker-ce-cli=5:99.1.0-1~ubuntu.24.04~noble containerd.io=99.1.0-1~ubuntu.24.04~noble'
+run newer --domain wrapt.example.com $BASE_ARGS
+unset FAKE_PACKAGES
+[ "$RC" -eq 0 ] || { cat "$ERR" >&2; fail "run beside a newer Docker failed ($RC)"; }
+contains "$LOGS/apt-get.log" "install -y docker-compose-plugin" "only Compose is installed beside a newer Docker"
+lacks "$LOGS/apt-get.log" "docker-ce=" "a newer Docker stays"
+ok "an older Docker is updated, a newer one stays"
+
+# Ubuntu's docker.io leaves a script that deletes all data of Docker when the package is purged
+ubuntu_left() {
+    mkdir -p "$TMP/$1/var/lib/docker/volumes/postgres-data"
+    echo 'written before the change' > "$TMP/$1/var/lib/docker/volumes/postgres-data/row"
+    printf '#!/bin/sh\nrm -rf "$1"/*\n' > "$TMP/$1/var/lib/docker/nuke-graph-directory.sh"
+    chmod +x "$TMP/$1/var/lib/docker/nuke-graph-directory.sh"
+}
+# The last lines of that package's own postrm, and whether the volume is there afterwards.
+purge_keeps_data() {
+    if [ -x "$ROOT/var/lib/docker/nuke-graph-directory.sh" ]; then "$ROOT/var/lib/docker/nuke-graph-directory.sh" "$ROOT/var/lib/docker"; fi
+    [ -f "$ROOT/var/lib/docker/volumes/postgres-data/row" ]
+}
+FAKE_REMOVED=docker.io; export FAKE_REMOVED
+ubuntu_left removed
+run removed --domain wrapt.example.com $BASE_ARGS
+[ "$RC" -eq 0 ] || { cat "$ERR" >&2; fail "run over Ubuntu's Docker failed ($RC)"; }
+contains "$OUT" "nuke-graph-directory.sh" "the person is told"
+contains "$OUT" "sudo systemctl enable docker" "and what the purge switches off"
+purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes"
+FAKE_DOCKER_SILENT=1; export FAKE_DOCKER_SILENT
+ubuntu_left silent
+run silent --domain wrapt.example.com $BASE_ARGS
+unset FAKE_DOCKER_SILENT FAKE_REMOVED
+if purge_keeps_data; then fail "the script is taken away although the new Docker does not answer"; fi
+ok "purging Ubuntu's old docker.io no longer deletes the data of the new Docker"
+
+# over Ubuntu's own Docker apt would remove the running one and then stop halfway
+FAKE_PACKAGES='docker.io=29.1.3-0ubuntu3 docker-compose-v2=2.40.3-0ubuntu1'; export FAKE_PACKAGES
+ubuntu_left there
+run there --domain wrapt.example.com $BASE_ARGS
+unset FAKE_PACKAGES
+[ "$RC" -ne 0 ] || fail "Ubuntu's Docker must be refused"
+contains "$ERR" 'sudo apt-get remove docker.io docker-compose-v2' "the refusal says what to do"
+for f in apt-get curl systemctl; do [ ! -e "$LOGS/$f.log" ] || fail "$f ran before the refusal"; done
+[ -f "$ROOT/var/lib/docker/nuke-graph-directory.sh" ] || fail "the script of an installed docker.io is that package's own business"
+ok "refuses beside Ubuntu's own Docker, before it touches anything"
 
 # a wrong Docker signing key stops the install
 FAKE_FPR=0000 ; export FAKE_FPR

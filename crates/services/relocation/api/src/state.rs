@@ -162,6 +162,8 @@ impl FailureReason {
     pub const NOT_QUIET: &'static str = "not_quiet";
     /// A step was interrupted by a restart.
     pub const INTERRUPTED: &'static str = "interrupted";
+    /// The server was told to delete the copy, and it is not empty yet.
+    pub const EMPTYING: &'static str = "emptying";
     /// A part or the bundle did not decrypt or parse.
     pub const BUNDLE_CORRUPT: &'static str = "bundle_corrupt";
     /// The bundle's format is unknown.

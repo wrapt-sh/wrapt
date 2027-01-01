@@ -320,6 +320,8 @@ jobs:
         with:
           image: wrapt-thread:canary
           arch: ${{ matrix.arch }}
+          # A weakness that became known overnight is not the fault of a pull request about something else.
+          high: ${{ github.event_name == 'schedule' && 'stop' || 'report' }}
       - name: Disk at the end
         if: always()
         run: |

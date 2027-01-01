@@ -81,7 +81,7 @@ A new Wrapt has everything but a computer for its agents. That computer is calle
 
 Now start a thread. An account for Codex serves one thread at a time on such a machine: the next one waits until you finish the first.
 
-**What the command does.** It installs Docker 29.8 from Docker's own server if the machine has another version, also a newer one, and restarts Docker. It then downloads, each from its maker:
+**What the command does.** It installs Docker 29.10 from Docker's own server if the machine has none or an older one. A newer one stays. The first time it also changes Docker's settings and restarts Docker. It then downloads, each from its maker:
 
 | What | From |
 |---|---|
@@ -95,9 +95,9 @@ Without Claude: put `--without-claude` at the end of the command. Threads with C
 
 **The port.** If `ufw` is active, the command opens port 8097 in it, for every address. In a firewall of your provider, open the port yourself, and only for the server that Wrapt runs on.
 
-**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay. A message that you send in that time waits for the agent, and a new thread starts when the time is over.
+**After a restart** of the machine, of Docker or of the runner, agents answer again after about two minutes. Until then Wrapt says that the runner is starting, and about how long that takes. Threads and their files stay. A message that you send in that time waits for the agent, and a new thread starts when the runner is ready. It can take up to 18 minutes if the runner was in the middle of starting or stopping a thread.
 
-**Updates.** `wrapt server upgrade` does not touch the runner. When the release notes say that there is a new runner or a new thread image, copy the command from _Add a machine_ again and run it on the runner's machine; you do not pair it again. New threads get the new image, running ones keep theirs. For a new runner, also run `sudo systemctl restart wrapt-runner`.
+**Updates.** `wrapt server upgrade` does not touch the runner. When the release notes say that there is a new runner or a new thread image, copy the command from _Add a machine_ again and run it on the runner's machine; you do not pair it again. New threads get the new image, running ones keep theirs. For a new runner, also run `sudo systemctl restart wrapt-runner`. If the machine has an older Docker, the command updates it. That restarts Docker and stops every agent at work, so run it when none is; then the same holds as after any restart. Between releases you can update Docker yourself, with `sudo apt-get update` and `sudo apt-get install --only-upgrade docker-ce docker-ce-cli containerd.io docker-buildx-plugin`.
 
 **When something does not work,** look on the runner's machine first:
 
@@ -137,6 +137,8 @@ Follow the steps above with two differences:
 - In step 3, the address is `host.docker.internal`, not `localhost`.
 
 **If the command says that the Docker of this machine comes from Ubuntu,** do not copy it again after you removed that Docker. Wrapt is off then, and the first half of the command downloads a file from Wrapt. That file, `wrapt-install.sh`, is already in the folder where you ran the command. So run only the second half there, from `sudo bash wrapt-install.sh` on, with everything that follows it. It installs the other Docker, and Wrapt starts again with its data.
+
+Make a [backup](#backup) first, and remove Ubuntu's Docker with `remove`, as the message says, never with `purge`: until the command has run again, `purge` deletes Wrapt's database and everything else that Docker keeps.
 
 ## Sign-in options
 

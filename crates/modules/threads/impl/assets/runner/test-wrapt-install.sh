@@ -43,7 +43,8 @@ case "$*" in *"--entrypoint cat"*)
   echo "printf \"%s\\n\" \"\$*\" >> \"\$FAKE_LOGS/add-layers.log\""
   echo "echo \"Claude Code, from Anthropic\""
   if [ "$FAKE_LAYERS" = fail ]; then echo "exit 1"; fi ;;
-esac'
+esac
+[ "$1" != version ] || [ -z "${FAKE_DOCKER_SILENT:-}" ]'
 fake nft
 fake useradd
 fake usermod
@@ -52,7 +53,12 @@ fake shred 'rm -f "${@: -1}"'
 fake systemd-tmpfiles
 fake ufw 'if [ "$1" = status ]; then if [ "${FAKE_UFW:-}" = active ]; then echo "Status: active"; else echo "Status: inactive"; fi; fi'
 fake id 'exit 1'
-fake dpkg-query 'for p in ${FAKE_PACKAGES:-}; do if [ "${@: -1}" = "$p" ]; then echo installed; exit 0; fi; done; exit 1'
+# FAKE_PACKAGES: what is installed, as `name` or `name=version`. FAKE_REMOVED: one that was removed and not purged.
+fake dpkg-query 'if [ -n "${FAKE_REMOVED:-}" ] && [ "${@: -1}" = "$FAKE_REMOVED" ]; then echo config-files; exit 0; fi
+for p in ${FAKE_PACKAGES:-}; do
+  if [ "${@: -1}" = "${p%%=*}" ]; then case "$*" in *Version*) echo "installed ${p#*=}" ;; *) echo installed ;; esac; exit 0; fi
+done; exit 1'
+fake dpkg '[ "$1 $3" = "--compare-versions ge" ] && [ "$(printf "%s\n" "$2" "$4" | sort -V | tail -1)" = "$2" ]'
 fake gpg 'echo "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:"'
 fake uname 'echo "${FAKE_MACHINE:-x86_64}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
@@ -120,7 +126,7 @@ run_installer() {
     chmod 0600 "$TMP/$name/token"
     OUT=$TMP/$name/out
     set +e
-    ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
+    ( cd "$TMP/$name" && env -i FAKE_REMOVED="${FAKE_REMOVED:-}" FAKE_DOCKER_SILENT="${FAKE_DOCKER_SILENT:-}" HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
         FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" FAKE_RELAY_NETWORKS="${FAKE_RELAY_NETWORKS:-}" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
@@ -282,6 +288,71 @@ cmp -s "$TMP/unit.before" "$ROOT/etc/systemd/system/wrapt-runner.service" || fai
 ok 'a re-run succeeds and rewrites the same unit'
 lacks "$OUT" 'the code above' 'there is no code any more'
 ok 'a machine that Wrapt knows already is not asked to be added again'
+
+# --- Docker: a missing or an older one is installed, a newer one stays ---
+pin() { sed -n "s/^    $1=\"\(.*\)\$DOCKER_V_SUFFIX\"\$/\1ubuntu.24.04~noble/p" "$INSTALLER"; }
+V=$(pin v) C=$(pin c) B=$(pin b)
+if [ -z "$V" ] || [ -z "$C" ] || [ -z "$B" ]; then fail 'the versions of Docker were not found in the installer'; fi
+# docker_run NAME PACKAGES WANT: what apt has to install from Docker; empty: nothing, and Docker's source stays away.
+docker_run() {
+    local got
+    FAKE_PACKAGES=$2 run_installer "$1" "${BASE[@]}"
+    [ "$RC" -eq 0 ] || { cat "$OUT" >&2; fail "$1 failed"; }
+    got=$(sed -n 's/^install -y \(.*=.*\)$/\1/p' "$LOGS/apt-get.log" 2>/dev/null || true)
+    [ "$got" = "$3" ] || fail "$1: apt installs '$got', not '$3'"
+    if [ -n "$3" ]; then want=1; else want=0; fi
+    [ "$(find "$ROOT/etc/apt" -name docker.list 2>/dev/null | wc -l | tr -d ' ')" = "$want" ] || fail "$1: the package source"
+}
+docker_run docker-none '' "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+S='ubuntu.24.04~noble'
+docker_run docker-ours-before "docker-ce=5:29.8.2-1~$S docker-ce-cli=5:29.8.2-1~$S containerd.io=2.4.2-3~$S docker-buildx-plugin=0.38.1-1~$S" \
+    "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+contains "$LOGS/systemctl.log" 'restart docker.socket docker.service' 'the newer Docker is started'
+ok 'a machine without Docker, or with an older one of ours, gets the version of the thread image'
+docker_run docker-current "docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B" ''
+docker_run docker-newer "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S containerd.io=99.1.0-1~$S docker-buildx-plugin=99.1.0-1~$S" ''
+ok 'the current Docker and a newer one stay as they are'
+docker_run docker-part "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S containerd.io=$C" "docker-buildx-plugin=$B"
+ok 'a newer Docker without a builder gets only the builder'
+
+# --- what Ubuntu's docker.io leaves behind: a script that deletes all data of Docker when the package is purged ---
+ubuntu_left() {
+    mkdir -p "$ROOT/var/lib/docker/volumes/postgres-data"
+    echo 'written before the change' > "$ROOT/var/lib/docker/volumes/postgres-data/row"
+    printf '#!/bin/sh\nrm -rf "$1"/*\n' > "$ROOT/var/lib/docker/nuke-graph-directory.sh"
+    chmod +x "$ROOT/var/lib/docker/nuke-graph-directory.sh"
+}
+# The last lines of that package's own postrm, and whether the volume is there afterwards.
+purge_keeps_data() {
+    if [ -x "$ROOT/var/lib/docker/nuke-graph-directory.sh" ]; then "$ROOT/var/lib/docker/nuke-graph-directory.sh" "$ROOT/var/lib/docker"; fi
+    [ -f "$ROOT/var/lib/docker/volumes/postgres-data/row" ]
+}
+PRE_HOOK=ubuntu_left
+NEWEST="docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+FAKE_REMOVED=docker.io docker_run ubuntu-removed '' "$NEWEST"
+contains "$OUT" "removed /var/lib/docker/nuke-graph-directory.sh" 'the person is told'
+contains "$OUT" "sudo systemctl enable docker" 'and what the purge switches off'
+purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes"
+FAKE_REMOVED=docker.io docker_run ubuntu-removed-before "$NEWEST" ''
+purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes of a Docker that was there before the command"
+ok "purging Ubuntu's old docker.io no longer deletes the data of the new Docker"
+FAKE_DOCKER_SILENT=1 FAKE_REMOVED=docker.io docker_run ubuntu-silent "$NEWEST" ''
+if purge_keeps_data; then fail 'the script is taken away although the new Docker does not answer'; fi
+ok 'the script stays while the new Docker does not answer'
+
+# --- a package of Ubuntu's Docker is refused also when all of Docker's own are current ---
+settings_there() { ubuntu_left; mkdir -p "$ROOT/etc/docker"; echo '{"log-driver": "journald"}' > "$ROOT/etc/docker/daemon.json"; }
+PRE_HOOK=settings_there
+for package in docker-compose-v2 docker.io; do
+    FAKE_PACKAGES="$NEWEST $package" run_installer "beside-$package" "${BASE[@]}"
+    [ "$RC" -ne 0 ] || fail "$package beside Docker's own packages is not refused"
+    contains "$OUT" "sudo apt-get remove $package\"" 'the refusal names the package'
+    [ "$(cat "$ROOT/etc/docker/daemon.json")" = '{"log-driver": "journald"}' ] || fail "$package: daemon.json was changed before the refusal"
+    for log in apt-get systemctl docker; do [ ! -e "$LOGS/$log.log" ] || fail "$package: $log ran before the refusal"; done
+done
+if purge_keeps_data; then fail "the script of an installed docker.io is that package's own business"; fi
+ok "refuses a package of Ubuntu's Docker beside the current ones of Docker, before it changes anything"
+PRE_HOOK=''
 
 # --- loopback http is allowed ---
 run_installer loop "${BASE[@]}" --server http://127.0.0.1:8080 --pairing-token-file "$TMP/loop/token"

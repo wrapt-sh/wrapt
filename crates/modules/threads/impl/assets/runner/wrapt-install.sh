@@ -275,15 +275,40 @@ refuse_ubuntu_docker() {
     [ -z "$found" ] || die "the Docker of this machine comes from Ubuntu, and a runner needs the one from Docker itself. Remove Ubuntu's with \"sudo apt-get remove$found\" and run this command again, which installs the other one. Your containers, images and volumes stay, but nothing in them runs until then."
 }
 
+# Of these packages (name=version), the ones that are missing or older here. Never one that is newer: this
+# computer may have a newer Docker of its own, and an older one would stop it or what runs in it.
+missing_or_older() {
+    local package have
+    for package in "$@"; do
+        have=$(dpkg-query -W -f='${db:Status-Status} ${Version}' "${package%%=*}" 2>/dev/null) || have=''
+        if [ "${have%% *}" = installed ] && dpkg --compare-versions "${have#* }" ge "${package#*=}"; then continue; fi
+        echo "$package"
+    done
+}
+
+# When Ubuntu's docker.io is removed, it leaves a script in Docker's folder, and purging the package later runs
+# it: it deletes everything there, also the volumes of the Docker that is in use by then, such as Wrapt's database.
+# Without the script the purge still works and deletes nothing. While that package is installed, or when the new
+# Docker does not answer, the script stays.
+keep_docker_data() {
+    local script=/var/lib/docker/nuke-graph-directory.sh
+    [ -f "$R$script" ] || return 0
+    [ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null || true)" = config-files ] || return 0
+    docker version >/dev/null 2>&1 || return 0
+    rm -f "$R$script"
+    say "removed $script, which Ubuntu's Docker left behind: purging its old package would have run it and deleted all your volumes. If you purge that package, run \"sudo systemctl enable docker\" afterwards: the purge also stops Docker from starting with the machine"
+}
+
 install_docker() {
-    local installed changed=false v c b url distro
-    v="5:29.8.2-1~$DOCKER_V_SUFFIX"
-    c="2.4.2-3~$DOCKER_V_SUFFIX"
-    b="0.38.1-1~$DOCKER_V_SUFFIX"
+    local wanted changed=false v c b url distro
+    # Also when Docker's own packages are current: its Compose, which --home installs, meets Ubuntu's.
+    refuse_ubuntu_docker
+    v="5:29.10.2-1~$DOCKER_V_SUFFIX"
+    c="2.4.3-1~$DOCKER_V_SUFFIX"
+    b="0.39.1-1~$DOCKER_V_SUFFIX"
     distro=ubuntu
-    installed=$(dpkg-query -W -f='${Version}' docker-ce 2>/dev/null || true)
-    if [ "$installed" != "$v" ]; then
-        refuse_ubuntu_docker
+    wanted=$(missing_or_older "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" "docker-buildx-plugin=$b")
+    if [ -n "$wanted" ]; then
         export DEBIAN_FRONTEND=noninteractive
         apt-get update
         apt-get install -y ca-certificates curl gnupg
@@ -295,7 +320,8 @@ install_docker() {
         mkdir -p "$R/etc/apt/sources.list.d"
         echo "deb [arch=$ARCH signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$distro $OS_CODENAME stable" > "$R/etc/apt/sources.list.d/docker.list"
         apt-get update
-        apt-get install -y --allow-downgrades "docker-ce=$v" "docker-ce-cli=$v" "containerd.io=$c" "docker-buildx-plugin=$b"
+        # shellcheck disable=SC2086 # one word for each package
+        apt-get install -y $wanted
         changed=true
     fi
     mkdir -p "$R/etc/docker"
@@ -316,6 +342,7 @@ install_docker() {
     else
         systemctl is-active --quiet docker.service || restart_docker
     fi
+    keep_docker_data
 }
 
 # DAEMON_JSON merged over every top-level key of an existing file (a Sysbox "runtimes", a mirror,

@@ -51,7 +51,8 @@ use wrapt_runner_pairing::{
     sign_claim, sign_status,
 };
 use wrapt_threads_api::internal::{
-    PAIRING_CLAIM_PATH, PAIRING_STATUS_PATH, PairingClaimResponse, PairingProblem, paths,
+    PAIRING_CLAIM_PATH, PAIRING_STATUS_PATH, PairingClaimResponse, PairingProblem, is_own_docker,
+    paths,
 };
 
 pub use self::forward::TlsTrust;
@@ -66,8 +67,12 @@ use crate::{
         Scope, build_served_profiles, connect_docker, control_core, docker_profile, serve_until,
     },
     control::core_client::CoreError,
+    local::RecordedDocker,
     local::docker::{DockerError, DockerOps},
-    runner::{RunnerError, SecretResolver},
+    runner::{
+        RunnerError, SecretResolver,
+        calls::{CallRecord, Computer},
+    },
 };
 
 /// What a paired machine can be backed by. `host` is deliberately not a kind (ADR-0125).
@@ -372,6 +377,9 @@ pub struct AgentTuning {
     pub forward_retry: Duration,
     /// The home routes of the agent stream (OV4g2).
     pub home: home::HomeTuning,
+    /// The computer this process runs on, when what it knows about it can show that the processes
+    /// before it have ended (Linux).
+    pub computer: Option<Computer>,
 }
 
 impl Default for AgentTuning {
@@ -394,6 +402,7 @@ impl Default for AgentTuning {
             link_backoff: Backoff::new(BackoffPreset::Live),
             forward_retry: Duration::from_secs(5),
             home: home::HomeTuning::default(),
+            computer: Computer::this(),
         }
     }
 }
@@ -467,9 +476,13 @@ struct Agent<F> {
     /// "OV4g5 as built"). The drained control plane continues as the same owner on the new Wrapt,
     /// so the lease that travelled in the bundle is renewed, not contested for ~17 minutes.
     /// Only `serve` sets it, and only after the control plane stopped and joined every worker.
-    /// It lives in memory only: a new process (a restart or a crash) is a new owner and waits
-    /// out the lease, as ADR-0117 section 5 requires.
+    /// It lives in memory only: a new process (a restart or a crash) is a new owner. It waits out
+    /// the lease, as ADR-0117 section 5 requires, unless `record` shows that the former process
+    /// has ended with no call in flight.
     carried_owner: Option<String>,
+    /// The record of the provider calls, with the lock of the state folder: only for the Docker
+    /// daemon of this very computer. Any other backend can go on while this computer restarts.
+    record: Option<Arc<CallRecord>>,
 }
 
 /// Runs this machine as a paired runner until `stop` (or an error).
@@ -514,6 +527,14 @@ where
         .timeout(tuning.http_timeout)
         .build()
         .map_err(|_| fail("the HTTP client could not be built"))?;
+    let record = match &tuning.computer {
+        Some(computer)
+            if settings.kind == RunnerKind::Docker && is_own_docker(&settings.docker_host) =>
+        {
+            CallRecord::open(&paths.state, computer.clone())
+        }
+        _ => None,
+    };
     let mut agent = Agent {
         settings,
         tuning,
@@ -524,6 +545,7 @@ where
         connect: Some(connect),
         stop,
         carried_owner: None,
+        record,
     };
     agent.run().await
 }
@@ -1485,6 +1507,19 @@ where
             .connect
             .as_ref()
             .ok_or_else(|| fail("the Docker connection is gone"))?;
+        let connect = |host: String| {
+            // The profile names the Docker host, and an administrator can change it.
+            let elsewhere = match &self.record {
+                Some(record) if !is_own_docker(&host) => record.withdraw(),
+                _ => Ok(()),
+            };
+            let docker = connect(host);
+            let record = self.record.clone();
+            async move {
+                elsewhere.map_err(|error| DockerError::Other(error.to_string()))?;
+                Ok(RecordedDocker::new(docker.await?, record))
+            }
+        };
         let mut backoff = self.tuning.link_backoff.clone();
         let mut announced = false;
         let (registry, reference) = loop {
@@ -1503,7 +1538,7 @@ where
             self.emit(AgentEvent::Serving);
             tracing::info!(profile = %runner.profile, "serving the runner profile");
             let failure =
-                match build_served_profiles(&control, &core, &secrets, &owner, connect).await {
+                match build_served_profiles(&control, &core, &secrets, &owner, &connect).await {
                     Ok(built) => break built,
                     Err(error) => error,
                 };
@@ -1546,9 +1581,17 @@ where
                 _ = stop.changed() => return Ok(()),
             }
         };
-        serve_until(options, core, registry, reference, owner, stop)
-            .await
-            .map(|_| ())
+        serve_until(
+            options,
+            core,
+            registry,
+            reference,
+            owner,
+            self.record.clone(),
+            stop,
+        )
+        .await
+        .map(|_| ())
     }
 }
 

@@ -12,6 +12,7 @@ use axum::http::{Request, header};
 use serde_json::{Value, json};
 use uuid::Uuid;
 use wrapt_runner_pairing::{MachineKey, Metadata, sign_proof};
+use wrapt_threads::runner::link::LinkCaller;
 use wrapt_threads::sandbox::{router_as, router_as_service_account};
 use wrapt_threads_api::internal::paths;
 
@@ -51,7 +52,7 @@ async fn cancel(api: &Api, session: &str, id: Uuid) -> Reply {
     .await
 }
 
-async fn enable(api: &Api, name: &str, body: Value) -> Reply {
+pub(super) async fn enable(api: &Api, name: &str, body: Value) -> Reply {
     api.call_as_session(
         "sess-admin",
         "POST",
@@ -122,6 +123,19 @@ pub(super) async fn call_as(
     body: Option<Value>,
     proof: Option<String>,
 ) -> (u16, Value) {
+    call_over(fx, p, None, method, uri, body, proof).await
+}
+
+/// [`call_as`] with what the hub says about the link the request came over.
+pub(super) async fn call_over(
+    fx: &Fx,
+    p: &Pairing,
+    link: Option<LinkCaller>,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    proof: Option<String>,
+) -> (u16, Value) {
     let inner = router_as_service_account(
         fx.deps.clone(),
         Arc::new(|_, _| false),
@@ -134,6 +148,9 @@ pub(super) async fn call_as(
         .uri(format!("/api/internal{uri}"));
     if let Some(proof) = proof {
         b = b.header(PROOF, proof);
+    }
+    if let Some(link) = link {
+        b = b.extension(link);
     }
     let req = match body {
         Some(v) => b
@@ -221,6 +238,12 @@ fn every_route() -> Vec<(&'static str, &'static str, String, Option<Value>)> {
             "POST",
             "/sandbox/runners/build-1:announce".to_owned(),
             Some(json!({"kind": "docker", "capabilities": {}, "backend_identity": "docker:x"})),
+        ),
+        (
+            paths::RUNNER,
+            "POST",
+            "/sandbox/runners/build-1:release".to_owned(),
+            Some(json!({"incarnation": "cp-2", "ended": ["cp-1"], "locked_for_ms": 0})),
         ),
         (
             paths::RUNNER_SECRET,
