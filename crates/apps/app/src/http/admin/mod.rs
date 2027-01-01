@@ -22,8 +22,11 @@ pub use audit::AuditExportLimit;
 pub(crate) use move_checks::callback_router as move_callback_router;
 
 pub(crate) fn routes(platform: &crate::Platform) -> ApiRouter {
-    let routes = audit::routes(platform.db.clone(), platform.events.clone())
-        .merge(events::routes(platform.db.clone(), platform.events.clone()));
+    let routes = audit::routes(platform.db.clone(), platform.events.clone()).merge(events::routes(
+        platform.db.clone(),
+        platform.events.clone(),
+        platform.plugins.clone(),
+    ));
     #[cfg(feature = "bundled-plugins")]
     let routes = routes
         .merge(analytics_parts::routes(platform))

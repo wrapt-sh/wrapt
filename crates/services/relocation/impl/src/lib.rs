@@ -33,6 +33,7 @@ pub mod moved;
 pub mod pgtools;
 pub mod protocol;
 pub mod reconnect;
+pub mod release;
 pub mod reverse;
 pub mod serve;
 pub mod servers;

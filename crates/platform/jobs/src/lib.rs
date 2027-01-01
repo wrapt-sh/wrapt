@@ -22,6 +22,7 @@ mod late;
 pub mod metrics;
 mod module_schedules;
 mod outcome;
+mod plugins;
 pub mod privacy;
 pub mod purge;
 mod rate_limit;
@@ -47,6 +48,7 @@ pub use metrics::{Metrics, MetricsSnapshot};
 pub use module_schedules::{
     MAX_NEXT_FIRES, ModuleSchedule, ModuleScheduleRow, ModuleSchedules, UpsertOutcome, next_fires,
 };
+pub use plugins::{PluginKind, PluginWork};
 pub use rate_limit::RateLimit;
 pub use reaper::{ReapReport, Reaper, ReaperConfig};
 pub use registry::{

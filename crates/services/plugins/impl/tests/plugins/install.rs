@@ -982,8 +982,8 @@ async fn a_first_party_plugin_is_managed_by_the_platform() {
     );
 }
 
-/// The id of a plugin of ours stays ours on a server built without the plugin: a marketplace
-/// cannot take it over.
+/// The id of a plugin of ours stays ours on a server built without the plugin: only a package of
+/// the plugin, which is a program of its own, may have it.
 #[tokio::test]
 async fn the_id_of_a_first_party_plugin_that_is_not_in_the_build_is_refused() {
     let mut w = world().await;

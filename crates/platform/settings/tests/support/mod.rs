@@ -96,12 +96,11 @@ impl Fixture {
     }
 
     pub fn other(&self, config: SettingsConfig) -> Settings {
-        Settings::new(
-            self.test.db().clone(),
-            self.clock.clone(),
-            registry(),
-            config,
-        )
+        self.other_with(registry(), config)
+    }
+
+    pub fn other_with(&self, registry: SettingsRegistry, config: SettingsConfig) -> Settings {
+        Settings::new(self.test.db().clone(), self.clock.clone(), registry, config)
     }
 }
 

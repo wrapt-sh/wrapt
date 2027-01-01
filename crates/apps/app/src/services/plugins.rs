@@ -301,6 +301,8 @@ fn list_tool(gate: crate::plugin_gate::PluginGate) -> wrapt_mcp_api::ToolSpec {
 /// keep the plugin in `maintenance`. A privacy failure refuses the purge: it never proceeds blind.
 struct PrivacySafeguards {
     privacy: wrapt_privacy::Privacy,
+    /// Holds the plugins service once it is built.
+    gate: crate::plugin_gate::PluginGate,
     /// The Directory's read side: people and organizations that a plugin asserts there count as
     /// the plugin's data (ADR-0126 section 10).
     #[cfg(feature = "bundled-plugins")]
@@ -315,6 +317,13 @@ impl PurgeSafeguards for PrivacySafeguards {
             .filter(|(_, owner)| owner == plugin)
             .map(|(module, _)| module)
             .collect();
+        // A plugin that is a program of its own is one module.
+        modules.extend(
+            self.gate
+                .service()
+                .and_then(Plugins::process_plugins)
+                .and_then(|programs| programs.module_of(plugin)),
+        );
         // A plugin that owns no module of its own (a service or a content plugin) keeps its data
         // with the shared `plugins` C15 handler: that handler's pending tasks block its purge
         // like a native module's do.
@@ -669,6 +678,7 @@ pub(crate) fn build(
         catalog,
         safeguards: Arc::new(PrivacySafeguards {
             privacy: privacy.clone(),
+            gate: gate.clone(),
             #[cfg(feature = "bundled-plugins")]
             directory: Arc::new(wrapt_directory::DirectoryReader::new(db.clone())),
         }),

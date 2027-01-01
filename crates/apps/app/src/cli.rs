@@ -987,6 +987,16 @@ pub async fn serve_with(
         app.platform.plugin_gate.clone(),
         app.platform.plugins.clone(),
     ));
+    // The programs of process plugins run beside the process that serves: it forwards to them.
+    if let Some(programs) = app.platform.plugins.process_plugins().cloned() {
+        tasks.push(Task::new(
+            "plugin-programs",
+            move |token: CancellationToken| async move {
+                programs.run(token).await;
+                Ok::<(), String>(())
+            },
+        ));
+    }
     #[cfg(feature = "bundled-plugins")]
     tasks.push(crate::modules::directory::openers::task(&app.platform));
     tasks.push(crate::relocation::mode_task(app.platform.mode.clone()));

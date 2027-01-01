@@ -7133,6 +7133,7 @@ dependencies = [
  "bytes",
  "futures-core",
  "futures-sink",
+ "futures-util",
  "libc",
  "pin-project-lite",
  "tokio",
@@ -8676,6 +8677,7 @@ dependencies = [
  "wrapt-outreach",
  "wrapt-outreach-api",
  "wrapt-plugin-db",
+ "wrapt-plugin-link",
  "wrapt-plugin-sdk",
  "wrapt-plugins",
  "wrapt-plugins-api",
@@ -10392,6 +10394,52 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrapt-plugin-counters"
+version = "1.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "garde",
+ "http",
+ "jiff",
+ "reqwest",
+ "schemars 1.2.3",
+ "semver",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "utoipa",
+ "utoipa-axum",
+ "uuid",
+ "workspace-hack",
+ "wrapt-app",
+ "wrapt-authz",
+ "wrapt-config",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-events",
+ "wrapt-files",
+ "wrapt-graph",
+ "wrapt-http",
+ "wrapt-identity",
+ "wrapt-jobs",
+ "wrapt-mcp-api",
+ "wrapt-plugin-link",
+ "wrapt-plugin-runtime",
+ "wrapt-plugin-sdk",
+ "wrapt-privacy-api",
+ "wrapt-realtime",
+ "wrapt-settings",
+ "wrapt-testkit",
+ "zip",
+]
+
+[[package]]
 name = "wrapt-plugin-db"
 version = "0.1.0"
 dependencies = [
@@ -10408,12 +10456,78 @@ dependencies = [
 ]
 
 [[package]]
+name = "wrapt-plugin-link"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "bytes",
+ "hmac 0.12.1",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "wrapt-authz",
+ "wrapt-core",
+]
+
+[[package]]
+name = "wrapt-plugin-runtime"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http",
+ "jiff",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "workspace-hack",
+ "wrapt-config",
+ "wrapt-core",
+ "wrapt-db",
+ "wrapt-events",
+ "wrapt-graph",
+ "wrapt-http",
+ "wrapt-jobs",
+ "wrapt-mcp-api",
+ "wrapt-plugin-link",
+ "wrapt-plugin-sdk",
+ "wrapt-privacy-api",
+ "wrapt-realtime",
+ "wrapt-settings",
+]
+
+[[package]]
 name = "wrapt-plugin-sdk"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "hmac 0.12.1",
  "jsonschema",
+ "pg_query",
  "semver",
  "serde",
  "serde_json",
@@ -10421,6 +10535,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.1.8+spec-1.1.0",
+ "utoipa",
+ "zip",
 ]
 
 [[package]]
@@ -10446,6 +10562,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tower",
  "tracing",
  "url",
@@ -10454,16 +10571,19 @@ dependencies = [
  "uuid",
  "workspace-hack",
  "wrapt-authz",
+ "wrapt-config",
  "wrapt-core",
  "wrapt-db",
  "wrapt-egress-api",
  "wrapt-events",
  "wrapt-http",
  "wrapt-mcp-api",
+ "wrapt-plugin-link",
  "wrapt-plugin-sdk",
  "wrapt-plugins-api",
  "wrapt-privacy-api",
  "wrapt-projects-api",
+ "wrapt-settings",
  "wrapt-shell-api",
  "wrapt-testkit",
 ]
@@ -11008,6 +11128,7 @@ dependencies = [
 name = "wrapt-settings"
 version = "0.1.0"
 dependencies = [
+ "jsonschema",
  "proptest",
  "rstest",
  "schemars 1.2.3",

@@ -40,6 +40,7 @@ use wrapt_http::{
     problems,
 };
 use wrapt_mcp::{McpAuditSink, McpConfig, TracingAudit};
+use wrapt_plugins::CorePath;
 
 use crate::{App, BuildError};
 
@@ -57,6 +58,7 @@ mod invites;
 mod maintenance;
 mod move_gate;
 mod platform;
+pub(crate) mod plugins;
 pub(crate) mod purge;
 mod refs;
 mod replay;
@@ -90,6 +92,9 @@ const MOVE_TIMEOUT: Duration = Duration::from_secs(55);
 /// home-network server's handshake, `hello` and `claim`, which the client allows 60 s each, so the
 /// answer outlives both. The other server routes only gain headroom.
 const MOVE_SERVERS_TIMEOUT: Duration = Duration::from_secs(130);
+/// The handler timeout of `/api/v1/plugins`: an installation or update fetches a package, saves
+/// and changes the plugin's data and starts its program. The command line waits 70 s.
+const PLUGINS_TIMEOUT: Duration = Duration::from_secs(65);
 
 /// What [`app`] is given besides the [`App`].
 #[derive(Debug, Clone, Default)]
@@ -147,11 +152,13 @@ pub fn static_site(app: &App) -> Result<Option<wrapt_http::StaticSite>, String> 
     }
     // The panel origins of the installed service plugins go into `frame-src` (PL8-2, ADR-0115),
     // read live from the plugins service and cached for a few seconds.
+    let plugins = &app.platform.plugins;
     Ok(static_site_from(&web)?.map(|site| {
         site.with_frame_sources(
-            Arc::new(PanelOrigins(app.platform.plugins.clone())),
+            Arc::new(PanelOrigins(plugins.clone())),
             wrapt_http::DEFAULT_FRAME_SOURCE_TTL,
         )
+        .with_plugins(Arc::new(Screens(plugins.clone())))
     }))
 }
 
@@ -174,6 +181,16 @@ impl wrapt_http::FrameSourceProvider for PanelOrigins {
             use wrapt_plugins_api::PluginServiceTier;
             self.0.panel_origins().await.map_err(|e| e.to_string())
         })
+    }
+}
+
+/// The plugins service as the static site's source of the plugins' screens.
+#[derive(Debug)]
+struct Screens(wrapt_plugins::Plugins);
+
+impl wrapt_http::PluginFolders for Screens {
+    fn folder(&self, plugin: &str, version: &str) -> Option<std::path::PathBuf> {
+        self.0.process_plugins()?.screens(plugin, version)
     }
 }
 
@@ -295,6 +312,25 @@ pub fn app(app: &App, options: HttpOptions) -> Result<HttpApp, BuildError> {
     app_with_extensions(app, options, Vec::new())
 }
 
+/// The first part of every path of the API (`/api/v1/threads`), which no plugin may own. The paths
+/// of our plugins that are not in this build are kept for them.
+fn core_paths(doc: &OpenApi) -> Vec<CorePath> {
+    let own = doc.paths.paths.keys().map(|path| (path.as_str(), None));
+    let mut paths: Vec<CorePath> = own
+        .chain(crate::absent::paths().map(|(id, path)| (path, Some(id))))
+        .filter_map(|(path, plugin)| {
+            let name = path.strip_prefix("/api/v1/")?.split(['/', ':']).next()?;
+            Some(CorePath {
+                path: format!("/api/v1/{name}"),
+                kept_for: plugin.map(str::to_owned),
+            })
+        })
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 /// [`app`] with the routers of the server extensions
 /// ([`ServerExtension::router`](crate::ServerExtension)) merged before the standard stack, like
 /// the realtime socket.
@@ -319,6 +355,7 @@ pub fn app_with_extensions(
     install_auth_hooks(app, site.as_ref());
     let parts = api_router(app, &readiness).split()?;
     let doc = openapi::finish(parts.openapi);
+    platform.plugins.bind_core_paths(core_paths(&doc));
 
     let router = parts
         .router
@@ -347,7 +384,9 @@ pub fn app_with_extensions(
         // template and the Helm chart. Public and secret-free, outside the OpenAPI document.
         .merge(wrapt_relocation::servers::assets_router())
         // The paths of our own plugins that are not in this build say so.
-        .merge(crate::absent::router())
+        .merge(crate::absent::router(&platform.plugins))
+        // The paths of plugins that are programs of their own.
+        .merge(plugins::router(platform.plugins.clone()))
         .merge(problems::router());
     // The media origin is authorized by its grant token, not by a session: a plain router
     // outside the OpenAPI document. With the local backend it lives on the blob origin (OS3c D8).
@@ -542,6 +581,9 @@ fn context(app: &App, config: wrapt_http::HttpConfig) -> HttpContext {
     .with_route_timeout("/api/v1/analytics", ANALYTICS_TIMEOUT)
     .with_route_timeout("/api/move/v1", MOVE_TIMEOUT)
     .with_route_timeout("/api/v1/admin/move/servers", MOVE_SERVERS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins", PLUGINS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins:plan", PLUGINS_TIMEOUT)
+    .with_route_timeout("/api/v1/plugins:install", PLUGINS_TIMEOUT)
 }
 
 /// Serves `app` on `listener` until `token` is cancelled, then stops accepting and lets requests

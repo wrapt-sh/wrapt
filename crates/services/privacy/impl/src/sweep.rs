@@ -37,7 +37,7 @@ impl Privacy {
     /// # Errors
     /// [`PrivacyAdminError::Unavailable`] before the registry and the jobs are bound.
     pub async fn plan_sweep(&self) -> AdminResult<Uuid> {
-        let registry = self.registry()?.clone();
+        let registry = self.registry()?;
         let jobs = self.jobs()?;
         let now = self.now();
         let run_id = Uuid::now_v7();

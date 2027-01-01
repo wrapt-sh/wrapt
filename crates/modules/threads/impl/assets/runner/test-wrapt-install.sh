@@ -51,7 +51,7 @@ fake shred 'rm -f "${@: -1}"'
 fake systemd-tmpfiles
 fake ufw 'if [ "$1" = status ]; then if [ "${FAKE_UFW:-}" = active ]; then echo "Status: active"; else echo "Status: inactive"; fi; fi'
 fake id 'exit 1'
-fake dpkg-query 'exit 1'
+fake dpkg-query 'for p in ${FAKE_PACKAGES:-}; do if [ "${@: -1}" = "$p" ]; then echo installed; exit 0; fi; done; exit 1'
 fake gpg 'echo "fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:"'
 fake uname 'echo "${FAKE_MACHINE:-x86_64}"'
 fake sha256sum 'if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; else exec openssl dgst -sha256 -r "$@"; fi'
@@ -60,7 +60,7 @@ for a in "$@"; do case $a in "${FAKE_RELEASES:-none}"/*) exec cp "$FAKE_RELEASE_
 case "$*" in *sandbox*) printf "%s\n" SANDBOXBIN > "$out" ;; *) echo key > "$out" ;; esac'
 fake systemctl 'case "$*" in
   "enable --now wrapt-runner.service") touch "$WRAPT_INSTALL_TEST_ROOT/var/lib/wrapt-runner/machine_key.pub" ;;
-  "restart docker.service") if [ -n "${FAKE_DOCKER_BROKEN:-}" ]; then echo "Job for docker.service failed." >&2; exit 1; fi ;;
+  "restart docker.socket docker.service") if [ -n "${FAKE_DOCKER_BROKEN:-}" ]; then echo "Job for docker.service failed." >&2; exit 1; fi ;;
 esac'
 fake journalctl 'echo "dockerd: a fictional reason"'
 # install: drop -o/-g (needs root), keep the rest
@@ -83,6 +83,7 @@ cat > "$TMP/data/status.txt" <<'STATUS'
 Pairing code: ABCDE-FGHJK
 Fingerprint: SHA256:aaaa bbbb cccc dddd
 STATUS
+printf 'state: paired\nFingerprint: SHA256:aaaa bbbb cccc dddd\n' > "$TMP/data/paired.txt"
 
 # The files of a release, as `cargo xtask dist` lays them out: one archive for each processor, each
 # with one folder, and one list of checksums.
@@ -120,7 +121,7 @@ run_installer() {
     set +e
     ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
-        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
@@ -161,6 +162,7 @@ expect_refused 'refuses --kind lima on Linux' 'not available on Linux' "${BASE[@
 expect_refused 'refuses an http non-loopback --server' 'must be https' "${BASE[@]}" --server http://wrapt.example --pairing-token-file /nonexistent
 expect_refused 'refuses other ports' 'fixed to 8081,8091' "${BASE[@]}" --ports 8081
 expect_refused 'refuses a public forward address' 'private address' "${BASE[@]}" --forward-ip 8.8.8.8
+FAKE_PACKAGES='docker.io docker-compose-v2' expect_refused "refuses beside Ubuntu's own Docker, and says what to do" 'sudo apt-get remove docker.io docker-compose-v2' "${BASE[@]}"
 expect_refused 'refuses a private forward address other than the fixed one' '10.209.255.1' "${BASE[@]}" --forward-ip 10.1.2.3
 expect_refused 'refuses a token file without --server' 'only works with --server' "${BASE[@]}" --pairing-token-file /nonexistent
 
@@ -209,7 +211,9 @@ contains "$ROOT/etc/docker/daemon.json" '10.210.0.0/16' 'daemon pool'
 ok 'writes the daemon label and address pool'
 
 reset_line=$(grep -n 'reset-failed docker.service docker.socket' "$LOGS/systemctl.log" | head -1 | cut -d: -f1 || true)
-restart_line=$(grep -n 'restart docker.service' "$LOGS/systemctl.log" | cut -d: -f1)
+# The socket too: after Ubuntu's Docker was removed, systemd holds one that no longer works.
+restart_line=$(grep -n 'restart docker.socket docker.service' "$LOGS/systemctl.log" | cut -d: -f1 || true)
+[ -n "$restart_line" ] || fail "Docker's socket is not restarted with it"
 if [ -z "$reset_line" ] || [ "$reset_line" -ge "$restart_line" ]; then fail 'the starts before ours count against us'; fi
 ok 'Docker may be started although the package has just started it'
 
@@ -260,10 +264,12 @@ ok 'code flow: no --server, no token, admin hint'
 
 # --- idempotent re-run over the same root ---
 cp "$ROOT/etc/systemd/system/wrapt-runner.service" "$TMP/unit.before"
-(cd "$TMP/code" && env -i HOME="$TMP/code" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" \
+(cd "$TMP/code" && env -i HOME="$TMP/code" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/paired.txt" \
     WRAPT_INSTALL_TEST_ROOT="$ROOT" bash "$INSTALLER" "${BASE[@]}") > "$OUT" 2>&1 < /dev/null || { cat "$OUT" >&2; fail 're-run failed'; }
 cmp -s "$TMP/unit.before" "$ROOT/etc/systemd/system/wrapt-runner.service" || fail 're-run changed the unit'
 ok 'a re-run succeeds and rewrites the same unit'
+lacks "$OUT" 'the code above' 'there is no code any more'
+ok 'a machine that Wrapt knows already is not asked to be added again'
 
 # --- loopback http is allowed ---
 run_installer loop "${BASE[@]}" --server http://127.0.0.1:8080 --pairing-token-file "$TMP/loop/token"

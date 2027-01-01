@@ -151,6 +151,22 @@ describe('Move Wrapt: local mode and connecting', () => {
     expect(screen.getByLabelText('Setup link from the server')).toBeVisible();
   });
 
+  it('names the plugins that keep Wrapt from moving, as the server says it', async () => {
+    const user = userEvent.setup();
+    const detail =
+      'Wrapt cannot take these plugins along yet: Counters. To move, purge them first.';
+    server.use(
+      http.post('/api/v1/admin/move/target\\:connect', () =>
+        problemJson(409, 'conflict', { reason: 'plugins_installed', detail }),
+      ),
+    );
+    await open('connect');
+    await openPaste(user);
+    await user.type(screen.getByLabelText('Setup link from the server'), `${TARGET}/setup#token=x`);
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail);
+  });
+
   it('says a malformed link is not valid (422)', async () => {
     const user = userEvent.setup();
     await open('connect');

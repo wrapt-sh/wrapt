@@ -62,6 +62,16 @@ const PARSER_ONLY: &[&str] = &[
     "directory-foreign-source",
     "directory-source-on-service",
     "directory-source-class-not-requested",
+    // They compare a name or a version with the plugin's own.
+    "process-oldest-program-newer",
+    "process-foreign-event",
+    "process-foreign-job",
+    "process-foreign-tool",
+    "process-foreign-toolset",
+    "process-foreign-setting",
+    "process-uses-own-setting",
+    "process-foreign-admin-scope",
+    "process-plugins-scope",
 ];
 
 #[test]

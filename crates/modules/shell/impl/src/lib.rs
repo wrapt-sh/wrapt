@@ -41,6 +41,7 @@ mod notify;
 mod onboarding;
 mod prefs;
 mod privacy;
+mod purge;
 pub mod push;
 mod registry;
 mod retention;
@@ -91,6 +92,7 @@ pub use onboarding::{
 };
 pub use prefs::{Preferences, QuietHours, Theme, preferences_for};
 pub use privacy::{ShellPrivacy, privacy_entry};
+pub use purge::purge_module;
 pub use registry::{KindGate, RegistryError, ShellRegistry, ShellRegistryBuilder};
 pub use retention::{Cutoffs, RetentionReport, purge as purge_expired};
 pub use review::{

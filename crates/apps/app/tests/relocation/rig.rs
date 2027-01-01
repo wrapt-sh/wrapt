@@ -390,10 +390,12 @@ impl Rig {
     }
 
     /// A moved server's tasks for the way back (OV4g): `Via::Reverse` goes over `hub`, which the
-    /// route of the moved server fills when the computer dials it again.
+    /// route of the moved server fills when the computer dials it again, and everything else over
+    /// `servers`.
     pub fn moved_tasks_reverse(
         &self,
         hub: Arc<wrapt_relocation::reverse::ReverseHub>,
+        servers: Arc<dyn TransportFactory>,
     ) -> wrapt_app::relocation::moved::AppMovedTasks {
         use wrapt_relocation::crypto::{Key32, Sealer};
         use wrapt_relocation::reverse::{ReverseRoute, ReverseTransports, Waits};
@@ -406,13 +408,7 @@ impl Rig {
             hub.clone(),
             None,
         );
-        let over = Arc::new(ReverseTransports::new(
-            Arc::new(ToTarget(FlakyWire {
-                inner: self.dst.wire.clone(),
-                faults: self.faults.clone(),
-            })),
-            hub,
-        ));
+        let over = Arc::new(ReverseTransports::new(servers, hub));
         self.moved_tasks_over(None, over, Some(route))
     }
 
@@ -540,6 +536,39 @@ impl Rig {
         let (status, body) = self.post("/api/v1/admin/move:start", None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         self.until(&["ready", "failed"]).await
+    }
+
+    /// Waits until the new server of the last cancelled attempt has let go and this Wrapt knows.
+    pub async fn released(&self) {
+        for _ in 0..1200 {
+            let pending: bool = sqlx::query_scalar(
+                "SELECT target_release_pending FROM relocation.attempt WHERE state = 'cancelled' \
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+            )
+            .fetch_one(self.w.t.test.admin())
+            .await
+            .unwrap();
+            if !pending {
+                assert_eq!(self.dst.receive().await.0, "released");
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!(
+            "the new server did not let go: {:?}",
+            self.dst.receive().await
+        );
+    }
+
+    /// Waits until a request that `faults.hold` names is on its way.
+    pub async fn held(&self) {
+        for _ in 0..1200 {
+            if self.faults.held.load(Ordering::SeqCst) > 0 {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("no request was held");
     }
 
     pub async fn attempt_id(&self) -> Uuid {

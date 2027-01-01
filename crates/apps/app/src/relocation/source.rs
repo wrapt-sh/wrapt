@@ -31,6 +31,7 @@ use wrapt_relocation::crypto::{Fingerprint, SessionKeys, SetupCode, hex_decode, 
 use wrapt_relocation::export::{ByteSource, ExportEnv, bundle_part_key, bundle_prefix};
 use wrapt_relocation::freeze::{FreezeOptions, Freezer};
 use wrapt_relocation::moved::{CommitOutcome, MovedTuning, send_commit};
+use wrapt_relocation::release::{discard, recover_releases, release_loop};
 use wrapt_relocation::source::{
     AttemptRow, Attempts, CreateError, EventRow, MovedMarker, NewDraft, plus_hours, write_any,
 };
@@ -563,6 +564,7 @@ impl Platform {
                 "Type the fingerprint the new server printed: Wrapt connects to a server on your home network only with it.",
             ));
         }
+        self.no_programs_stay().await?;
         let attempts = self.move_attempts();
         attempts.sealer().map_err(|_| {
             MoveError::conflict("seal_key_missing", "Run `wrapt server upgrade` first.")
@@ -692,6 +694,7 @@ impl Platform {
             return Err(MoveError::WrongState(self.state_name(&attempts).await));
         };
         self.refuse_unchecked(&row).await?;
+        self.no_programs_stay().await?;
         let admin = cx.principal().user_id;
         let (passes, has_method) = self.move_start_guard(cx, admin).await?;
         if !passes {
@@ -713,6 +716,29 @@ impl Platform {
         )
         .await;
         Ok(row.id)
+    }
+
+    /// Refuses a move while a plugin that is a program of its own has data here. The copy takes
+    /// neither its package nor its place in the database along.
+    pub(crate) async fn no_programs_stay(&self) -> Result<(), MoveError> {
+        let cx = Ctx::system("relocation.plugins", self.clock.clone());
+        let programs = wrapt_plugins::kept_programs(&self.db, &cx)
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "move: the plugins could not be read");
+                MoveError::Unavailable("the installed plugins could not be read".to_owned())
+            })?;
+        if programs.is_empty() {
+            return Ok(());
+        }
+        Err(MoveError::conflict(
+            "plugins_installed",
+            &format!(
+                "Wrapt cannot take these plugins along yet: {}. To move, remove and purge them \
+                 first. That deletes their data.",
+                names(&programs)
+            ),
+        ))
     }
 
     async fn state_name(&self, attempts: &Attempts) -> String {
@@ -799,6 +825,8 @@ impl Platform {
                 }
                 return;
             }
+        } else if !self.reset_target(&attempts, attempt, &token).await {
+            return;
         }
         if !self
             .step_export(&attempts, attempt, &token, &progress)
@@ -815,6 +843,50 @@ impl Platform {
         self.step_restore(&attempts, attempt, &token).await;
     }
 
+    /// The start of a retry: the target drops what it holds of the last try. It empties its
+    /// database and files and runs its migrations again, which takes as long as it takes. Asked for
+    /// at every retry from the export on, whatever failed last: a target that holds nothing
+    /// answers soon, and one whose reset was cut short is reset again.
+    async fn reset_target(
+        &self,
+        attempts: &Attempts,
+        attempt: Uuid,
+        token: &CancellationToken,
+    ) -> bool {
+        let reset = async {
+            let row = attempts
+                .get(attempt)
+                .await
+                .map_err(|e| e.to_string())?
+                .ok_or("no such attempt")?;
+            let (hooks, retry) = (&self.move_hooks, self.move_hooks.tuning.upload_retry);
+            discard(
+                attempts,
+                hooks.transports.as_ref(),
+                retry,
+                &row,
+                DiscardThen::Retry,
+            )
+            .await
+        };
+        let reset = tokio::select! {
+            () = token.cancelled() => return false,
+            reset = reset => reset,
+        };
+        let Err(reason) = reset else { return true };
+        self.step_failed(
+            attempts,
+            attempt,
+            Step::Exporting,
+            "target_unreachable",
+            &format!(
+                "The new server could not be reset ({reason}). Try again, or cancel the move."
+            ),
+        )
+        .await;
+        false
+    }
+
     // ------------------------------------------------------------------ export
 
     async fn step_export(
@@ -827,6 +899,16 @@ impl Platform {
         let _ = attempts
             .log(attempt, "exporting", "started", serde_json::json!({}))
             .await;
+        // The instance is still, so nobody installs anything any more.
+        if let Err(error) = self.no_programs_stay().await {
+            let (reason, detail) = match error {
+                MoveError::Conflict { reason, detail } => (reason, detail),
+                other => ("export_failed".to_owned(), format!("{other:?}")),
+            };
+            self.step_failed(attempts, attempt, Step::Exporting, &reason, &detail)
+                .await;
+            return false;
+        }
         let Ok(env) = self.move_env_ref() else {
             self.step_failed(
                 attempts,
@@ -1320,46 +1402,6 @@ impl Platform {
 
     // ------------------------------------------------------------------ release, cancel, retry
 
-    /// Tells the target to discard what it holds. A target that already is over (`discarded`,
-    /// `aborted`) counts as done.
-    async fn discard_target(
-        &self,
-        attempts: &Attempts,
-        row: &AttemptRow,
-        then: DiscardThen,
-    ) -> Result<(), String> {
-        let (Some(address), Some(receive)) = (row.target_address.clone(), row.target_receive_id)
-        else {
-            return Ok(());
-        };
-        let transport = self
-            .move_hooks
-            .transports
-            .transport_via(&address, row.via_or_https())
-            .map_err(|e| e.to_string())?;
-        let (client, store) = attempts
-            .client(row.id, transport, self.move_hooks.tuning.upload_retry)
-            .await
-            .map_err(|e| e.to_string())?;
-        let body = serde_json::to_vec(&DiscardRequestV1 { then }).map_err(|e| e.to_string())?;
-        let reply = write_any(
-            &client,
-            &store,
-            "POST",
-            &receive_path(&receive.to_string(), ":discard"),
-            Bytes::from(body),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-        if reply.is_ok() {
-            return Ok(());
-        }
-        match reply.error_code().as_deref() {
-            Some("discarded" | "aborted") => Ok(()),
-            other => Err(other.unwrap_or("refused").to_owned()),
-        }
-    }
-
     async fn delete_local_bundle(&self, attempts: &Attempts, id: Uuid) {
         let parts =
             ObjectPartStore::new(self.files.store.clone(), &self.files.config.bucket_prefix);
@@ -1369,14 +1411,26 @@ impl Platform {
         let _ = attempts.forget_bundle(id).await;
     }
 
-    /// Cancel, and release of a `draft` (`only_draft`): the target is told to release (best
-    /// effort), the local parts and data key are deleted, the freeze is undone and the attempt
-    /// is `cancelled`.
+    /// Cancel, and release of a `draft` (`only_draft`): the local parts and data key are deleted,
+    /// the freeze is undone and the attempt is `cancelled`. The target is told to release in the
+    /// background ([`tell_release`](Self::tell_release)): it empties itself first, or does not
+    /// answer at all, and this computer must not stay frozen for that. Until it has heard, it
+    /// stays fenced: only this computer's commit opens it, and a cancelled attempt sends none.
+    ///
+    /// The work is a task of its own, so a request that runs into its time limit does not stop it
+    /// half way.
     ///
     /// # Errors
     /// [`MoveError::WrongState`] when there is nothing to cancel (or, for `only_draft`, the
     /// attempt is not a draft).
     pub async fn move_cancel(&self, only_draft: bool) -> Result<Uuid, MoveError> {
+        let platform = self.clone();
+        tokio::spawn(async move { platform.cancel_here(only_draft).await })
+            .await
+            .map_err(|_| MoveError::Unavailable("the cancel stopped".to_owned()))?
+    }
+
+    async fn cancel_here(&self, only_draft: bool) -> Result<Uuid, MoveError> {
         let attempts = self.move_attempts();
         let Some(row) = attempts
             .current()
@@ -1394,21 +1448,6 @@ impl Platform {
             }
             self.move_runs.cancel(id).await;
         }
-        let row = attempts.get(id).await?.unwrap_or(row);
-        match self
-            .discard_target(&attempts, &row, DiscardThen::Release)
-            .await
-        {
-            Ok(()) => {
-                if row.target_release_pending {
-                    attempts.set_target_release_pending(id, false).await?;
-                }
-            }
-            Err(error) => {
-                tracing::warn!(%error, "move: the new server could not be told to release");
-                attempts.set_target_release_pending(id, true).await?;
-            }
-        }
         self.delete_local_bundle(&attempts, id).await;
         let was_draft = attempts
             .get(id)
@@ -1425,16 +1464,35 @@ impl Platform {
             serde_json::json!({"attempt_id": id.to_string()}),
         )
         .await;
+        self.tell_release(id, row.via_or_https());
         Ok(id)
     }
 
-    /// Retry from `failed`: the target discards (unless the failure was before the upload), the
-    /// local bundle and data key go, and the steps run again from the freeze when the freeze
-    /// failed, otherwise from a fresh export.
+    /// Tells the target of the cancelled `attempt` to release, in the background. A server is asked
+    /// ([`release_loop`]). A computer loses its connection: it dials again and is told then, over a
+    /// connection that is its own ([`wrapt_relocation::release`]). The attempt's row says that it is
+    /// still to be done, so the next start goes on with it.
+    fn tell_release(&self, attempt: Uuid, via: Via) {
+        if via == Via::Reverse {
+            self.move_hooks.reverse.detach();
+            return;
+        }
+        tokio::spawn(release_loop(
+            self.move_attempts(),
+            self.move_hooks.transports.clone(),
+            self.move_hooks.tuning.moved,
+            attempt,
+            CancellationToken::new(),
+        ));
+    }
+
+    /// Retry from `failed`: the local bundle and data key go, and the steps run again from the
+    /// freeze when the freeze failed, otherwise from a fresh export. The target is reset first,
+    /// in the background ([`reset_target`](Self::reset_target)).
     ///
     /// # Errors
-    /// [`MoveError::WrongState`] outside `failed`; `target_unreachable` when the target cannot
-    /// be told to discard (the attempt stays `failed`).
+    /// [`MoveError::WrongState`] outside `failed`; `fingerprint_unchecked` for a session nobody
+    /// checked.
     pub async fn move_retry(&self) -> Result<(Uuid, Step), MoveError> {
         let attempts = self.move_attempts();
         let Some(row) = attempts
@@ -1446,16 +1504,6 @@ impl Platform {
         };
         self.refuse_unchecked(&row).await?;
         let failed = row.failed_step.unwrap_or(Step::Exporting);
-        if matches!(failed, Step::Uploading | Step::Restoring | Step::Verifying) {
-            self.discard_target(&attempts, &row, DiscardThen::Retry)
-                .await
-                .map_err(|reason| {
-                    MoveError::conflict(
-                        "target_unreachable",
-                        &format!("The new server could not be reset ({reason}). Try again, or cancel the move."),
-                    )
-                })?;
-        }
         self.delete_local_bundle(&attempts, row.id).await;
         let next = attempts.retry(row.id).await?;
         let _ = self.mode.refresh().await;
@@ -1677,7 +1725,8 @@ impl Platform {
         Ok(id)
     }
 
-    /// Marks attempts found in a running step as interrupted (server start, plan failure matrix).
+    /// Marks attempts found in a running step as interrupted (server start, plan failure matrix),
+    /// and goes on telling the targets of cancelled ones to release.
     ///
     /// # Errors
     /// [`MoveError::Unavailable`].
@@ -1692,6 +1741,12 @@ impl Platform {
             .await;
         }
         let _ = self.mode.refresh().await;
+        tokio::spawn(recover_releases(
+            attempts,
+            self.move_hooks.transports.clone(),
+            self.move_hooks.tuning.moved,
+            CancellationToken::new(),
+        ));
         Ok(ids.len())
     }
 }
@@ -1767,6 +1822,18 @@ async fn release_claimed(
     if let Err(error) = client.write("POST", &path, Bytes::from(body), &[]).await {
         tracing::warn!(%error, "move: a claimed server could not be told to release");
     }
+}
+
+/// The names of plugins for a sentence.
+pub(super) fn names(programs: &[wrapt_plugins::KeptProgram]) -> String {
+    let name = |p: &wrapt_plugins::KeptProgram| {
+        if p.removed {
+            format!("{} (removed, its data is still here)", p.name)
+        } else {
+            p.name.clone()
+        }
+    };
+    programs.iter().map(name).collect::<Vec<_>>().join(", ")
 }
 
 fn connect_refusal(error: ClientError) -> MoveError {

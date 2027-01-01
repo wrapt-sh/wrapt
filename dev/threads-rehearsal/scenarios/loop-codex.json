@@ -1,0 +1,19 @@
+{
+  "name": "rehearsal-loop-codex",
+  "marker": "[[scenario:rehearsal-loop-codex]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^(exec|loops_report_run)$",
+        "input_by_name": {
+          "exec": "const name = ALL_TOOLS.map((t) => t.name).find((n) => n.endsWith(\"loops_report_run\"));\ntext(await tools[name]({ summary: \"The rehearsal's codex ran the loop.\", idempotency_key: \"rehearsal-codex\" }));\n",
+          "loops_report_run": {
+            "summary": "The rehearsal's codex ran the loop.",
+            "idempotency_key": "rehearsal-codex"
+          }
+        }
+      }
+    },
+    { "text": "The loop is done." }
+  ]
+}

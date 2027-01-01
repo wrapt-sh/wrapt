@@ -13,6 +13,8 @@ on:
       - "dev/threads-remote/**"
       - "dev/threads-vm.sh"
       - "dev/threads-vm/**"
+      - "dev/threads-rehearsal.sh"
+      - "dev/threads-rehearsal/**"
       - "dev/console/**"
       - "dev/lib/**"
       - "compose.yaml"
@@ -26,6 +28,8 @@ on:
       - "dev/threads-remote/**"
       - "dev/threads-vm.sh"
       - "dev/threads-vm/**"
+      - "dev/threads-rehearsal.sh"
+      - "dev/threads-rehearsal/**"
       - "dev/console/**"
       - "dev/lib/**"
       - "compose.yaml"
@@ -55,11 +59,13 @@ jobs:
           set -euo pipefail
           shellcheck --version
           shellcheck -x dev/threads-remote.sh dev/threads-remote/*.sh
+          shellcheck -x dev/threads-rehearsal.sh dev/threads-rehearsal/*.sh
       - name: Offline tests
         run: |
           set -euo pipefail
           bash dev/threads-remote/test-threads-remote.sh
           bash dev/threads-vm/test-threads-vm.sh
+          bash dev/threads-rehearsal/test-threads-rehearsal.sh
           bash dev/console/test-console-dev.sh
           # The three generations of variable names (ADR-0124): the shell reader and the Compose files.
           # The runner has the docker CLI with the compose plugin; the Compose test only interpolates.

@@ -221,6 +221,92 @@ pub(crate) fn publish_staged(
     }
 }
 
+/// What the index pins for one version, after the fetched bytes were checked against it.
+#[derive(Debug, Clone)]
+pub(crate) struct Release {
+    pub commit: String,
+    pub sha256: String,
+    /// The tag signature was verified with an approved key.
+    pub tag_verified: bool,
+}
+
+/// How long the download of a package may take.
+const ARCHIVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(900);
+
+/// Downloads the archive of a process plugin into `into` and checks its size and its hash. The
+/// index that names the hash was verified when it was read, so nothing else about the archive is
+/// trusted before this.
+pub(crate) async fn fetch_archive(
+    entry: &marketplace::ArchiveEntry,
+    allow_local: bool,
+    into: &std::path::Path,
+) -> Result<std::path::PathBuf, Refusal> {
+    use wrapt_plugin_sdk::package::{self, MAX_ARCHIVE_BYTES};
+    let failed = |e: &dyn std::fmt::Display| Refusal::FetchFailed(e.to_string());
+    let to = into.join("package.zip");
+    if let Some(path) = entry.url.strip_prefix("file://") {
+        if !allow_local {
+            return Err(Refusal::FetchFailed(
+                "packages from a local path are not allowed on this server".to_owned(),
+            ));
+        }
+        let size = tokio::fs::metadata(path)
+            .await
+            .map_err(|e| failed(&e))?
+            .len();
+        if size > MAX_ARCHIVE_BYTES {
+            return Err(failed(&"the package is too large"));
+        }
+        tokio::fs::copy(path, &to).await.map_err(|e| failed(&e))?;
+    } else {
+        download(&entry.url, &to, MAX_ARCHIVE_BYTES).await?;
+    }
+    let archive = to.clone();
+    let actual = tokio::task::spawn_blocking(move || package::sha256(&archive))
+        .await
+        .map_err(|e| failed(&e))?
+        .map_err(|e| failed(&e))?;
+    if actual != entry.sha256 {
+        return Err(Refusal::HashMismatch {
+            expected: entry.sha256.clone(),
+            actual,
+        });
+    }
+    Ok(to)
+}
+
+async fn download(url: &str, to: &std::path::Path, most: u64) -> Result<(), Refusal> {
+    use tokio::io::AsyncWriteExt as _;
+    // The address may hold a signed query: errors do not repeat it.
+    let failed = |e: reqwest::Error| Refusal::FetchFailed(e.without_url().to_string());
+    let disk = |e: std::io::Error| Refusal::FetchFailed(e.to_string());
+    crate::service_tier::client::rustls_provider();
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::limited(5))
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(ARCHIVE_TIMEOUT)
+        .build()
+        .map_err(failed)?;
+    let mut answer = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, "wrapt")
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(failed)?;
+    let mut file = tokio::fs::File::create_new(to).await.map_err(disk)?;
+    let mut size = 0;
+    while let Some(chunk) = answer.chunk().await.map_err(failed)? {
+        size += chunk.len() as u64;
+        if size > most {
+            return Err(Refusal::FetchFailed("the package is too large".to_owned()));
+        }
+        file.write_all(&chunk).await.map_err(disk)?;
+    }
+    file.flush().await.map_err(disk)
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
