@@ -206,6 +206,11 @@ pub(crate) fn effective(manifest: &Manifest, v: Option<&Validated>) -> Effective
         let keys = manifest.uses.settings.iter().cloned().collect();
         extras.insert("uses_settings", sorted(keys));
     }
+    if !manifest.uses.contracts.is_empty() {
+        let contracts = manifest.uses.contracts.iter();
+        let contracts = contracts.map(|(name, major)| format!("{name} {major}"));
+        extras.insert("uses_contracts", sorted(contracts.collect()));
+    }
     Effective {
         permissions,
         extras,

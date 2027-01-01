@@ -322,7 +322,7 @@ impl Replayer {
                 };
                 let mut done = events.len() < page;
                 for event in &events {
-                    let item = FeedItem::from_event(event, self.inner.hub.registry());
+                    let item = FeedItem::from_event(event, &self.inner.hub.registry());
                     if item.feed_seq > target {
                         done = true;
                         break;

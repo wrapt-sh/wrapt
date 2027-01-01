@@ -65,10 +65,10 @@ async fn a_token_keeps_its_limits_and_ends_when_it_is_revoked() {
     let (held, id) = token(&f).await;
     let now = f.identity.current(&held, id).await.unwrap().unwrap();
     assert_eq!(now, held, "a fresh caller is not wider than the token");
-    // Without the id of the token only the person is checked; the limits stay.
     assert_eq!(
         f.identity.current(&held, None).await.unwrap(),
-        Some(held.clone())
+        None,
+        "nobody can say whether the token is still good"
     );
     f.identity
         .tokens()

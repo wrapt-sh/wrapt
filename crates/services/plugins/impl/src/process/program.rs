@@ -14,7 +14,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use wrapt_core::Clock;
-use wrapt_plugin_link::wire::{Describe, Health, PLUGIN, Resume, SettingValue};
+use wrapt_plugin_link::wire::{Describe, Facts, Health, PLUGIN, Resume};
 use wrapt_plugin_link::{
     Call, Guard, Link, LinkError, Mode, Sealer, Side, SocketDir, Start, StartKey, socket,
 };
@@ -65,8 +65,8 @@ pub(super) struct Program {
     pub described: serde_json::Value,
     pub version: String,
     pub mode: Mode,
-    /// The settings it was told last.
-    settings: Vec<SettingValue>,
+    /// What it was told last.
+    facts: Facts,
     pub since: Instant,
     /// It may write: a move of the instance waits for it.
     hold: Option<Hold>,
@@ -163,7 +163,7 @@ impl Program {
             described: serde_json::Value::Null,
             version: launch.version.to_owned(),
             mode: Mode::Paused,
-            settings: Vec::new(),
+            facts: Facts::default(),
             since: Instant::now(),
             hold: None,
             input,
@@ -280,18 +280,18 @@ impl Program {
         Ok(())
     }
 
-    /// Lets it work in `mode`, with these settings. `hold` counts that work.
+    /// Lets it work in `mode`, knowing `facts`. `hold` counts that work.
     pub(super) async fn resume(
         &mut self,
         mode: Mode,
-        settings: Vec<SettingValue>,
+        facts: Facts,
         hold: Hold,
     ) -> Result<(), Problem> {
         // Before the question: when the answer gets lost it works all the same.
         self.hold = Some(hold);
         let input = Resume {
             mode,
-            settings: settings.clone(),
+            facts: facts.clone(),
         };
         let _: Health = self
             .link
@@ -299,19 +299,19 @@ impl Program {
             .await
             .map_err(|e| format!("the program did not begin its work: {e}"))?;
         self.mode = mode;
-        self.settings = settings;
+        self.facts = facts;
         Ok(())
     }
 
-    /// Tells it the settings when they are not what it was told last.
-    pub(super) async fn deliver(&mut self, settings: Vec<SettingValue>) -> Result<(), Problem> {
-        if settings == self.settings {
+    /// Tells it `facts` when they are not what it was told last.
+    pub(super) async fn deliver(&mut self, facts: Facts) -> Result<(), Problem> {
+        if facts == self.facts {
             return Ok(());
         }
         let path = format!("{PLUGIN}/settings");
         let answer = self
             .link
-            .send(Call::post(&path, &settings))
+            .send(Call::post(&path, &facts))
             .await
             .map_err(|e| format!("the settings could not be delivered: {e}"))?;
         if !answer.status.is_success() {
@@ -320,7 +320,7 @@ impl Program {
                 answer.status
             ));
         }
-        self.settings = settings;
+        self.facts = facts;
         Ok(())
     }
 

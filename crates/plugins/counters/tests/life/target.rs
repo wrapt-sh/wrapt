@@ -32,7 +32,8 @@ use wrapt_relocation::export::ExportRequest;
 use wrapt_relocation::moved::MovedTuning;
 use wrapt_testkit::TestDb;
 
-use crate::world::{Place, World, grant_roles, set_store, store};
+use crate::packages::store;
+use crate::world::{Place, World, grant_roles, set_store};
 
 /// Changes what the old server exports.
 type Adjust = Box<dyn Fn(&mut ExportRequest<'_>) + Send + Sync>;

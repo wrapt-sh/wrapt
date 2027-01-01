@@ -23,7 +23,7 @@ async fn attempt(world: &World) -> Uuid {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn while_the_instance_is_copied_a_plugin_is_still() {
-    let world = World::with_counters().await;
+    let world = World::with_plugin().await;
     let key = world.create("Cups of tea").await;
     world.add(&key, 7).await;
     world.reaches(&key, 7).await;

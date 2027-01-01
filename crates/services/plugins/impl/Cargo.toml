@@ -13,21 +13,25 @@ wrapt-core = { path = "../../../platform/core", features = ["sqlx", "utoipa"] }
 wrapt-db = { path = "../../../platform/db" }
 wrapt-authz = { path = "../../../platform/authz" }
 wrapt-events = { path = "../../../platform/events" }
+wrapt-graph = { path = "../../../platform/graph" }
 wrapt-http = { path = "../../../platform/http" }
 wrapt-plugin-link = { path = "../../../platform/plugin-link" }
 wrapt-plugin-sdk = { path = "../../../../sdks/plugin-sdk", features = ["sql"] }
 wrapt-settings = { path = "../../../platform/settings" }
 wrapt-egress-api = { path = "../../egress/api" }
+wrapt-files-api = { path = "../../files/api" }
 wrapt-mcp-api = { path = "../../mcp/api" }
 wrapt-shell-api = { path = "../../../modules/shell/api" }
 wrapt-projects-api = { path = "../../projects/api" }
 wrapt-privacy-api = { path = "../../privacy/api" }
 wrapt-relocation-api = { path = "../../relocation/api" }
+wrapt-search-api = { path = "../../search/api" }
 async-trait.workspace = true
 axum.workspace = true
 garde.workspace = true
 jsonschema.workspace = true
 futures-core.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 reqwest.workspace = true
 rustix.workspace = true

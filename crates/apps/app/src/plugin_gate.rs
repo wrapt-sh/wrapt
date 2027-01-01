@@ -177,6 +177,13 @@ impl wrapt_plugins_api::ModuleProbe for PluginGate {
     fn enabled(&self, module_id: &str) -> bool {
         self.module_enabled(module_id)
     }
+
+    fn installed(&self, module_id: &str) -> bool {
+        self.inner
+            .owners
+            .get(module_id)
+            .is_none_or(|plugin| !self.inner.absent.contains(plugin) || self.is_installed(plugin))
+    }
 }
 
 impl PluginGate {
@@ -509,7 +516,25 @@ impl PluginGate {
     /// is enabled; true for a namespace no plugin owns.
     #[must_use]
     pub fn module_enabled(&self, module: &str) -> bool {
-        self.passes(self.inner.owners.get(module))
+        match self.inner.owners.get(module) {
+            Some(plugin) => self.passes(Some(plugin)),
+            None => self
+                .programs()
+                .into_iter()
+                .find(|(namespace, _)| namespace == module)
+                .is_none_or(|(_, plugin)| self.passes(Some(&plugin))),
+        }
+    }
+
+    /// The module namespace and the id of each installed plugin that is a program of its own.
+    fn programs(&self) -> Vec<(String, String)> {
+        let programs = self.service().and_then(Plugins::process_plugins);
+        let offers = programs.map(wrapt_plugins::Programs::offers);
+        offers
+            .iter()
+            .flat_map(|offers| offers.iter())
+            .map(|offer| (offer.manifest.namespace(), offer.id.clone()))
+            .collect()
     }
 
     /// Whether the plugin that owns `name` (`module.rest`: a tool, job kind, consumer, proposal
@@ -571,9 +596,13 @@ impl PluginGate {
             .inner
             .owners
             .iter()
+            .map(|(module, plugin)| (module.clone(), plugin.clone()))
+            .chain(self.programs())
             .filter(|(_, plugin)| !self.passes(Some(plugin)))
-            .map(|(module, _)| module.clone())
+            .map(|(module, _)| module)
             .collect();
+        hidden.sort();
+        hidden.dedup();
         // A contact is off with each plugin that knows it, which is a question of the contact
         // (`Self::sources_off`), not of the module. Until this process has compared the
         // contacts' openers it is the CRM's question, as before: `directory` is off with it.

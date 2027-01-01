@@ -34,6 +34,20 @@ describe('Inbox apply failure @SHL-FR-62', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it('says to check the record when nobody knows whether another change was done', async () => {
+    const p = proposal('PC-4');
+    p.error = { code: 'outcome_unknown', message: 'The plugin does not know.' };
+    await renderReview(<ApplyFailedPanel proposalKey="PC-4" />);
+    await screen.findByText('outcome_unknown');
+    expect(
+      panel().getByText(
+        'Nobody knows whether this was done. Check the record before you propose it again.',
+      ),
+    ).toBeVisible();
+    expect(panel().queryByText('Check your Sent folder before sending again.')).toBeNull();
+    expect(panel().queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('offers Retry for PC-4 addressed by its UUID', async () => {
     const { id, version } = proposal('PC-4');
     await renderReview(<ApplyFailedPanel proposalKey={id} />);

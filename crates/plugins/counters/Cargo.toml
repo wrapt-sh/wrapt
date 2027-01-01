@@ -12,6 +12,7 @@ wrapt-authz = { path = "../../platform/authz" }
 wrapt-core = { path = "../../platform/core" }
 wrapt-db = { path = "../../platform/db" }
 wrapt-events = { path = "../../platform/events" }
+wrapt-files-api = { path = "../../services/files/api" }
 wrapt-graph = { path = "../../platform/graph" }
 wrapt-http = { path = "../../platform/http" }
 wrapt-jobs = { path = "../../platform/jobs" }
@@ -19,6 +20,7 @@ wrapt-mcp-api = { path = "../../services/mcp/api" }
 wrapt-plugin-runtime = { path = "../runtime" }
 wrapt-privacy-api = { path = "../../services/privacy/api" }
 wrapt-realtime = { path = "../../platform/realtime" }
+wrapt-search-api = { path = "../../services/search/api" }
 wrapt-settings = { path = "../../platform/settings" }
 async-trait.workspace = true
 axum.workspace = true
@@ -38,9 +40,11 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 # The tests install the example in a real server.
 wrapt-app = { path = "../../apps/app", default-features = false }
 wrapt-config = { path = "../../platform/config" }
+wrapt-core = { path = "../../platform/core", features = ["samples"] }
 wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
 wrapt-identity = { path = "../../platform/identity" }
 wrapt-plugin-link = { path = "../../platform/plugin-link" }
+wrapt-shell-api = { path = "../../modules/shell/api" }
 wrapt-plugin-sdk = { path = "../../../sdks/plugin-sdk" }
 wrapt-relocation = { path = "../../services/relocation/impl" }
 wrapt-testkit = { path = "../../platform/testkit" }
@@ -51,6 +55,7 @@ reqwest.workspace = true
 semver.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
+tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tower = { workspace = true, features = ["util"] }
 zip.workspace = true

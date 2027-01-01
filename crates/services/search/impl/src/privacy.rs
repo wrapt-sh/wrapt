@@ -148,6 +148,21 @@ impl SearchPrivacy {
         Ok(n)
     }
 
+    /// Deletes the documents of `entity` until `module` can be asked for them again.
+    async fn delete_until_back(
+        &self,
+        cx: &PrivacyCtx,
+        module: &str,
+        entity: Uuid,
+    ) -> Result<u64, PrivacyError> {
+        let mut tx = self.begin(cx).await?;
+        crate::queue::put(&mut tx, module, &[entity], None, true)
+            .await
+            .map_err(unavailable)?;
+        tx.commit().await.map_err(unavailable)?;
+        self.delete_documents(cx, entity).await
+    }
+
     async fn document_count(&self, cx: &PrivacyCtx, entity: Uuid) -> Result<u64, PrivacyError> {
         let mut tx = self.begin(cx).await?;
         let n: i64 =
@@ -225,7 +240,7 @@ impl PrivacyHandler for SearchPrivacy {
             let provider = reference
                 .parse::<Ref>()
                 .ok()
-                .and_then(|r| self.providers.for_ref(&r).cloned());
+                .and_then(|r| self.providers.for_ref(&r));
             let Some(provider) = provider else {
                 // No module owns the reference any more: the copy cannot be rebuilt.
                 deleted += self.delete_documents(cx, entity).await?;
@@ -242,8 +257,13 @@ impl PrivacyHandler for SearchPrivacy {
                 Ok(IndexOutcome::Unchanged | IndexOutcome::Stale) => {
                     tracing::warn!(%entity, "search privacy: the source still matches; the documents stay");
                 }
-                Err(IndexError::Retryable(m) | IndexError::Away(m)) => {
-                    return Err(PrivacyError::Unavailable(m));
+                Err(IndexError::Retryable(m)) => return Err(PrivacyError::Unavailable(m)),
+                // Its plugin is off or removed: the copy goes now, and the record waits in the
+                // queue until the plugin is back.
+                Err(IndexError::Away(_)) => {
+                    deleted += self
+                        .delete_until_back(cx, provider.module(), entity)
+                        .await?;
                 }
                 // A source that cannot be read for good must not keep the identifier alive.
                 Err(IndexError::Permanent(m)) => {

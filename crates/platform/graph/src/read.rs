@@ -8,8 +8,9 @@ use wrapt_core::refs::{Anchor, ChildKey, Fragment, HumanKey, KeyRef, Prefix, Ref
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
 
+use crate::apart::push_links;
 use crate::sql::push_visible;
-use crate::{EntityState, Graph, GraphError};
+use crate::{EntityState, Graph, GraphError, GraphRegistry};
 use wrapt_authz::{Visible, require_admin};
 use wrapt_core::principal::Principal;
 
@@ -24,7 +25,9 @@ pub enum LinkDirection {
     Both,
 }
 
-/// Where the next page starts: the last item of the previous page.
+/// Where the next page starts: the last item of the previous page. In the program of a plugin it
+/// can also name a place that says nothing by itself; it counts for the same reader and record, as
+/// long as the program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkCursor {
     /// `created_at` of the last item.
@@ -229,7 +232,8 @@ impl Row {
                 canonical_ref,
                 module: self.module.ok_or_else(|| missing("module"))?,
                 entity_type: self.entity_type.ok_or_else(|| missing("entity type"))?,
-                title: self.title.ok_or_else(|| missing("title"))?,
+                // `NULL` only in the program of a plugin, which then asks for it.
+                title: self.title.unwrap_or_default(),
                 chip_state: self.chip_state,
                 state,
             },
@@ -247,10 +251,14 @@ enum Targets<'a> {
 }
 
 /// The links statement: one row per link of each target, or one row for a target without links.
+///
+/// `apart` is the registry of a plugin whose login may not read the tables: then the names stand for
+/// what the interface for plugins says.
 fn links_sql(
     viewer: &Principal,
     targets: Targets<'_>,
     q: &LinksQuery,
+    apart: Option<&GraphRegistry>,
 ) -> Result<QueryBuilder<Postgres>, GraphError> {
     // The target as seen inside the lateral join: a bound id, or the outer row's id.
     fn push_target(qb: &mut QueryBuilder<Postgres>, targets: Targets<'_>) {
@@ -263,7 +271,17 @@ fn links_sql(
             }
         }
     }
-    let mut qb = QueryBuilder::<Postgres>::new(
+    let mut qb = QueryBuilder::<Postgres>::new("");
+    let graph = if let Some(registry) = apart {
+        match targets {
+            Targets::One(id) => push_links(&mut qb, registry, &[id]),
+            Targets::Many(ids) => push_links(&mut qb, registry, ids),
+        }
+        ""
+    } else {
+        "graph."
+    };
+    qb.push(
         "SELECT t.id AS target_id, t.ok AS target_ok, i.link_id, i.kind, i.source, i.anchor, \
          i.link_created_at, i.symmetric, i.incoming, i.other_id, i.prefix, i.number, \
          i.external_key, i.child_kind, i.child_number, i.parent_number, i.module, i.entity_type, \
@@ -273,7 +291,7 @@ fn links_sql(
         qb.push(format!("t0.state IN {LIVE} AND "));
     }
     push_visible(&mut qb, viewer, "t0", Visible::Content)?;
-    qb.push(" AS ok FROM graph.entity t0 WHERE ");
+    qb.push(format!(" AS ok FROM {graph}entity t0 WHERE "));
     match targets {
         Targets::One(id) => {
             qb.push("t0.id = ");
@@ -290,17 +308,24 @@ fn links_sql(
          l.created_at AS link_created_at, k.symmetric, (l.to_id = ",
     );
     push_target(&mut qb, targets);
-    qb.push(
+    let (parent, join) = if apart.is_some() {
+        ("e.parent_number", "")
+    } else {
+        (
+            "p.number AS parent_number",
+            " LEFT JOIN graph.entity p ON p.id = e.parent_id",
+        )
+    };
+    qb.push(format!(
         ") AS incoming, e.id AS other_id, e.prefix, e.number, e.external_key, e.child_kind, \
-         e.child_number, p.number AS parent_number, e.module, e.entity_type, e.title, \
-         e.chip_state, e.state FROM graph.link l JOIN graph.link_kind k ON k.kind = l.kind \
-         JOIN graph.entity e ON e.id = CASE WHEN l.to_id = ",
-    );
+         e.child_number, {parent}, e.module, e.entity_type, e.title, e.chip_state, e.state \
+         FROM {graph}link l JOIN {graph}link_kind k ON k.kind = l.kind \
+         JOIN {graph}entity e ON e.id = CASE WHEN l.to_id = ",
+    ));
     push_target(&mut qb, targets);
-    qb.push(
-        " THEN l.from_id ELSE l.to_id END LEFT JOIN graph.entity p ON p.id = e.parent_id \
-         WHERE t.ok AND ",
-    );
+    qb.push(format!(
+        " THEN l.from_id ELSE l.to_id END{join} WHERE t.ok AND "
+    ));
     let (mine, theirs) = match q.direction {
         LinkDirection::In => ("l.to_id", Some("l.from_id")),
         LinkDirection::Out => ("l.from_id", Some("l.to_id")),
@@ -352,12 +377,20 @@ fn links_sql(
 
 const LIVE: &str = "('active', 'archived')";
 
+/// How often one page looks on when Wrapt hides what a plugin found.
+const LOOKS: u32 = 10;
+/// How many links it looks at then.
+const LOOK: u32 = 100;
+
 impl Graph {
     /// Lists the links of `target` as `viewer` may see them, newest first (`created_at desc,
     /// id desc`), as one statement: the target check and the page are the same query, so they see
     /// one snapshot. The other end must be readable by the viewer (content level) and, unless
     /// `include_inactive`, active or archived. Unreadable items are omitted without a trace.
-    /// A symmetric link shows in every direction, with direction `Both`.
+    /// A symmetric link shows in every direction, with direction `Both`. In the program of a plugin,
+    /// Wrapt gives the titles of other modules' records, which are empty while it does not answer. It
+    /// can hide some there, and the page is filled with those that follow. After about a thousand
+    /// hidden ones a page ends with what it has, and is still followed by another.
     ///
     /// # Errors
     /// [`GraphError::Forbidden`] for `include_inactive` unless the viewer passes `wrapt_authz::require_admin`;
@@ -381,26 +414,44 @@ impl Graph {
                 LinksQuery::MAX_LIMIT
             )));
         }
-        let mut qb = links_sql(viewer, Targets::One(target), q)?;
-        let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
-        if !rows.first().is_some_and(|r| r.target_ok) {
-            return Err(GraphError::NotFound);
-        }
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            if let Some(item) = row.item()? {
-                items.push(item);
-            }
-        }
         let limit = q.limit as usize;
-        let next = if items.len() > limit {
-            items.truncate(limit);
-            items.last().map(|i| LinkCursor {
-                created_at: i.created_at,
-                id: i.link_id,
-            })
-        } else {
-            None
+        let mut look = q.clone();
+        if let (Some(after), Some(_)) = (q.after, self.apart()) {
+            look.after = Some(self.places.find(viewer, target, after)?);
+        }
+        let mut items: Vec<LinkItem> = Vec::with_capacity(limit + 1);
+        let mut looks = 0;
+        let next = loop {
+            let mut qb = links_sql(viewer, Targets::One(target), &look, self.apart())?;
+            let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
+            if !rows.first().is_some_and(|r| r.target_ok) {
+                return Err(GraphError::NotFound);
+            }
+            let mut found = Vec::with_capacity(rows.len());
+            for row in rows {
+                if let Some(item) = row.item()? {
+                    found.push(item);
+                }
+            }
+            // The page ends at something the viewer sees. So it is cut after Wrapt has hidden what
+            // they do not.
+            let follow = found.len() > look.limit as usize;
+            let reached = found.last().map(place_of);
+            self.add_titles(viewer, vec![&mut found]).await;
+            items.append(&mut found);
+            looks += 1;
+            if items.len() > limit {
+                items.truncate(limit);
+                break items.last().map(place_of);
+            }
+            let Some(reached) = reached.filter(|_| follow) else {
+                break None;
+            };
+            if looks == LOOKS {
+                break Some(self.places.keep(viewer, target, reached));
+            }
+            look.after = Some(reached);
+            look.limit = look.limit.max(LOOK);
         };
         Ok(LinksPage { items, next })
     }
@@ -410,7 +461,8 @@ impl Graph {
     /// the same visibility, direction, kind and prefix rules as `links`. Every distinct readable
     /// target is a key of the result (with an empty list when it has no visible links); a target
     /// that does not exist, is unreadable or is inactive (without `include_inactive`) is
-    /// absent, where `links` answers `NotFound`.
+    /// absent, where `links` answers `NotFound`. In the program of a plugin, where Wrapt can hide
+    /// some, only the newest [`MAX_LIMIT`](LinksQuery::MAX_LIMIT) links of a target are looked at.
     ///
     /// # Errors
     /// [`GraphError::Forbidden`] for `include_inactive` unless the viewer passes
@@ -449,18 +501,64 @@ impl Graph {
         if distinct.is_empty() {
             return Ok(out);
         }
-        let mut qb = links_sql(viewer, Targets::Many(&distinct), q)?;
+        let limit = q.limit as usize;
+        self.look_at_many(tx, viewer, &distinct, q, &mut out)
+            .await?;
+        let full: Vec<Uuid> = out
+            .iter()
+            .filter(|(_, items)| items.len() >= limit)
+            .map(|(target, _)| *target)
+            .collect();
+        self.add_titles(viewer, out.values_mut().collect()).await;
+        // What Wrapt hides makes room for those that follow.
+        let again: Vec<Uuid> = full
+            .into_iter()
+            .filter(|target| out[target].len() < limit)
+            .collect();
+        if !again.is_empty() && q.limit < LinksQuery::MAX_LIMIT {
+            let more = LinksQuery {
+                limit: LinksQuery::MAX_LIMIT,
+                ..q.clone()
+            };
+            let mut longer = HashMap::with_capacity(again.len());
+            self.look_at_many(tx, viewer, &again, &more, &mut longer)
+                .await?;
+            self.add_titles(viewer, longer.values_mut().collect()).await;
+            for (target, mut items) in longer {
+                items.truncate(limit);
+                out.insert(target, items);
+            }
+        }
+        Ok(out)
+    }
+
+    /// Reads the newest links of `targets` into `out`.
+    async fn look_at_many(
+        &self,
+        tx: &mut Tx,
+        viewer: &Principal,
+        targets: &[Uuid],
+        q: &LinksQuery,
+        out: &mut HashMap<Uuid, Vec<LinkItem>>,
+    ) -> Result<(), GraphError> {
+        let mut qb = links_sql(viewer, Targets::Many(targets), q, self.apart())?;
         let rows = qb.build_query_as::<Row>().fetch_all(&mut **tx).await?;
         for row in rows {
             if !row.target_ok {
                 continue;
             }
-            let target = row.target_id;
-            let items: &mut Vec<LinkItem> = out.entry(target).or_default();
+            let items = out.entry(row.target_id).or_default();
             if let Some(item) = row.item()? {
                 items.push(item);
             }
         }
-        Ok(out)
+        Ok(())
+    }
+}
+
+const fn place_of(item: &LinkItem) -> LinkCursor {
+    LinkCursor {
+        created_at: item.created_at,
+        id: item.link_id,
     }
 }

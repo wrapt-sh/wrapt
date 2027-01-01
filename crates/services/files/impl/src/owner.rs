@@ -5,7 +5,6 @@
 //! with [`Graph::entity_acl`] (module, ACL, state, content visibility in one statement). The
 //! base rule is [`base_decision`], a pure function the authorization matrix runs.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use uuid::Uuid;
@@ -17,13 +16,10 @@ use wrapt_core::Ctx;
 use wrapt_core::principal::{DataClassSet, Principal};
 use wrapt_core::refs::Ref;
 use wrapt_db::Tx;
-use wrapt_files_api::{AttachmentAction, AttachmentPolicy, FilesError, Owner, UploadFacts};
+use wrapt_files_api::{AttachmentAction, AttachmentPolicies, FilesError, Owner, UploadFacts};
 use wrapt_graph::{Acl, EntityState, Graph, ResolveState};
 
 use crate::error;
-
-/// The owner policies by module name. A module without an entry accepts no files.
-pub type Policies = HashMap<String, Arc<dyn AttachmentPolicy>>;
 
 /// What the base check judges, mapped onto base actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,14 +87,12 @@ pub struct LoadedOwner {
 #[derive(Clone)]
 pub struct OwnerAuth {
     graph: Graph,
-    policies: Arc<Policies>,
+    policies: Arc<dyn AttachmentPolicies>,
 }
 
 impl std::fmt::Debug for OwnerAuth {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OwnerAuth")
-            .field("policies", &self.policies.keys().collect::<Vec<_>>())
-            .finish_non_exhaustive()
+        f.debug_struct("OwnerAuth").finish_non_exhaustive()
     }
 }
 
@@ -123,7 +117,7 @@ fn check_base(p: &Principal, action: BaseAction, owner: &Owner) -> Result<(), Fi
 impl OwnerAuth {
     /// Checks against `graph` with the modules' `policies`.
     #[must_use]
-    pub fn new(graph: Graph, policies: Arc<Policies>) -> Self {
+    pub fn new(graph: Graph, policies: Arc<dyn AttachmentPolicies>) -> Self {
         Self { graph, policies }
     }
 
@@ -153,7 +147,7 @@ impl OwnerAuth {
         owner: &Owner,
         action: AttachmentAction,
     ) -> Result<(), FilesError> {
-        let Some(policy) = self.policies.get(&owner.module) else {
+        let Some(policy) = self.policies.policy_of(&owner.module) else {
             return Err(FilesError::Forbidden);
         };
         policy.authorize(cx, owner, action).await?;

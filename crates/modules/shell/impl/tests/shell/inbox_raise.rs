@@ -9,7 +9,7 @@ use support::{APPROVAL, ASSIGNED, Fx, GUEST, OVERDUE, SUGGESTED, SUSPENDED, draf
 use wrapt_core::principal::DataClass;
 use wrapt_events::Visibility;
 use wrapt_shell::inbox_service;
-use wrapt_shell_api::{RaiseKind, ShellError};
+use wrapt_shell_api::{InboxEvent, RaiseKind, ShellError};
 
 #[tokio::test]
 async fn an_unknown_type_is_refused() {
@@ -341,4 +341,73 @@ async fn resolve_resolves_exactly_the_items_with_that_key() {
         .unwrap_err();
     assert!(matches!(err, ShellError::UnknownType(_)));
     let _ = APPROVAL;
+}
+
+/// Whoever lost the answer asks again under the same name.
+#[tokio::test]
+async fn a_named_call_does_its_part_once_and_answers_the_same() {
+    let fx = Fx::new().await;
+    let svc = inbox_service(fx.deps.clone());
+    let cx = fx.system_ctx();
+    let secret = fx.restricted_entity("secret", &[user(2)]).await;
+    let told = || draft(SUGGESTED, &[user(2), user(4)], Some(&secret), "yours");
+    let name = uuid::Uuid::now_v7();
+    let first = svc.raise_once(&cx, name, told()).await.unwrap();
+    assert_eq!((first.raised.len(), &first.dropped), (1, &vec![user(4)]));
+    assert_eq!(first.raised[0].kind, RaiseKind::Created);
+    assert_eq!(svc.raise_once(&cx, name, told()).await.unwrap(), first);
+    assert_eq!(fx.item_count().await, 1);
+
+    let other = svc.raise_once(&cx, uuid::Uuid::now_v7(), told()).await;
+    assert_ne!(other.unwrap().raised, first.raised);
+    assert_eq!(fx.item_count().await, 2);
+}
+
+#[tokio::test]
+async fn an_event_does_its_part_once_and_in_the_name_of_who_caused_it() {
+    let fx = Fx::new().await;
+    let svc = inbox_service(fx.deps.clone());
+    let (a, b) = (fx.entity("task-a").await, fx.entity("task-b").await);
+    for subject in [&a, &b] {
+        let late = draft(OVERDUE, &[user(2)], Some(subject), "late");
+        svc.raise(&fx.ctx(1), late).await.unwrap();
+    }
+    let event = InboxEvent {
+        id: uuid::Uuid::now_v7(),
+        event_type: "fx_widgets.widget.done".to_owned(),
+        occurred_at: fx.in_hours(1),
+        actor: wrapt_core::Actor::User { user_id: user(3) },
+        subject_ref: a.reference.clone(),
+    };
+    let cx = fx.ctx(1);
+    let told = || draft(ASSIGNED, &[user(2)], Some(&a), "yours");
+    let once = || svc.on_event(&cx, event.clone(), vec![told()], vec![OVERDUE.to_owned()]);
+    let first = once().await.unwrap();
+    assert_eq!(first.raised.len(), 1);
+    let again = once().await.unwrap();
+    assert_eq!((again.raised.len(), again.dropped), (0, vec![user(2)]));
+
+    let items = fx.items_of(2).await;
+    let state = |title: &str, subject: &str| {
+        let item = items
+            .iter()
+            .find(|i| i.title == title && i.subject_ref.as_deref() == Some(subject));
+        item.unwrap().state.clone()
+    };
+    assert_eq!(items.len(), 3);
+    assert_eq!(state("late", &a.reference.to_string()), "resolved");
+    assert_eq!(state("late", &b.reference.to_string()), "open");
+    let (by, from, ahead): (serde_json::Value, Option<uuid::Uuid>, bool) = sqlx::query_as(
+        "SELECT actor, source_event_id, created_at > $1 FROM shell.inbox_item WHERE title = 'yours'",
+    )
+    .bind(fx.in_hours(0))
+    .fetch_one(fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(by["user_id"], user(3).to_string());
+    assert_eq!(from, Some(event.id));
+    assert!(!ahead, "an event cannot put an item into the future");
+
+    let unknown = svc.on_event(&cx, event, vec![], vec!["tasks.nope".to_owned()]);
+    assert!(matches!(unknown.await, Err(ShellError::UnknownType(_))));
 }

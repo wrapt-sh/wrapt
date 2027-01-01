@@ -487,3 +487,44 @@ async fn review_revert_restores_authoritative_inverse_after_rebase_and_auto_appl
     assert_eq!(r.status, 200, "{:?}", r.body);
     assert_eq!(values(&fx, &target).await.1["name"], "B");
 }
+
+/// Nobody knows whether it was undone: nobody tries a second time, and whoever asked for it is told.
+#[tokio::test]
+async fn review_revert_with_an_unknown_outcome_is_an_end() {
+    let fx = ReviewFx::new().await;
+    let (_, p) = applied(&fx, "name").await;
+    let (api, key) = (fx.api(), p.key.to_string());
+    fx.handler.calls([CallMode::UnknownNoEffect]);
+    let r = api
+        .decide_proposal("u1", &key, "revert", json!({}), version(&p))
+        .await;
+    assert_eq!(r.body["op"], "revert", "{:?}", r.body);
+    let uncertain = &fx.handler.controls.settle_uncertain;
+    uncertain.store(true, std::sync::atomic::Ordering::SeqCst);
+    fx.elapse_lease();
+    fx.reconcile().await;
+    let row = fx.stored(p.id).await;
+    assert_eq!(row["state"], "applied", "{row}");
+    assert!(row["op"].is_null());
+    assert_eq!(row["error"]["code"], "outcome_unknown");
+    assert_eq!(row["error"]["op"], "revert");
+    let r = api
+        .decide_proposal("u1", &key, "revert", json!({}), row["version"].as_i64())
+        .await;
+    assert_eq!(r.status, 409, "{:?}", r.body);
+    assert_eq!(r.body["reason"], "revert_refused");
+    fx.elapse_lease();
+    fx.reconcile().await;
+    assert_eq!(fx.stored(p.id).await["attempt"], row["attempt"]);
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT title FROM shell.inbox_item WHERE source_ref=$1 AND type_id='review.apply_failed'",
+    )
+    .bind(&key)
+    .fetch_all(fx.test.admin())
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        [format!("Check whether {key} was undone: nobody knows")]
+    );
+}

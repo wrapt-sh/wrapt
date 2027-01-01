@@ -29,6 +29,9 @@ pub enum SettingsError {
     /// The caller is not an administrator or needs a recent sign-in.
     #[error(transparent)]
     Authz(#[from] wrapt_authz::AuthzError),
+    /// The program of a plugin got no answer from Wrapt, which changes its settings.
+    #[error("the setting cannot be changed now: {0}")]
+    Away(String),
     /// A database read, write or transaction failure.
     #[error(transparent)]
     Db(#[from] DbError),
@@ -50,6 +53,7 @@ impl HasErrorCode for SettingsError {
             Self::Guarded(_) => ErrorCode::Conflict,
             Self::ProjectOverridesUnavailable => ErrorCode::Conflict,
             Self::Validation(_) => ErrorCode::ValidationFailed,
+            Self::Away(_) => ErrorCode::ServiceUnavailable,
             Self::Authz(error) => error.error_code(),
             Self::Db(error) => error.error_code(),
             Self::Events(error) => error.error_code(),

@@ -1,9 +1,9 @@
 //! Counters, the example of a plugin that is a program of its own.
 //!
 //! A counter has a key, such as `CNT-3`, and a number. The plugin shows one of everything a
-//! plugin can bring: tables, routes, an agent tool, a job, a schedule, an event it publishes, an
-//! event it reads, lines in the history, a setting, a list that browsers can watch, and the care for what it holds about
-//! people.
+//! small plugin brings: tables, routes, an agent tool, a job, a schedule, events it publishes, an
+//! event it reads, lines in the history, a setting, a list that browsers can watch, records that
+//! the search finds and that take files, and the care for what it holds about people.
 //!
 //! `package/` is what gets installed: `wrapt-plugin.json` says what the plugin may do, and an
 //! administrator approves it. What is registered here must match it, or Wrapt does not start the
@@ -11,6 +11,7 @@
 
 mod counters;
 mod privacy;
+mod records;
 mod routes;
 mod work;
 
@@ -18,6 +19,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use wrapt_events::{ConsumerSpec, EventFilter};
+use wrapt_files_api::BaseRules;
 use wrapt_jobs::{Misfire, Overlap, QueueSpec, StaticSchedule};
 use wrapt_plugin_runtime::PluginBuilder;
 use wrapt_realtime::CollectionSpec;
@@ -58,6 +60,7 @@ fn register(plugin: &mut PluginBuilder) {
             misfire: Misfire::RunOnce,
             overlap: Overlap::Skip,
         })
+        .reads_event("projects.project.created", 1)
         .consumer_with(|host| {
             ConsumerSpec::new(
                 "counters.new_projects",
@@ -65,5 +68,9 @@ fn register(plugin: &mut PluginBuilder) {
                 Arc::new(work::NewProjects(Counters::new(host))),
             )
         })
+        .search_provider_with(|host| Arc::new(records::Found(Counters::new(host))))
+        .registry_source_with(|host| Arc::new(records::Kept(Counters::new(host))))
+        // Who may change a counter may give it files.
+        .attachment_policy_with(|_| Arc::new(BaseRules))
         .privacy_with(|host| privacy::entry(Counters::new(host)));
 }

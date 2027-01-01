@@ -5,10 +5,10 @@
 //! leaves when it has been indexed. One that fails is tried again later and holds nobody back, and
 //! the records of a plugin that is away wait for it without counting an attempt.
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use futures_util::future::join_all;
+use futures_util::stream::{FuturesUnordered, StreamExt as _};
 use sqlx::{query, query_as};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -62,7 +62,7 @@ pub(crate) async fn put(
     tx: &mut Tx,
     module: &str,
     ids: &[Uuid],
-    event: &str,
+    event: Option<&str>,
     itself: bool,
 ) -> Result<(), sqlx::Error> {
     query("SELECT wrapt_api_v1.search_queue($1, $2, $3, $4)")
@@ -310,33 +310,43 @@ impl QueueRunner {
     async fn run_loop(&self, stop: &CancellationToken) {
         let wake = self.wakes.notify_for(QUEUE_WAKE);
         let (bell, _) = watch::channel(());
-        let ring = async {
-            loop {
-                tokio::select! {
-                    () = stop.cancelled() => return,
-                    () = wake.notified() => {}
-                    () = tokio::time::sleep(POLL) => {}
+        let mut served = BTreeSet::new();
+        let mut serving = FuturesUnordered::new();
+        while !stop.is_cancelled() {
+            // A plugin that came meanwhile gets its turn too.
+            for provider in self.queue.providers.iter() {
+                let module = provider.module();
+                if served.insert(module) {
+                    serving.push(self.serve(module, bell.subscribe(), stop));
                 }
-                bell.send_replace(());
             }
-        };
-        let serve = self
-            .queue
-            .providers
-            .iter()
-            .map(|provider| self.serve(provider, bell.subscribe(), stop));
-        tokio::join!(ring, join_all(serve));
+            tokio::select! {
+                () = stop.cancelled() => {}
+                () = wake.notified() => {}
+                () = tokio::time::sleep(POLL) => {}
+                Some(gone) = serving.next() => {
+                    served.remove(gone);
+                }
+            }
+            bell.send_replace(());
+        }
+        // The batches in progress end.
+        while serving.next().await.is_some() {}
     }
 
+    /// Works for `module` until nobody provides it any more.
     async fn serve(
         &self,
-        provider: &Arc<dyn SearchProvider>,
+        module: &'static str,
         mut bell: watch::Receiver<()>,
         stop: &CancellationToken,
-    ) {
-        let module = provider.module();
+    ) -> &'static str {
         let mut away = false;
         loop {
+            let mut all = self.queue.providers.iter();
+            let Some(provider) = all.find(|p| p.module() == module) else {
+                return module;
+            };
             match self.turn(provider.as_ref(), stop).await {
                 Ok(End::Away(why)) if !away => {
                     away = true;
@@ -349,7 +359,7 @@ impl QueueRunner {
                 }
             }
             tokio::select! {
-                () = stop.cancelled() => return,
+                () = stop.cancelled() => return module,
                 _ = bell.changed() => {}
             }
         }

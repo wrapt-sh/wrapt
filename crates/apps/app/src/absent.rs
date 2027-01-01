@@ -12,7 +12,6 @@ use axum::extract::Request;
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use wrapt_core::ErrorCode;
-use wrapt_events::EventFilter;
 use wrapt_http::ApiError;
 
 use crate::plugin_gate::{PluginGate, UNAVAILABLE, public_flags};
@@ -49,18 +48,6 @@ pub(crate) fn owners() -> impl Iterator<Item = (String, String)> {
 fn owned(plugin: &Absent, name: &str) -> bool {
     name.strip_prefix(plugin.module)
         .is_some_and(|rest| rest.starts_with(['.', '_']))
-}
-
-/// Takes the absent plugins' event types out of a consumer's filter: nobody emits them here, and
-/// the event registry refuses a type that nobody registered. `false` when nothing is left to
-/// listen to.
-pub(crate) fn without_their_events(filter: &mut EventFilter) -> bool {
-    let EventFilter::Types(types) = filter else {
-        return true;
-    };
-    let had = types.len();
-    types.retain(|event| !ABSENT.iter().any(|plugin| owned(plugin, event)));
-    types.len() == had || !types.is_empty()
 }
 
 /// Whether the module `name` belongs to an absent plugin.

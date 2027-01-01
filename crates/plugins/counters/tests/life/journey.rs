@@ -9,7 +9,7 @@ use wrapt_identity::FIXTURE_PEOPLE;
 use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 
 use crate::target::{Target, cancel, logins, reaches, refused, start, switch};
-use crate::world::{ID, Version, World, new_project};
+use crate::world::{ID, Version, Who, World, new_project};
 
 /// Not a test: the program of a plugin that has data and offers nothing.
 #[test]
@@ -101,6 +101,34 @@ async fn tom_is_back(world: &World) {
     assert!(world.is(&of_tom()).await);
 }
 
+/// Gives `key` a file with a word in it, and answers its id.
+async fn attach(world: &World, key: &str) -> String {
+    let (status, ticket) = world.upload(Who::Maya, key).await;
+    assert_eq!(status, 201, "{ticket}\n{}", world.log());
+    // What a browser does with the address it gets.
+    let address = ticket["parts"][0]["url"].as_str().unwrap();
+    let address = address.strip_prefix("memory://").unwrap();
+    let (bucket, name) = address.split_once('/').unwrap();
+    let (name, _) = name.split_once('?').unwrap();
+    world.files.put_object(bucket, name, b"tea".to_vec());
+    let id = ticket["upload_id"].as_str().unwrap().to_owned();
+    world
+        .post(&format!("/files/uploads/{id}:complete"), json!({}))
+        .await;
+    id
+}
+
+/// The server has the file and its content, and the plugin lets Maya read it.
+async fn has_file(world: &World, id: &str) {
+    let file = world.get(&format!("/files/{id}")).await;
+    assert_eq!(file["filename"], "cup.txt", "{file}");
+    let place = |column| format!("SELECT {column} FROM files.object WHERE id = '{id}'");
+    let bucket: String = world.one(&place("bucket")).await;
+    let name: String = world.one(&place("key")).await;
+    let content = world.files.get_object(&bucket, &name);
+    assert_eq!(content.as_deref(), Some(&b"tea"[..]), "{name}");
+}
+
 /// Counters with a number, and another plugin that was removed while its data stays. The move to
 /// `target` is prepared.
 async fn two_plugins(target: &Target) -> (World, Plugins, String) {
@@ -125,15 +153,21 @@ async fn the_plugins_move_along_with_their_data() {
     let target = Target::new().await;
     let (mut world, _, key) = two_plugins(&target).await;
     tom_is_back(&world).await;
+    let file = attach(&world, &key).await;
+    world.until_found("tea", &key, true).await;
     let old = "SELECT EXISTS (SELECT 1 FROM counters.processed_event WHERE consumer = 'old')";
     let counters = "SELECT count(*) FROM counters.counter";
     target
         .before_the_copy(&world, async || {
-            // Work that waits: a job that is due and an event nobody took.
+            // Work that waits: a count, a schedule that is due and an event nobody took.
             sqlx::raw_sql(
                 "INSERT INTO counters.processed_event (consumer, event_id, processed_at) \
                  VALUES ('old', gen_random_uuid(), now() - interval '100 days'); \
-                 UPDATE jobs.schedule SET next_run_at = now() WHERE kind = 'counters.tidy'",
+                 UPDATE jobs.schedule SET next_run_at = now() WHERE kind = 'counters.tidy'; \
+                 INSERT INTO jobs.job SELECT (jsonb_populate_record(job, jsonb_build_object( \
+                   'id', gen_random_uuid(), 'state', 'available', 'attempt', 0, \
+                   'run_at', now(), 'lease_until', NULL, 'worker_id', NULL, \
+                   'finished_at', NULL))).* FROM jobs.job WHERE kind = 'counters.add'",
             )
             .execute(world.test.admin())
             .await
@@ -147,6 +181,8 @@ async fn the_plugins_move_along_with_their_data() {
     assert_eq!(target.programs(), ["counters", "tallies"]);
     assert_eq!(target.logins().await, 2);
     assert!(target.one::<bool>(old).await);
+    let waits = "SELECT count(*) FROM jobs.job WHERE kind = 'counters.add' AND state = 'available'";
+    assert_eq!(target.one::<i64>(waits).await, 1);
     // Except that Counters forgot Tom, as the ledger says.
     assert!(!target.one::<bool>(&of_tom()).await);
     assert_eq!(target.one::<i64>(counters).await, 1);
@@ -165,16 +201,19 @@ async fn the_plugins_move_along_with_their_data() {
     world.hooks = Some(back.hooks());
     world.arrive(target).await;
     world.running().await;
-    assert_eq!(world.value(&key).await, Some(7));
     // What waited is done here, once.
+    world.reaches(&key, 14).await;
     world
-        .until("the job and the event", async || {
+        .until("the schedule and the event", async || {
             let done = !world.is(old).await && world.one::<i64>(counters).await == 2;
             done.then_some(())
         })
         .await;
     world.add(&key, 1).await;
-    world.reaches(&key, 8).await;
+    world.reaches(&key, 15).await;
+    has_file(&world, &file).await;
+    attach(&world, &key).await;
+    world.until_found("tea", &key, true).await;
 
     // The way back, to a computer that is empty.
     back.connect(&world).await;
@@ -183,7 +222,8 @@ async fn the_plugins_move_along_with_their_data() {
     after.cancel();
     world.arrive(back).await;
     world.running().await;
-    assert_eq!(world.value(&key).await, Some(8));
+    assert_eq!(world.value(&key).await, Some(15));
+    has_file(&world, &file).await;
     let removed = world.get("/plugins/tallies").await;
     assert_eq!(removed["state"], "maintenance", "{removed}");
     // It can still be purged, and Counters can still be updated from its marketplace.

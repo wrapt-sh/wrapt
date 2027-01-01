@@ -113,7 +113,7 @@ impl Row {
                 .target_id
                 .zip(self.target_ref.as_deref())
                 .map(|(id, r)| {
-                    Ok(Target {
+                    Ok::<_, ShellError>(Target {
                         id,
                         reference: r.parse().map_err(internal)?,
                     })
@@ -287,6 +287,14 @@ pub(crate) async fn idempotent(
 /// Serializes every edge with the row, increments its version and appends gap-free history.
 /// A creation binds from its stored result in the same UPDATE as its applied state, so the
 /// class/target CHECK is satisfied throughout the transition, including intermediate statements.
+impl Row {
+    /// Whether the last operation ended without anybody knowing whether it took effect.
+    pub(crate) fn outcome_unknown(&self) -> bool {
+        let error = self.error.as_ref();
+        error.is_some_and(|e| e["code"] == super::attempt::OUTCOME_UNKNOWN)
+    }
+}
+
 pub(crate) async fn transition(
     deps: &ShellDeps,
     tx: &mut Tx,

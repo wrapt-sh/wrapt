@@ -1,55 +1,47 @@
 //! What plugins that are programs of their own need from the rest of the server: their part of
-//! the shared tables, a dump before an update, answers to their questions, and their place in the
-//! server's routes, agent tools, schedules and privacy register.
+//! the shared tables, a dump before an update, and their place in the server's routes, agent
+//! tools, schedules and privacy register.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use axum::body::Bytes;
-use axum::extract::State;
-use axum::routing::post;
-use axum::{Json, Router};
+use tokio::sync::broadcast::error::RecvError;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use wrapt_config::Secret;
-use wrapt_core::id::CorrelationId;
+use wrapt_core::Ctx;
 use wrapt_core::refs::Prefix;
 use wrapt_core::time::Clock;
-use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_files_api::FilesService;
 use wrapt_graph::Graph;
-use wrapt_http::ApiError;
-use wrapt_jobs::{
-    ActorGuard as _, ActorRejection, JobActor, LateJobs, Misfire, ModuleSchedule, Overlap,
-    PluginKind, PluginWork,
-};
+use wrapt_jobs::{LateJobs, Misfire, ModuleSchedule, Overlap, PluginKind, PluginWork};
 use wrapt_plugin_db::plugins::{self as rights, KeyPrefix, LinkKind, PluginRights};
-use wrapt_plugin_link::wire::{CORE, Describe, ResolveActor, ResolvedActor, SettingValue};
-use wrapt_plugin_link::{Caller, Sealer};
+use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{
-    CoreSide, Hold, Instance, Offer, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps,
+    Hold, Instance, Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps,
     SharedData,
 };
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
+use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
 use wrapt_relocation::mode::ModeWatcher;
 use wrapt_relocation::pgtools::{PgConn, PgTools};
 use wrapt_relocation_api::Mode;
 use wrapt_search_api::SearchService;
 use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
+use wrapt_shell::ShellRegistry;
 
 use crate::Platform;
-use crate::actor::IdentityActorGuard;
+use crate::supervise::Task;
 
 /// The pause before the first new start of a program that stopped.
 const FIRST_PAUSE: Duration = Duration::from_secs(1);
 /// Records changed in one transaction of a purge.
 const PAGE: i64 = 200;
-/// How long the actor of a piece of work stays resolved; the plugin asks before each attempt.
-const RESOLVED_FOR: Duration = Duration::from_secs(30);
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -185,7 +177,7 @@ fn rights_of(manifest: &Manifest, describe: &Describe, login: &str) -> PluginRig
                 prefix: Prefix::new(&r.prefix),
                 module: module.clone(),
                 entity_type: r.entity_type.clone(),
-                children: r.children.clone(),
+                children: r.children.iter().map(|c| c.kind.clone()).collect(),
                 autodetect: r.autodetect,
             })
             .collect(),
@@ -315,6 +307,22 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
+    async fn own_records(&self, module: &str, ids: &[Uuid]) -> Result<Vec<OwnRecord>, String> {
+        let mut tx = self.records_tx(&self.system()).await?;
+        let found = self.graph.entity_names_any(&mut tx, ids).await;
+        tx.rollback().await.map_err(text)?;
+        let found = found.map_err(text)?;
+        let named = ids.iter().filter_map(|id| Some((*id, found.get(id)?)));
+        Ok(named
+            .filter(|(_, name)| name.module == module)
+            .map(|(id, name)| OwnRecord {
+                id,
+                reference: name.reference.clone(),
+                kind: name.entity_type.clone(),
+            })
+            .collect())
+    }
+
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String> {
         self.jobs()?
             .plugin_work_waits(&self.db, &self.system(), kinds)
@@ -337,6 +345,16 @@ impl SharedData for Shared {
                 )),
             })
             .collect()
+    }
+
+    fn prefixes(&self) -> Vec<KnownPrefix> {
+        let all = self.graph.registry().prefixes();
+        all.map(|(spec, _)| KnownPrefix {
+            prefix: spec.prefix.to_string(),
+            module: spec.module.to_owned(),
+            autodetect: spec.autodetect,
+        })
+        .collect()
     }
 
     async fn privacy_work_waits(&self) -> Result<bool, String> {
@@ -413,115 +431,21 @@ impl SharedData for Shared {
     }
 }
 
-/// What a plugin may ask of the server.
-#[derive(Clone)]
-struct Core {
-    guard: IdentityActorGuard,
-    clock: Arc<dyn Clock>,
-}
-
-#[derive(Clone)]
-struct CoreState {
-    core: Core,
-    sealer: Sealer,
-}
-
-impl CoreSide for Core {
-    fn router(&self, _plugin: &str, sealer: &Sealer) -> Router {
-        Router::new()
-            .route(&format!("{CORE}/actor/resolve"), post(resolve_actor))
-            .with_state(CoreState {
-                core: self.clone(),
-                sealer: sealer.clone(),
-            })
-    }
-}
-
-/// What the actor of a job or an event may do now (work without a request asks before every
-/// attempt), or the caller of a request that takes longer than its text is valid. The plugin only
-/// says who; what they may do is read here.
-async fn resolve_actor(
-    State(state): State<CoreState>,
-    body: Bytes,
-) -> Result<Json<ResolvedActor>, ApiError> {
-    let input = wrapt_core::wire::from_slice(&body)
-        .map_err(|e| ApiError::from_code(ErrorCode::MalformedRequest).with_detail(e.to_string()))?;
-    let refused = |code: &str, message: String| {
-        Json(ResolvedActor::Refused {
-            code: code.to_owned(),
-            message,
-        })
-    };
-    let clock = &state.core.clock;
-    let now = clock.now();
-    let caller = match input {
-        ResolveActor::Again(text) => {
-            let old = state.sealer.open_to_renew(&text, now).map_err(|e| {
-                ApiError::from_code(ErrorCode::Forbidden).with_detail(e.to_string())
-            })?;
-            let credential = old.credential.as_ref().map(|c| c.id);
-            match state.core.guard.current(&old.principal, credential).await {
-                Ok(Some(principal)) => Caller {
-                    principal: Arc::new(principal),
-                    ..old
-                },
-                Ok(None) => {
-                    let why = "the caller may not act any more".to_owned();
-                    return Ok(refused("credential_ended", why));
-                }
-                Err(error) => {
-                    tracing::warn!(%error, "a plugin's caller cannot be checked");
-                    return Err(ApiError::from_code(ErrorCode::ServiceUnavailable));
-                }
-            }
-        }
-        ResolveActor::Stored {
-            actor,
-            correlation_id,
-        } => {
-            let deadline = jiff::SignedDuration::try_from(RESOLVED_FOR)
-                .ok()
-                .and_then(|d| now.as_jiff().checked_add(d).ok())
-                .map_or(now, wrapt_core::Timestamp::from_jiff);
-            let asked = JobActor {
-                actor: &actor,
-                correlation_id: correlation_id.unwrap_or_else(CorrelationId::new),
-                clock,
-                deadline,
-            };
-            match state.core.guard.context(asked).await {
-                Ok(cx) => Caller::of(&cx),
-                Err(e @ ActorRejection::GrantRevoked) => {
-                    return Ok(refused("grant_revoked", e.to_string()));
-                }
-                Err(e @ ActorRejection::Inactive) => {
-                    return Ok(refused("actor_inactive", e.to_string()));
-                }
-                Err(ActorRejection::Unavailable(error)) => {
-                    tracing::warn!(error, "a plugin's actor cannot be checked");
-                    return Err(ApiError::from_code(ErrorCode::ServiceUnavailable));
-                }
-            }
-        }
-    };
-    Ok(Json(ResolvedActor::Active(
-        state.sealer.seal(&caller, clock.now()),
-    )))
-}
-
 /// A second holder of the secret; the type has no `Clone`, so that this stays a decision.
 fn copy(secret: &Secret) -> Secret {
     Secret::new(secret.expose().to_owned())
 }
 
 /// Builds the programs of process plugins and binds them to the plugins service. `privacy` are
-/// the entries of the compiled-in modules.
+/// the entries of the compiled-in modules, `shell` is the register of the Inbox and the review
+/// queue.
 pub(crate) fn build(
     platform: &Platform,
     jobs: &wrapt_jobs::Jobs,
     migrator: &Secret,
     privacy: Vec<PrivacyEntry>,
     modules: Vec<String>,
+    shell: Option<Arc<ShellRegistry>>,
 ) -> Programs {
     let shared = Shared {
         db: platform.db.clone(),
@@ -548,10 +472,7 @@ pub(crate) fn build(
                 migrator: copy(migrator),
             }),
             shared: Arc::new(shared),
-            core: Arc::new(Core {
-                guard: IdentityActorGuard::new(platform.identity.clone()),
-                clock: platform.clock.clone(),
-            }),
+            core: Arc::new(super::plugin_asks::Core::new(platform, shell.as_ref())),
             instance: Arc::new(Moves(platform.mode.clone())),
             origin: platform.http.app_origin.clone(),
             wrapt: platform.release.version.clone(),
@@ -562,6 +483,7 @@ pub(crate) fn build(
     let (weak, privacy_service) = (jobs.downgrade(), platform.privacy.clone());
     let settings = platform.settings.clone();
     let projects = platform.projects.clone();
+    let graph = platform.graph.clone();
     let identity = platform.identity.clone();
     let readers = programs.downgrade();
     settings.on_change(Arc::new(move |_, changed| {
@@ -573,6 +495,10 @@ pub(crate) fn build(
         for offer in offers {
             // The scopes of its own module (`counters:read`) exist while the server knows it.
             let _ = wrapt_core::principal::register_plugin_module(&offer.manifest.namespace());
+        }
+        super::plugin_registers::set_records(graph.registry(), offers);
+        if let Some(shell) = &shell {
+            super::plugin_registers::set_shell(shell, programs, offers);
         }
         if let Some(jobs) = weak.upgrade() {
             jobs.set_plugin_kinds(offers.iter().flat_map(kinds_of).collect());
@@ -598,7 +524,38 @@ pub(crate) fn build(
         }
     }));
     platform.plugins.bind_programs(programs.clone());
+    platform
+        .attachment_policies
+        .attach_installed(programs.downgrade());
+    let searched = programs.downgrade();
+    platform.search_providers.attach_installed(move || {
+        let programs = searched.upgrade();
+        programs.map_or_else(Vec::new, |p| p.search_providers())
+    });
     programs
+}
+
+/// Tells the programs whose rights may have changed, as the browsers' sockets hear it.
+pub(crate) fn recheck_task(programs: Programs, bus: &RecheckBus) -> Task {
+    let mut changes = bus.subscribe();
+    Task::new(
+        "plugin-rechecks",
+        move |token: CancellationToken| async move {
+            loop {
+                let target = tokio::select! {
+                    () = token.cancelled() => break,
+                    target = changes.recv() => target,
+                };
+                programs.recheck(match target {
+                    Ok(RecheckTarget::User(id)) => Some(id),
+                    Ok(RecheckTarget::All) | Err(RecvError::Lagged(_)) => None,
+                    Err(RecvError::Closed) => break,
+                });
+            }
+            token.cancelled().await;
+            Ok::<(), String>(())
+        },
+    )
 }
 
 /// The settings of the plugins. The check of a new version found them usable; one that is not is

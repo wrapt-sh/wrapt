@@ -39,7 +39,10 @@ pub use lock::MERGE_ERASURE_LOCK;
 pub use merges::DirectoryMerges;
 pub use mirror::{MirrorSelect, MirrorSource, MirroredLink, OrganizationMirror, PersonMirror};
 pub use plugins::{PluginLabel, PluginLabels};
-pub use reads::{Changed, DirectoryReads, Lineage, PurgeCounts, PurgeKeeper, Readiness, Watermark};
+pub use reads::{
+    Changed, DirectoryReads, Lineage, PurgeCounts, PurgeKeeper, Readiness, RemoteDirectoryReads,
+    Watermark, serve_directory_reads,
+};
 pub use resolver::{
     DirectoryResolver, EntityLookup, ErasedLedger, ErasedProbe, KeyedOrganization, KeyedPerson,
     MAX_BRIEFS, MeetingOverride, OrganizationBrief, OrganizationResolution, PersonResolution,

@@ -219,6 +219,8 @@ impl InboxDescriber for PayloadDescriber {
 #[derive(Default)]
 pub struct Probe {
     pub answer: AtomicBool,
+    /// When set, nobody can say whether the condition holds.
+    pub away: AtomicBool,
     pub seen: Mutex<Vec<(ConditionItem, UserId)>>,
     /// When set, a check announces itself on `entered` and waits for `release`.
     pub block: AtomicBool,
@@ -238,6 +240,11 @@ impl ConditionCheck for Probe {
             self.release.notified().await;
         }
         self.answer.load(Ordering::SeqCst)
+    }
+
+    async fn holds(&self, cx: &Ctx, item: &ConditionItem) -> Option<bool> {
+        let holds = self.still_true(cx, item).await;
+        (!self.away.load(Ordering::SeqCst)).then_some(holds)
     }
 }
 

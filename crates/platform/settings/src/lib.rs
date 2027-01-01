@@ -29,6 +29,7 @@ pub use error::SettingsError;
 pub use gate::{Gate, MAX_GATE_GROUPS, MAX_GATE_USERS, bucket};
 pub use key::{SettingKey, validate_key_name};
 pub use merge::merge_patch;
+pub use plugins::ChangeSetting;
 pub use registry::SettingsRegistry;
 pub use service::{GUARDED_WRITE_KEYS, GuardedWrite, SettingPatch, SettingView};
 pub use settings::{ChangeHook, ClientView, ReloadPause, Settings, SettingsConfig};

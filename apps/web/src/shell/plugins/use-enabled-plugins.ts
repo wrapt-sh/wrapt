@@ -19,6 +19,12 @@ function fromId(id: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** The name of a plugin: the label of its first module manifest, else made from the id. */
+export function usePluginName(id: string): string {
+  const modules = use(ShellServicesContext)?.registry.modules;
+  return modules?.find((m) => (m.plugin ?? m.id) === id)?.label ?? fromId(id);
+}
+
 /**
  * The plugins that are enabled right now, for a screen that tells the person what tools a thread
  * has (the composer's *Plugins* panel). Ids come from `GET /api/v1/plugins/availability`, which

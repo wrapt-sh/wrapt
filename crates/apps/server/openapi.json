@@ -49935,7 +49935,7 @@
           },
           {
             "type": "object",
-            "description": "An integration, recorded under the system user.",
+            "description": "An integration or a plugin. It works for itself, or a plugin for a person.",
             "required": [
               "user_id",
               "integration",
@@ -49954,7 +49954,7 @@
               },
               "user_id": {
                 "$ref": "#/components/schemas/UserId",
-                "description": "The system user."
+                "description": "That person, or the system user."
               }
             }
           },

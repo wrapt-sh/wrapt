@@ -9,7 +9,8 @@ pub(crate) const fn allowed(from: ProposalState, to: ProposalState) -> bool {
         (from, to),
         (
             Pending,
-            Approved | Rejected | Expired | Withdrawn | AutoApplied
+            // To failed only when nobody knows whether a policy's apply took effect.
+            Approved | Rejected | Expired | Withdrawn | AutoApplied | Failed
         ) | (Approved, Applied | Failed)
             | (Failed, Applied)
             | (Applied | AutoApplied, Reverted)
@@ -58,6 +59,7 @@ pub(crate) enum Command {
     SettleApplied,
     SettleReverted,
     SettleNotApplied,
+    SettleUncertain,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +68,8 @@ pub(crate) struct Model {
     pub decided_by: Option<DecidedBy>,
     pub op: Option<Intent>,
     pub test: bool,
+    /// The last operation ended without anybody knowing whether it took effect.
+    pub unknown: bool,
 }
 
 impl Model {
@@ -83,6 +87,7 @@ impl Model {
                 None
             },
             test: matches!(submission, Submission::Test),
+            unknown: false,
         }
     }
 
@@ -127,8 +132,21 @@ impl Model {
                 self.op = None;
             }
             ApplyUnknown | ApplyFenced | SettleNotApplied if self.op.is_some() => {}
-            Retry if self.state == Failed && self.op.is_none() => self.op = Some(Intent::Retry),
-            Revert if matches!(self.state, Applied | AutoApplied) && self.op.is_none() => {
+            SettleUncertain if applying || reverting => {
+                if applying {
+                    self.state = Failed;
+                }
+                self.op = None;
+                self.unknown = true;
+            }
+            Retry if self.state == Failed && self.op.is_none() && !self.unknown => {
+                self.op = Some(Intent::Retry);
+            }
+            Revert
+                if matches!(self.state, Applied | AutoApplied)
+                    && self.op.is_none()
+                    && !self.unknown =>
+            {
                 self.op = Some(Intent::Revert);
             }
             RevertOk | SettleReverted if reverting => {
@@ -161,6 +179,7 @@ mod tests {
             (Pending, Expired),
             (Pending, Withdrawn),
             (Pending, AutoApplied),
+            (Pending, Failed),
             (Approved, Applied),
             (Approved, Failed),
             (Failed, Applied),
@@ -217,20 +236,31 @@ mod tests {
         let mut p = Model::submit(Submission::Policy);
         assert!(p.step(ApplyOk));
         assert_eq!(p.state, AutoApplied);
+        assert!(p.step(Revert));
+        assert!(p.step(SettleUncertain));
+        assert_eq!((p.state, p.op), (AutoApplied, None));
+        assert!(!p.step(Revert));
+        let mut p = Model::submit(Submission::Policy);
+        assert!(p.step(SettleUncertain));
+        assert_eq!((p.state, p.op), (Failed, None));
+        for cmd in [Approve, Reject, Retry, Fallback] {
+            assert!(!p.step(cmd));
+        }
     }
 
     proptest! {
         #[test]
         fn transitions_random_operations_preserve_all_invariants(
             submission in 0_u8..3,
-            commands in prop::collection::vec(0_u8..16, 0..160),
+            commands in prop::collection::vec(0_u8..17, 0..160),
         ) {
             let mut m = Model::submit(match submission { 0 => Submission::Reviewable, 1 => Submission::Policy, _ => Submission::Test });
             for command in commands {
                 use Command::*;
-                let cmd = [Approve, Reject, Withdraw, Expire, ApplyOk, ApplyCertainError, ApplyUnknown, Retry, Revert, RevertOk, RevertError, Fallback, SettleApplied, SettleReverted, SettleNotApplied, ApplyFenced][usize::from(command)];
+                let cmd = [Approve, Reject, Withdraw, Expire, ApplyOk, ApplyCertainError, ApplyUnknown, Retry, Revert, RevertOk, RevertError, Fallback, SettleApplied, SettleReverted, SettleNotApplied, ApplyFenced, SettleUncertain][usize::from(command)];
                 let before = m;
                 let accepted = m.step(cmd);
+                if before.unknown { prop_assert_eq!(m, before); }
                 if before.state != m.state { prop_assert!(allowed(before.state, m.state)); }
                 if !accepted { prop_assert_eq!(m, before); }
                 if matches!(before.state, Rejected | Expired | Withdrawn | Reverted) { prop_assert_eq!(m, before); }

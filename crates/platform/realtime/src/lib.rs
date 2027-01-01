@@ -292,6 +292,12 @@ impl Realtime {
         }
     }
 
+    /// The collections, where those of installed plugins are set while the server runs.
+    #[must_use]
+    pub fn registry(&self) -> Arc<RealtimeRegistry> {
+        self.inner.cx.hub.registry()
+    }
+
     /// The router serving `GET` [`WS_PATH`]. Its state is inside, so it merges into any
     /// router; mount it before `wrapt_http::layers::apply` so the upgrade request gets the
     /// standard stack. It is not part of the OpenAPI document.

@@ -20,7 +20,10 @@ const decider = (p: Proposal, viewer: ReviewViewer) =>
 export function canDecide(p: Proposal, viewer: ReviewViewer): boolean {
   return p.state === 'pending' && decider(p, viewer);
 }
-/** A send that failed with an unknown outcome may have left Gmail: it is never retried (ADR-0110). */
+/**
+ * Nobody knows whether the operation took effect, as with a send that may have left Gmail (ADR-0110):
+ * it is never tried a second time.
+ */
 export const OUTCOME_UNKNOWN = 'outcome_unknown';
 export function canRetry(p: Proposal, viewer: ReviewViewer): boolean {
   return p.state === 'failed' && p.error?.code !== OUTCOME_UNKNOWN && decider(p, viewer);
@@ -45,6 +48,7 @@ export function canRevert(p: Proposal, viewer: ReviewViewer, now = Date.now()): 
     (p.state === 'applied' || p.state === 'auto_applied') &&
     p.class !== 'outbound_action' &&
     p.applied != null &&
+    p.error?.code !== OUTCOME_UNKNOWN &&
     now <= Date.parse(p.applied.at) + 30 * 86400_000
   );
 }

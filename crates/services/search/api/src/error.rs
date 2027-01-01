@@ -1,6 +1,7 @@
 //! The errors of the contract.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::remote::Lost;
 use wrapt_core::{ErrorCode, HasErrorCode};
 
 /// Why a [`SearchProvider`](crate::SearchProvider) could not answer.
@@ -17,6 +18,17 @@ pub enum ProviderError {
     /// the records wait until it is back, and no attempt is counted.
     #[error("away: {0}")]
     Away(String),
+}
+
+/// The documents are in another program, which gave no answer.
+impl From<Lost> for ProviderError {
+    fn from(lost: Lost) -> Self {
+        match &lost {
+            Lost::NotReached(_) => Self::Away(lost.to_string()),
+            Lost::NoAnswer(_) => Self::Retryable(lost.to_string()),
+            Lost::Refused { .. } => Self::Permanent(lost.to_string()),
+        }
+    }
 }
 
 /// Why a query failed. Messages name parameters and rules, never content.

@@ -11,6 +11,7 @@ mod inbox;
 mod names;
 pub mod proposals;
 mod views;
+pub mod wire;
 mod zones;
 
 pub use comments::{
@@ -18,8 +19,9 @@ pub use comments::{
 };
 pub use error::ShellError;
 pub use inbox::{
-    ConditionCheck, ConditionItem, EventView, InboxDescriber, InboxDraft, InboxItemId,
-    InboxService, InboxTypeSpec, RaiseKind, RaiseOutcome, Raised,
+    ConditionCheck, ConditionItem, EventView, InboxDescriber, InboxDraft, InboxEvent, InboxItemId,
+    InboxService, InboxTypeSpec, RaiseKind, RaiseOutcome, Raised, RemoteInboxService,
+    serve_inbox_service,
 };
 pub use names::{
     Channel, DiffValueType, InboxClass, ItemState, Lifecycle, Operation, ParseNameError,
@@ -29,11 +31,11 @@ pub use proposals::{
     Applied, AppliedSummary, ApplyCall, ApplyError, ApplyHandler, Attempt, DiffDoc, DiffField,
     DiffRow, DiffSender, DiffSource, GateOutcome, PolicyFloor, Proposal, ProposalAcl,
     ProposalDecision, ProposalDraft, ProposalError, ProposalId, ProposalService, ProposalSource,
-    ProposalTransition, ProposalView, RevertCall, Reverted, SentApplyCall, SentRevertCall,
-    SettleError, Settled, Submitted, Target, Validated,
+    ProposalTransition, ProposalView, RemoteProposalService, RevertCall, Reverted, SentApplyCall,
+    SentRevertCall, SettleError, Settled, Submitted, Target, Validated, serve_proposal_service,
 };
-pub use views::{SavedView, SavedViewReader};
-pub use zones::TimeZones;
+pub use views::{RemoteSavedViewReader, SavedView, SavedViewReader, serve_saved_view_reader};
+pub use zones::{RemoteTimeZones, TimeZones, serve_time_zones};
 
 /// Module short names the shell uses for events, scopes and REST (ADR-0090 "Names and states").
 pub mod module_names {

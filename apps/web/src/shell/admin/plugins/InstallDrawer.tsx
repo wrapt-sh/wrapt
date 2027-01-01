@@ -15,6 +15,7 @@ import {
   dependencyLine,
   hasInstalled,
   permissionSections,
+  readsInBackground,
   signatureLine,
   TIER_LABEL,
   versionOptionLabel,
@@ -83,6 +84,7 @@ function PlanBody({
   const native = plan.outcome === 'needs_admin_build';
   const program = plan.tier === 'process';
   const sections = permissionSections(plan);
+  const background = readsInBackground(plan);
   return (
     <>
       <Dsec title="Signature">
@@ -172,6 +174,7 @@ function PlanBody({
             )}
           </div>
         ))}
+        {background !== null && <div className="mt-1.5 text-sm text-fg-2">{background}</div>}
       </Dsec>
       {native ? (
         <Dsec title="Needs admin build">

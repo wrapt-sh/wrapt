@@ -720,7 +720,7 @@ pub struct Proposal {
 }
 
 /// The service modules call before opening their own gated write transaction.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "proposals")]
 #[async_trait]
 pub trait ProposalService: Send + Sync {
     /// Validate, authorize and store an explicit proposal; identical submissions replay.

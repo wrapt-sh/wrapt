@@ -234,10 +234,21 @@ impl Clock for SystemClock {
     }
 }
 
+/// Who hears of every new time.
+type Listeners = Vec<Box<dyn Fn(Timestamp) + Send>>;
+
 /// A clock tests control by hand.
-#[derive(Debug)]
 pub struct ManualClock {
     now: Mutex<Timestamp>,
+    told: Mutex<Listeners>,
+}
+
+impl fmt::Debug for ManualClock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ManualClock")
+            .field("now", &self.now)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ManualClock {
@@ -246,12 +257,23 @@ impl ManualClock {
     pub fn new(start: Timestamp) -> Self {
         Self {
             now: Mutex::new(start),
+            told: Mutex::default(),
         }
+    }
+
+    /// Calls `tell` with the time now and with every new one, before `set` and `advance` return: a
+    /// program started by a test follows the test's clock this way.
+    pub fn tell(&self, tell: impl Fn(Timestamp) + Send + 'static) {
+        let now = self.lock();
+        tell(*now);
+        self.told().push(Box::new(tell));
     }
 
     /// Sets the current time.
     pub fn set(&self, ts: Timestamp) {
-        *self.lock() = ts;
+        let mut guard = self.lock();
+        *guard = ts;
+        self.told().iter().for_each(|tell| tell(ts));
     }
 
     /// Moves the clock forward (or backward for a negative duration), rounding the result down to
@@ -263,6 +285,13 @@ impl ManualClock {
             Err(_) if by.is_negative() => Timestamp::from_jiff(jiff::Timestamp::MIN),
             Err(_) => Timestamp::from_jiff(jiff::Timestamp::MAX),
         };
+        self.told().iter().for_each(|tell| tell(*guard));
+    }
+
+    fn told(&self) -> std::sync::MutexGuard<'_, Listeners> {
+        self.told
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Timestamp> {

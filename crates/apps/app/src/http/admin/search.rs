@@ -81,7 +81,7 @@ async fn admin_search_kinds_list(
         .map(|kind| {
             let row = rows.iter().find(|r| r.kind == kind);
             SearchKind {
-                kind: kind.into(),
+                kind,
                 running: row.is_some_and(|r| r.running),
                 run_started_at: row.and_then(|r| r.run_started_at),
                 completed_at: row.and_then(|r| r.completed_at),
@@ -106,7 +106,7 @@ async fn admin_search_reindex(
     require_admin(cx.principal())?;
     let registered = s.providers.kinds();
     if let Some(kinds) = &mut body.kinds {
-        if kinds.iter().any(|k| !registered.contains(&k.as_str())) {
+        if kinds.iter().any(|k| !registered.contains(k)) {
             return Err(
                 ApiError::from_code(ErrorCode::ValidationFailed).with_errors(vec![
                     FieldError::new("/kinds", "unknown_kind", "kind is not registered"),
@@ -130,9 +130,7 @@ async fn admin_search_reindex(
         .await?
         .id()
         .as_uuid();
-    let kinds = body
-        .kinds
-        .unwrap_or_else(|| registered.into_iter().map(str::to_owned).collect());
+    let kinds = body.kinds.unwrap_or(registered);
     super::audit_change(
         &mut tx,
         &cx,

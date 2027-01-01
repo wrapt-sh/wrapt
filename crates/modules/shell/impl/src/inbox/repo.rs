@@ -81,6 +81,35 @@ pub(crate) async fn link_occurrence(
     Ok(())
 }
 
+/// What an occurrence did that was processed before: the item that carries it, and how.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct Done {
+    /// The item; missing when the recipient got none.
+    pub item_id: Option<Uuid>,
+    pub folded: bool,
+    /// Whether the item is there because of it.
+    pub created: bool,
+}
+
+/// What the occurrence did for this recipient.
+pub(crate) async fn done(
+    tx: &mut Tx,
+    event_id: Uuid,
+    recipient_id: Uuid,
+    type_id: &str,
+) -> Result<Done, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT o.item_id, o.folded, coalesce(i.created_at = o.at, false) AS created \
+         FROM shell.inbox_occurrence o LEFT JOIN shell.inbox_item i ON i.id = o.item_id \
+         WHERE o.event_id = $1 AND o.recipient_id = $2 AND o.type_id = $3",
+    )
+    .bind(event_id)
+    .bind(recipient_id)
+    .bind(type_id)
+    .fetch_one(&mut **tx)
+    .await
+}
+
 /// The open or snoozed item with this dedupe key, locked.
 pub(crate) async fn lock_by_dedupe(
     tx: &mut Tx,
