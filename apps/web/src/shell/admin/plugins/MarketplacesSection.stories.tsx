@@ -129,6 +129,21 @@ export const NativeNeedsAdminBuild: Story = {
   },
 };
 
+export const ProgramWarning: Story = {
+  decorators: decorators({
+    'POST /api/v1/plugins:plan': () =>
+      answer({ ...mockInstallPlan('acme-plugins', 'acme.dark-ledger'), tier: 'process' }),
+  }),
+  play: async ({ canvasElement }) => {
+    const table = await openTab(canvasElement);
+    await userEvent.click(table.getByText('Acme plugins'));
+    const install = await within(canvasElement).findAllByRole('button', { name: 'Install' });
+    await userEvent.click(install[1] as HTMLElement);
+    const drawer = within(await screen.findByRole('dialog', { name: /^Install/ }));
+    await expect(await drawer.findByText('This plugin is a program.')).toBeVisible();
+  },
+};
+
 export const RefusedPlan: Story = {
   decorators: decorators({
     'POST /api/v1/plugins:plan': () => problem(409, 'conflict'),

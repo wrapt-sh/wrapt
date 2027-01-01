@@ -210,6 +210,8 @@ Their passwords are `WRAPT_PG_APP_PASSWORD` and `WRAPT_PG_MIGRATOR_PASSWORD` in 
 
 **Going back to the superuser.** Nothing is removed from the database. Copy `compose.selfhost.yaml.before-roles` over `compose.selfhost.yaml`, run `wrapt server up`; optionally, as the superuser, `ALTER ROLE harness_app NOLOGIN` and `ALTER ROLE harness_migrator NOLOGIN`.
 
+**How many connections.** The server takes up to 44 connections, and every plugin that is a program of its own up to 8 more. The Postgres that Wrapt brings allows 300, with Docker and without. Postgres itself allows 100, so with your own Postgres set `max_connections` to 300. When no connection is free, a plugin does not start, and Admin → Plugins says so. `wrapt server upgrade` keeps a Compose file that already has the two logins: if yours has no `max_connections`, add `command: ["postgres", "-c", "max_connections=300"]` to the service `postgres` and run `wrapt server up`. That makes the container new and keeps the data.
+
 ## Backup
 
 `wrapt server upgrade` backs up Postgres (dump and roles) only. Back up all three of these on your own schedule:

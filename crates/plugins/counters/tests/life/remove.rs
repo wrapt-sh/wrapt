@@ -63,9 +63,15 @@ async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
         })
         .await;
 
-    world
+    let removed = world
         .post(&format!("/plugins/{ID}:remove"), json!({}))
         .await;
+    // By now the program may have stopped, and then it has no version to name.
+    let program = &removed["program"];
+    assert!(
+        program["version"] == "1.0.0" || program["state"] == "stopped",
+        "{removed}"
+    );
     world
         .until("the program stops", async || {
             world.pids().is_empty().then_some(())
