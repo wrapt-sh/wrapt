@@ -116,11 +116,12 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | "claude is not installed in this image" | Claude Code was left out or could not be fetched. Run the command again, without `--without-claude`, and start a new thread |
 | "Only Codex works on this runner until then" | A download from another maker failed. Run the same command again |
 | "This server has no runner to offer yet" | This Wrapt was built from source. Only a release brings a runner |
-| _Console_ says that Wrapt's terminal service is not running | It starts again by itself after a crash. If it stays away, `wrapt server logs server` says why, in the lines with `terminal` |
+| _Console_ says that Wrapt's terminal service is not running | It starts again by itself after a crash, or when it no longer answers. If it stays away, `wrapt server logs server` says why, in the lines with `terminal` |
 
 **The terminal.** _Console_ in a thread shows the agent's own terminal, and you can open more windows there. Only the owner of the thread types there. Everybody else who sees the thread can watch. It needs no port and no setting: your browser reaches it at Wrapt's address, and Wrapt reaches the machine over the connection of the runner. What the terminals show is recorded and kept for 12 months among Wrapt's files; what somebody types is recorded only where the terminal shows it.
 
 - A thread that ran before the upgrade to a Wrapt with the terminal gets it at the next start of its machine: suspend the thread and resume it. The runner itself needs no update for it.
+- After a restart of the runner's machine or of its Docker, a thread is suspended. Its terminal is there again when you write to the agent in the chat or choose _Resume_ in the thread's menu.
 - `wrapt thread ssh` and the previews of a web page that an agent built need a gateway of your own. An installation has none.
 
 **Not there yet:** a Mac or another Linux as a runner, and a runner for a Wrapt that only your home network reaches (`--home-network`).

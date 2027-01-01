@@ -29,7 +29,7 @@ export interface ConsoleProps {
    * What to say while there is no connection and the server gave no reason. The console cannot
    * tell whether the thread's machine still runs, so the text must be true either way.
    */
-  lostText?: string;
+  lostText?: string | undefined;
   /** What the person can do about it; it follows the reason. */
   hint?: string | undefined;
   /** When this changes, a console that has stopped asks for a terminal again. */
