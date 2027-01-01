@@ -1,6 +1,8 @@
 //! The failures of the Directory contract.
 
 use serde::{Deserialize, Serialize};
+use wrapt_core::ErrorCode;
+use wrapt_core::remote::Lost;
 
 /// Failures of the Directory's reads and writes. Messages name rules and kinds, never values.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, Serialize, Deserialize)]
@@ -38,6 +40,16 @@ pub enum DirectoryError {
     /// A database or platform failure; the text carries no personal data.
     #[error("internal error: {0}")]
     Internal(String),
+}
+
+/// The call went to another program and has no answer. Its carrier logs why.
+impl From<Lost> for DirectoryError {
+    fn from(lost: Lost) -> Self {
+        match lost.code() {
+            ErrorCode::Forbidden => Self::Forbidden,
+            _ => Self::Unavailable,
+        }
+    }
 }
 
 impl DirectoryError {

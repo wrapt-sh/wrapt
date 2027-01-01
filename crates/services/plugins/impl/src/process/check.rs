@@ -3,11 +3,12 @@
 use std::collections::BTreeSet;
 
 use wrapt_plugin_link::wire::{Describe, PROTOCOL};
-use wrapt_plugin_sdk::manifest::Manifest;
+use wrapt_plugin_sdk::manifest::{Manifest, RESERVED_IDS};
 use wrapt_settings::{DescribedSetting, SettingKind, SettingSpec, SettingsRegistry};
 
 /// Every difference between the approved manifest and the program's answer, in plain words.
-pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
+/// `addresses` are the first parts of the paths of the plugin's pages.
+pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String]) -> Vec<String> {
     let mut found = Vec::new();
     let mut check = |ok: bool, text: String| {
         if !ok {
@@ -107,13 +108,30 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
         prefixes == described,
         "its key prefixes are not those in database.key_prefixes".to_owned(),
     );
+    for record in &d.records {
+        let mut parts = record.children.iter();
+        check(
+            page(addresses, &record.route, &["{key}"])
+                && parts.all(|p| page(addresses, &p.route, &["{key}", "{number}"])),
+            format!(
+                "the page of the records {} is not a page of the plugin",
+                record.prefix
+            ),
+        );
+    }
+    for prefix in &d.search {
+        check(
+            described.contains(prefix),
+            format!("the search finds records {prefix}, which the plugin does not have"),
+        );
+    }
+    let approved = manifest.database.as_ref().map(|d| d.link_kinds.as_slice());
     for link in &d.link_kinds {
         check(
-            link.kind.starts_with(&format!("{}_", manifest.namespace())),
+            approved.unwrap_or_default().contains(&link.kind),
             format!(
-                "the kind of link {} does not start with {}_",
-                link.kind,
-                manifest.namespace()
+                "the kind of link {} is not in database.link_kinds",
+                link.kind
             ),
         );
     }
@@ -137,6 +155,32 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe) -> Vec<String> {
                 live.name, live.prefix
             ),
         );
+        // One name for the whole of Wrapt. The names of our own plugins are what they always were.
+        let own = manifest.namespace().replace('_', "-");
+        let name = live.name.replace('_', "-");
+        let own = name.strip_prefix(&own);
+        check(
+            RESERVED_IDS.contains(&id.as_str())
+                || own.is_some_and(|rest| rest.is_empty() || rest.starts_with('-')),
+            format!(
+                "the live collection {} does not start with the plugin's name",
+                live.name
+            ),
+        );
+    }
+    let provided = d.contracts.iter().map(|c| (&c.name, c.version));
+    check(
+        provided.collect::<BTreeSet<_>>()
+            == manifest
+                .provides
+                .contracts
+                .iter()
+                .map(|(name, version)| (name, *version))
+                .collect(),
+        "its contracts are not those in provides.contracts".to_owned(),
+    );
+    for problem in super::shell::problems(manifest, d) {
+        check(false, problem);
     }
     let kinds: BTreeSet<&String> = d.jobs.iter().map(|j| &j.kind).collect();
     for queue in d
@@ -189,8 +233,64 @@ pub fn described_settings(manifest: &Manifest, d: &Describe) -> Result<Vec<Setti
         .map_err(|e| e.join("; "))
 }
 
+/// Whether `route` leads to a page of the plugin and has each of `fields` once. A reference to a
+/// record is a link in the whole app: it must not lead to a page of somebody else or out of Wrapt.
+fn page(addresses: &[String], route: &str, fields: &[&str]) -> bool {
+    let Some((first, _)) = route.strip_prefix('/').and_then(|r| r.split_once('/')) else {
+        return false;
+    };
+    let mut rest = route.to_owned();
+    for field in fields {
+        if rest.matches(field).count() != 1 {
+            return false;
+        }
+        rest = rest.replace(field, "0");
+    }
+    addresses.iter().any(|a| a == first)
+        && rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_'))
+        && !rest.contains("//")
+}
+
 /// Whether `path` is `owned` or below it.
 pub(crate) fn owns(owned: &str, path: &str) -> bool {
     path.strip_prefix(owned)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_leads_to_a_page_of_its_plugin() {
+        let addresses = ["counters".to_owned(), "tally".to_owned()];
+        for route in ["/counters/{key}", "/tally/of/{key}", "/tally/{key}/edit"] {
+            assert!(page(&addresses, route, &["{key}"]), "{route}");
+        }
+        for route in [
+            "",
+            "/{key}",
+            "/counters",
+            "/counters/all",
+            "/counters/{key}/{key}",
+            "/admin/{key}",
+            "//evil.example/{key}",
+            "https://evil.example/{key}",
+            "/counters//evil.example/{key}",
+            "/counters/../admin/{key}",
+            "/counters/%2e%2e/admin/{key}",
+            "/counters/{key}?next=admin",
+            "/counters/{key}#top",
+            "/counters/{key}{id}",
+            "/counters\\{key}",
+            "javascript:/counters/{key}",
+        ] {
+            assert!(!page(&addresses, route, &["{key}"]), "{route}");
+        }
+        let part = "/counters/{key}/parts/{number}";
+        assert!(page(&addresses, part, &["{key}", "{number}"]));
+        assert!(!page(&addresses, "/counters/{key}", &["{key}", "{number}"]));
+    }
 }

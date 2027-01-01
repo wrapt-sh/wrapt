@@ -691,3 +691,33 @@ async fn the_job_arguments_select_kinds_and_are_validated() {
     assert_eq!(report.discarded, 1);
     j.env.test.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn two_plugins_may_use_the_same_word_for_their_records() {
+    let widgets = FixtureProvider::widgets();
+    seed(&widgets, 1, 2);
+    let others = FixtureProvider::new("others", &["widget"], &["OW"], &[]);
+    let mut theirs = Fixture::widget(1, "Theirs");
+    theirs.reference = "OW-1".parse().unwrap();
+    others.put(id(500), theirs);
+    let providers = Providers::empty();
+    let both: Vec<Arc<dyn wrapt_search_api::SearchProvider>> = vec![widgets.clone(), others];
+    providers.attach_installed(move || both.clone());
+    assert_eq!(providers.kinds(), ["others.widget", "widgets.widget"]);
+    assert!(providers.by_kind("widget").is_none());
+
+    let j = jobs_env(providers).await;
+    assert_eq!(j.run(json!({"mode": "missing"})).await.completed, 1);
+    assert_eq!(j.env.doc_count().await, 3);
+    for kind in ["others.widget", "widgets.widget"] {
+        assert!(backfill_row(j.env.pool(), kind).await.2, "{kind}");
+    }
+
+    // The cleanup of the one leaves the records of the other.
+    widgets.remove(id(2));
+    let one = json!({"mode": "full", "kinds": ["widgets.widget"]});
+    assert_eq!(j.run(one).await.completed, 1);
+    assert_eq!(j.env.docs_of(id(2)).await.len(), 0);
+    assert_eq!(j.env.docs_of(id(500)).await.len(), 1);
+    j.env.test.close().await.unwrap();
+}

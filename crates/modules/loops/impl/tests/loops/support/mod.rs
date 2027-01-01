@@ -370,7 +370,7 @@ impl Fx {
             bodies: Bodies::new(),
             tasks: wrapt_plugins_api::Optional::bound("tasks", probe.clone(), tasks.clone()),
             notes: wrapt_plugins_api::Optional::bound("notes", probe.clone(), notes.clone()),
-            mail_probe: probe.clone(),
+            modules: probe.clone(),
             plugin_tools: catalog.clone(),
             proposals: late_proposals,
             directory: projects.clone(),

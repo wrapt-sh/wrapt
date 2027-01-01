@@ -536,8 +536,8 @@ impl WsHub {
 
     /// The collection registry the hub was built with.
     #[must_use]
-    pub fn registry(&self) -> &RealtimeRegistry {
-        &self.registry
+    pub fn registry(&self) -> Arc<RealtimeRegistry> {
+        Arc::clone(&self.registry)
     }
 
     /// The highest `feed_seq` dispatched.

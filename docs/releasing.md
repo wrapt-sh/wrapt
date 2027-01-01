@@ -14,8 +14,9 @@ Wrapt releases are built by `.github/workflows/release.yml` (OS3a, ADR-0116 sect
 
 One time, before the first release:
 
-1. **Settings of the repository**, Secrets and variables, Actions, Variables: set `RELEASE_PUBLISH_ENABLED` = `true` and `RELEASE_IMAGES_ENABLED` = `true`. Leave `RELEASE_DESKTOP_ENABLED` unset: the desktop apps are not signed.
-2. **Settings of the organization**, Packages: allow members to create public packages. Without it step 6 below has no "Public" to choose.
+1. **Settings of the organization**, Packages: allow members to create public packages. Without it neither the thread image nor step 6 below has "Public" to choose.
+2. **The thread image comes first.** Do steps 2 to 4 of "The thread image" below: publish it, make its package public, and merge its line in `config/default.toml`. A release without that line starts, but nobody can set up a machine for the agents with it, so nothing is tagged before.
+3. **Settings of the repository**, Secrets and variables, Actions, Variables: set `RELEASE_PUBLISH_ENABLED` = `true` and `RELEASE_IMAGES_ENABLED` = `true`. Leave `RELEASE_DESKTOP_ENABLED` unset: the desktop apps are not signed.
 
 For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, which is marked as a test version and never becomes "latest"):
 
@@ -33,7 +34,7 @@ For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, w
 
 The same steps, with these differences. Nobody gets it by accident: it is marked as a test version, and "latest" does not lead to it.
 
-1. Do the two settings under "One time" first.
+1. Do everything under "One time" first, in that order: the thread image is published and public, and its line is in `config/default.toml` of the commit you tag.
 2. Leave "Unreleased" in `CHANGELOG.md` as it is. It becomes `0.1.0` with the real release.
 3. `git tag -a v0.1.0-rc.1 -m "Wrapt 0.1.0-rc.1" <commit> && git push origin v0.1.0-rc.1`.
 4. Wait for the run and count the 55 files. The draft has the label "Pre-release".
@@ -134,6 +135,7 @@ Image notices: the server image carries `LICENSE`, `NOTICE`, the root and per-bi
 | Publish | repository variable `RELEASE_PUBLISH_ENABLED` = `true` | input `publish` | Creates the GitHub Release for the tag, **as a draft**, and attaches the archives and checksums |
 | Images | repository variable `RELEASE_IMAGES_ENABLED` = `true` | input `images` | Also pushes the images to GHCR; needs publish |
 | Desktop apps | repository variable `RELEASE_DESKTOP_ENABLED` = `true` | input `desktop_apps` | Also builds the desktop apps for Mac, Linux and Windows and the cask, publishing or not. Off until they are signed |
+| Thread image | none: it is not part of a release | repository variable `RELEASE_THREAD_IMAGE_ENABLED` = `true`, then start `thread-image.yml` on `main` | Publishes the thread image and its source to GHCR. Without it the run does the same work and pushes nothing |
 
 All are unset or false by default. Publication needs a tag `v<version>`: the `release-gate` step (`cargo xtask release-gate`) refuses to publish from a branch, refuses a version that differs from the tag, and the release is created with `--verify-tag`, so assets are never attached to another commit. Archives and images are built from the same commit. Versions with build metadata (`+`) are refused, because image tags cannot carry them. A version with a suffix (`0.2.0-rc.1`) is marked as a test version (prerelease).
 
@@ -156,7 +158,7 @@ The last job, `publish`, is the only one that can write to the registry (`images
 1. Run it once with publishing off: `gh workflow run thread-image.yml`. Every job but `publish` is green, `publish` is skipped.
 2. Set `RELEASE_THREAD_IMAGE_ENABLED` = `true` (Settings, Secrets and variables, Actions, Variables), and run it on `main`.
 3. After the first time: the package `wrapt-thread` starts **private**. Make it public, as in step 6 of the checklist.
-4. The summary of the run has the line for `config/default.toml`. It goes into a pull request of its own, and the next release uses the image.
+4. The summary of the run has the line for `config/default.toml`, `thread_image = "…"`. It goes into a pull request of its own, and the next release uses the image. Put it under `[threads.pairing]`; the file has no such section yet, so add it. The command for a Linux machine, the servers at a cloud provider and Kubernetes read it there. Do not put it under `[runners.lima]`, which has a key with the same name: the VM that Wrapt sets up on a Mac takes that image as it is and does not add Claude Code, OpenCode, Bun and `cargo-binstall`, so those agents would not start there.
 
 When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times. When only `publish` fails, start that job again on the same day.
 

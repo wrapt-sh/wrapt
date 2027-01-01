@@ -21,7 +21,7 @@ async fn move_project(world: &World, from: &str, to: &str) -> (u16, Value) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_app_gets_the_screens_of_plugins_that_are_on() {
-    let mut world = World::with_counters().await;
+    let mut world = World::with_plugin().await;
     let entry = |version: &str| format!("/plugins/counters/{version}/entry-{version}.js");
 
     let plugins = world.get("/bootstrap").await["plugins"].clone();

@@ -165,3 +165,80 @@ fn an_event_type_must_look_like_module_entity_verb() {
         .unwrap_err();
     assert!(matches!(err, RegistryError::BadEventType(_)), "{err:?}");
 }
+
+/// What a plugin named like `module` adds: a type with a condition, and one without.
+fn parts(module: &'static str, id: &'static str, overdue: &'static str) -> Parts {
+    let parts = ShellRegistry::builder()
+        .inbox_type(spec(id))
+        .inbox_type(condition(overdue))
+        .condition(overdue, Arc::new(Yes));
+    (module, parts)
+}
+
+type Parts = (&'static str, wrapt_shell::ShellRegistryBuilder);
+
+#[test]
+fn installed_plugins_bring_types_and_take_them_along() {
+    let reg = ShellRegistry::builder()
+        .inbox_type(spec("tasks.assigned"))
+        .build()
+        .unwrap();
+    // The services hold clones; all of them see the change.
+    let held = reg.clone();
+    let problems = reg.set_plugins([
+        parts("acme_desk", "acme_desk.ticket", "acme_desk.overdue"),
+        parts("polls", "polls.closed", "polls.overdue"),
+    ]);
+    assert_eq!(problems, []);
+    assert_eq!(held.specs().count(), 5);
+    assert!(held.spec("acme_desk.ticket").is_some());
+    assert!(held.condition("acme_desk.overdue").is_some());
+
+    // A plugin raises items of its own types only.
+    assert!(held.spec_of("polls", "polls.closed").is_some());
+    assert!(held.spec_of("polls", "acme_desk.ticket").is_none());
+    assert!(held.spec_of("polls", "tasks.assigned").is_none());
+    assert!(held.spec_of("polls", "polls.nope").is_none());
+
+    // A check of a plugin that is off is known and does not run.
+    reg.set_kind_gate(Arc::new(|name| !name.starts_with("polls.")));
+    assert!(held.condition_gated("polls.overdue"));
+    assert!(held.condition("polls.overdue").is_none());
+    assert!(!held.condition_gated("acme_desk.overdue"));
+
+    assert_eq!(held.set_plugins([]), []);
+    assert_eq!(reg.specs().count(), 1);
+    assert!(reg.condition("acme_desk.overdue").is_none());
+}
+
+#[test]
+fn an_installed_plugin_takes_no_type_of_others() {
+    let reg = ShellRegistry::builder()
+        .inbox_type(spec("tasks.assigned"))
+        .build()
+        .unwrap();
+    let fine = || parts("polls", "polls.closed", "polls.overdue");
+    let foreign = RegistryError::UnknownModule {
+        id: "tasks.done".to_owned(),
+        module: "tasks".to_owned(),
+    };
+    for (greedy, problem) in [
+        // A name that is not its own, although nobody has it.
+        (parts("desk", "tasks.done", "desk.overdue"), foreign),
+        // The module of the server, or of another plugin.
+        (
+            parts("tasks", "tasks.assigned", "tasks.overdue"),
+            RegistryError::DuplicateType("tasks.assigned".to_owned()),
+        ),
+        (
+            fine(),
+            RegistryError::DuplicateType("polls.closed".to_owned()),
+        ),
+    ] {
+        assert_eq!(reg.set_plugins([fine(), greedy]), [problem]);
+        // Nothing of it is there, and the others keep theirs.
+        assert_eq!(reg.specs().count(), 3);
+        assert!(reg.condition("polls.overdue").is_some());
+        assert!(reg.spec("desk.overdue").is_none());
+    }
+}

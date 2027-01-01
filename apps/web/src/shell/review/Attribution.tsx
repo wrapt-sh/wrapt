@@ -4,11 +4,12 @@ import { fullTime, relativeTime } from '@/shell/inbox/time';
 import { PersonName } from '@/shell/people/PersonName';
 import { useShellServices } from '@/shell/services';
 import type { Proposal } from './api';
+import { IntegrationLabel } from './IntegrationLabel';
 import { ProposerMark } from './ProposerMark';
 
 export function ActorLabel({ actor }: { actor: Proposal['proposer'] }) {
   if (actor.type === 'system') return <span>{actor.component}</span>;
-  if (actor.type === 'integration') return <span>{actor.integration}</span>;
+  if (actor.type === 'integration') return <IntegrationLabel actor={actor} />;
   if (actor.type === 'user') return <PersonName userId={actor.user_id} />;
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">

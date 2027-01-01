@@ -1,6 +1,6 @@
 The parts inside yq, and their licences
 
-Reviewed for: tools.yq.version 4.54.1
+Reviewed for: tools.yq.version 4.55.1
 Written by dev/licences/parts.mjs from what the makers say that the program is built from. The list can
 name a part that this build leaves out.
 
@@ -11,33 +11,33 @@ github.com/alecthomas/participle/v2 v2.1.4, MIT: text 6
 github.com/alecthomas/repr v0.5.4, MIT: text 7
 github.com/apparentlymart/go-textseg/v15 v15.0.0, MIT AND Apache-2.0 AND Unicode-DFS-2016: text 8
 github.com/apparentlymart/go-textseg/v17 v17.0.1, MIT: text 9
-github.com/dimchansky/utfbom v1.1.1, Apache-2.0: text 3, text 10
-github.com/elliotchance/orderedmap v1.8.0, MIT: text 11
+github.com/dimchansky/utfbom v1.2.0, Apache-2.0: text 3, text 10
+github.com/elliotchance/orderedmap v1.9.0, MIT: text 11
 github.com/fatih/color v1.19.0, MIT: text 12
 github.com/go-ini/ini v1.67.0, Apache-2.0: text 13, text 14
-github.com/goccy/go-json v0.10.6, MIT: text 15
+github.com/goccy/go-json v0.12.0, MIT AND BSD-3-Clause: text 15
 github.com/goccy/go-yaml v1.19.2, MIT: text 16
 github.com/google/go-cmp v0.6.0, BSD-3-Clause: text 17
 github.com/hashicorp/hcl/v2 v2.25.0, MPL-2.0: text 18
 github.com/inconshreveable/mousetrap v1.1.0, Apache-2.0: text 3, text 19
 github.com/jinzhu/copier v0.4.0, MIT: text 20
-github.com/magiconair/properties v1.18.12, BSD-2-Clause: text 21
+github.com/magiconair/properties v1.19.0, BSD-2-Clause: text 21
 github.com/mattn/go-colorable v0.1.14, MIT: text 22
 github.com/mattn/go-isatty v0.0.24, MIT: text 23
 github.com/mitchellh/go-wordwrap v1.0.1, MIT: text 24
 github.com/pelletier/go-toml/v2 v2.4.3, MIT: text 25
 github.com/pkg/diff v0.0.0-20210226163009-20ebb0f2a09e, BSD-3-Clause: text 26
 github.com/spf13/cobra v1.10.2, Apache-2.0: text 27
-github.com/spf13/pflag v1.0.10, BSD-3-Clause: text 28
+github.com/spf13/pflag v1.1.0, BSD-3-Clause: text 28
 github.com/yuin/gopher-lua v1.1.2, MIT: text 29
-github.com/zclconf/go-cty v1.19.0, MIT: text 30
-go.yaml.in/yaml/v4 v4.0.0-rc.6, Apache-2.0: text 3, text 31, text 32
-golang.org/x/mod v0.41.0, BSD-3-Clause: text 1
-golang.org/x/net v0.59.0, BSD-3-Clause: text 1
-golang.org/x/sync v0.23.0, BSD-3-Clause: text 1
-golang.org/x/sys v0.48.0, BSD-3-Clause: text 1
-golang.org/x/text v0.42.0, BSD-3-Clause: text 1
-golang.org/x/tools v0.49.0, BSD-3-Clause: text 1
+github.com/zclconf/go-cty v1.20.0, MIT: text 30
+go.yaml.in/yaml/v4 v4.0.0, Apache-2.0: text 3, text 31, text 32
+golang.org/x/mod v0.43.0, BSD-3-Clause: text 1
+golang.org/x/net v0.65.0, BSD-3-Clause: text 1
+golang.org/x/sync v0.25.0, BSD-3-Clause: text 1
+golang.org/x/sys v0.51.0, BSD-3-Clause: text 1
+golang.org/x/text v0.45.0, BSD-3-Clause: text 1
+golang.org/x/tools v0.53.0, BSD-3-Clause: text 1
 
 ======== text 1 ========
 

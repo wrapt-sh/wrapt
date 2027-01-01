@@ -181,8 +181,14 @@ pub(crate) async fn raise_failed(
     tx: &mut Tx,
     cx: &Ctx,
     row: &repo::Row,
+    unknown: bool,
 ) -> Result<(), ShellError> {
     let key = row.key()?.to_string();
+    let title = match (unknown, row.op.as_deref()) {
+        (true, Some("revert")) => format!("Check whether {key} was undone: nobody knows"),
+        (true, _) => format!("Check whether {key} was applied: nobody knows"),
+        _ => format!("{key} could not be applied"),
+    };
     let project_id = super::destination::current(deps, tx, row).await?;
     let draft = InboxDraft {
         project_id,
@@ -195,7 +201,7 @@ pub(crate) async fn raise_failed(
             .transpose()
             .map_err(internal)?,
         source_ref: Some(key.clone()),
-        title: format!("{key} could not be applied"),
+        title,
         body_md: String::new(),
         due_at: None,
         group_vars: Default::default(),

@@ -4,35 +4,17 @@
 #
 # Ignore entries are allowed only for vendor binaries we cannot rebuild. Each group below carries the reason and
 # an owner; each entry carries the CVE/advisory id, the package and the binary. A finding in something we build
-# or can bump is fixed by bumping it in versions.toml, never ignored here (the Go toolchain went from 1.25.14
-# to 1.26.10, Docker from 28.5.2 to 29.9.2 and git-lfs from the Ubuntu package to the upstream release for this reason). Review the list whenever Docker, containerd, compose, buildx or
-# git-lfs change.
+# or can bump is fixed by bumping it in versions.toml, never ignored here (the Go toolchain, Docker and git-lfs
+# were moved for this reason). Review the list whenever Docker, containerd, compose, buildx or git-lfs change.
 fail-on-severity: critical
 only-fixed: true
 output: table
 ignore:
-  # GO-2026-6612 (golang.org/x/net before 0.60.0): each binary below is the LATEST upstream release (git-lfs 3.8.1,
-  # containerd.io 2.4.2 with ctr, docker-compose-plugin 5.6.1, docker-buildx-plugin 0.38.1 on 2026-10-25) and was built
-  # with x/net 0.57 to 0.59. We cannot rebuild them, and no release with a fix exists yet. Remove each entry when the
-  # vendor ships x/net 0.60 or later; the nightly run fails on any other new critical.
+  # GO-2026-6612 (golang.org/x/net before 0.60.0): git-lfs 3.8.1 is the newest release (2026-10-22) and was built
+  # with x/net 0.57. We cannot rebuild it, and no release with a fix exists yet. Remove the entry when git-lfs
+  # ships x/net 0.60 or later; the nightly run fails on any other new critical.
   # Owner: AG1 orchestrator
   - vulnerability: GO-2026-6612
     package:
       name: golang.org/x/net
       location: /usr/local/bin/git-lfs
-  - vulnerability: GO-2026-6612
-    package:
-      name: golang.org/x/net
-      location: /usr/bin/containerd
-  - vulnerability: GO-2026-6612
-    package:
-      name: golang.org/x/net
-      location: /usr/bin/ctr
-  - vulnerability: GO-2026-6612
-    package:
-      name: golang.org/x/net
-      location: /usr/libexec/docker/cli-plugins/docker-compose
-  - vulnerability: GO-2026-6612
-    package:
-      name: golang.org/x/net
-      location: /usr/libexec/docker/cli-plugins/docker-buildx

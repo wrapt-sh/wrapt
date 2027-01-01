@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
+use wrapt_core::remote::Lost;
 use wrapt_core::{Ctx, ErrorCode, HasErrorCode};
 
 use crate::{Identity, IdentityError, PersonBrief, User, UserStatus};
@@ -61,6 +62,16 @@ impl From<IdentityError> for PeopleError {
     }
 }
 
+/// The question went to another program and has no answer.
+impl From<Lost> for PeopleError {
+    fn from(lost: Lost) -> Self {
+        Self {
+            code: lost.code(),
+            message: lost.to_string(),
+        }
+    }
+}
+
 impl HasErrorCode for PeopleError {
     fn error_code(&self) -> ErrorCode {
         self.code
@@ -68,7 +79,7 @@ impl HasErrorCode for PeopleError {
 }
 
 /// Lookups of people by id or handle.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "people")]
 #[async_trait]
 pub trait People: Send + Sync {
     /// The person with this id, of any status.
@@ -110,6 +121,7 @@ pub trait People: Send + Sync {
     /// Says that the rights of `id` have changed: a module that contributes to them (a
     /// [`MembershipProvider`](crate::MembershipProvider)) calls it after its own change, so that
     /// the next request does not use the old ones.
+    #[in_process = "only parts of the server contribute to rights"]
     fn rights_changed(&self, id: UserId);
 }
 

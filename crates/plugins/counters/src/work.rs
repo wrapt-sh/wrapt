@@ -83,9 +83,15 @@ impl EventHandler for NewProjects {
             slug: String,
         }
         Box::pin(async move {
-            // The event of another module: it arrives as it was stored.
+            // The event of another module: it arrives as it was stored, and is known in the
+            // version that `reads_event` names.
+            if !event.known {
+                return Err(HandlerError::unsupported(
+                    "a project event of another version",
+                ));
+            }
             let created = Created::deserialize(&event.payload)
-                .map_err(|_| HandlerError::unsupported("a project event of another version"))?;
+                .map_err(|e| HandlerError::permanent(e.to_string()))?;
             self.0
                 .for_project(
                     cx.ctx(),

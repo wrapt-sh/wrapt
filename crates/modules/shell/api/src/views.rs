@@ -17,7 +17,7 @@ pub struct SavedView {
 }
 
 /// Looks up a caller's saved queries without exposing the shell's tables (ADR-0002).
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "saved-views")]
 #[async_trait]
 pub trait SavedViewReader: Send + Sync {
     /// Returns an owned or shared view in `collection`, selected by UUID or exact name.

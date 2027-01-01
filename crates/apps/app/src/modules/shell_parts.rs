@@ -25,6 +25,10 @@ pub(crate) struct ShellServices {
 }
 
 impl ShellServices {
+    pub(crate) const fn new(deps: ShellDeps) -> Self {
+        Self { deps }
+    }
+
     /// The proposal gate: where an agent's held changes go.
     pub(crate) fn proposals(&self) -> Arc<dyn ProposalService> {
         wrapt_shell::proposal_service(self.deps.clone())
@@ -141,7 +145,7 @@ pub(crate) struct ShellBinds(Vec<Bind>);
 impl ShellBinds {
     /// Hands them out.
     pub(crate) fn run(self, p: &Platform, deps: ShellDeps) {
-        let services = ShellServices { deps };
+        let services = ShellServices::new(deps);
         for bind in self.0 {
             bind(p, &services);
         }

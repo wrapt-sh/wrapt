@@ -116,7 +116,7 @@ pub use model::{
     VerifiedGoogleIdentity, VerifiedIdentity,
 };
 pub use onboarding::{OnboardingFacts, OnboardingRequirement, OnboardingState};
-pub use people::{People, PeopleError, Person};
+pub use people::{People, PeopleError, Person, RemotePeople, serve_people};
 pub use plugin_accounts::{CreatedPluginAccount, PluginAccountSpec, PluginAccounts};
 pub use plugin_prefs::{PLUGIN_PREF_KEY_MAX, PLUGIN_PREF_VALUE_MAX, PluginPref};
 pub use profile::ProfilePatch;

@@ -1146,6 +1146,10 @@ pub struct Principal {
     /// [`PrincipalKind::ServiceAccount`] under the agent ceiling: its writes are gated for
     /// review, it never deletes, shares or administers, and it never holds `secrets`.
     pub plugin_id: Option<String>,
+    /// The plugins that run as programs of their own and that this caller came through, in order:
+    /// one asks another, and that one asks Wrapt. Empty for everybody who asks Wrapt directly. What
+    /// the caller may do ends with each of them.
+    pub came_through: Vec<String>,
     /// The ids of the plugins that are not enabled for the instance: what they know about a contact
     /// opens it for nobody ([`Opener`]). `None` when it is not known, or while this process has
     /// not yet checked its copies of the contacts' openers: every contact then follows the
@@ -1170,6 +1174,7 @@ impl Principal {
             projects: ProjectSet::Unscoped,
             modules_off: Vec::new(),
             plugin_id: None,
+            came_through: Vec::new(),
             sources_off: None,
         }
     }
@@ -1179,6 +1184,20 @@ impl Principal {
     pub fn with_plugin(mut self, id: impl Into<String>) -> Self {
         self.plugin_id = Some(id.into());
         self
+    }
+
+    /// Writes down that the caller came through the program of plugin `id`. An account of a plugin
+    /// keeps the name of that one.
+    #[must_use]
+    pub fn through_plugin(mut self, id: impl Into<String>) -> Self {
+        let id = id.into();
+        if self.came_through.last() != Some(&id) {
+            self.came_through.push(id.clone());
+        }
+        if self.kind == PrincipalKind::ServiceAccount && self.plugin_id.is_some() {
+            return self;
+        }
+        self.with_plugin(id)
     }
 
     /// Sets the reachable projects.

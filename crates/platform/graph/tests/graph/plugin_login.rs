@@ -22,7 +22,7 @@ const LOGIN: &str = "harness_fx_gadgets";
 
 /// The gadgets as a plugin of its own. The widgets stand for the loops of Wrapt, their parts for
 /// the runs of a loop.
-async fn plugin() -> (GraphDb, Db) {
+pub(crate) async fn plugin() -> (GraphDb, Db) {
     let (g, _) = outbox_db().await;
     let mut tx = g.test.admin().begin().await.unwrap();
     grant_roles(&mut tx, LOGIN, LOGIN).await.unwrap();
@@ -72,7 +72,7 @@ fn alice() -> Principal {
     principal(Role::Member, &[user_id("alice").as_uuid()], &[])
 }
 
-async fn run(g: &GraphDb, title: &str, acl: Acl) -> Uuid {
+pub(crate) async fn run(g: &GraphDb, title: &str, acl: Acl) -> Uuid {
     let (parent, _) = widget(g, title).await;
     let id = Uuid::now_v7();
     let mut tx = widgets_tx(g, "alice").await;

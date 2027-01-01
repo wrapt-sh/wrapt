@@ -71,7 +71,7 @@ fn a_plugin_named_tasks() {
     });
 }
 
-fn manifest(m: &mut Value) {
+pub(crate) fn manifest(m: &mut Value) {
     m["plugin"]["id"] = json!("tasks");
     m["plugin"]["name"] = json!("Tasks");
     m["process"]["paths"] = json!(["/api/v1/tasks"]);
@@ -100,8 +100,18 @@ async fn usual_scopes(world: &World) -> Vec<String> {
     scopes.filter(|s| s.starts_with("tasks:")).collect()
 }
 
+/// The database has nothing of the plugins that this build does not contain.
+pub(crate) async fn has_room(world: &World) {
+    assert!(
+        world
+            .is("SELECT NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'tasks')")
+            .await,
+        "the tests of the core build run with WRAPT_TEST_CORE_ONLY=1"
+    );
+}
+
 /// Whether the administrator sees the plugin among the installed ones.
-async fn is_listed(world: &World) -> bool {
+pub(crate) async fn is_listed(world: &World) -> bool {
     let plugins = world.get("/plugins").await;
     let plugins = plugins["items"].as_array().expect("a list");
     plugins
@@ -171,12 +181,7 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
         return;
     }
     assert_eq!(status, 200, "{plan}");
-    assert!(
-        world
-            .is("SELECT NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'tasks')")
-            .await,
-        "the tests of the core build run with WRAPT_TEST_CORE_ONLY=1"
-    );
+    has_room(&world).await;
     is_absent(&world).await;
 
     // What was planned from a marketplace of ours is not installed from another.
@@ -282,17 +287,6 @@ async fn works(world: &World) {
 }
 
 impl World {
-    /// What the server thinks of the marketplace. Only a release of Wrapt itself can bring one that
-    /// may have our own plugins.
-    async fn trusts(&self, trust: &str) {
-        sqlx::query("UPDATE plugins.marketplace SET trust = $2 WHERE id = $1")
-            .bind(MARKET)
-            .bind(trust)
-            .execute(self.test.admin())
-            .await
-            .unwrap();
-    }
-
     async fn is_refused(&self, version: &str) {
         let (status, refused) = self.plan(version).await;
         assert_eq!(status, 409, "{refused}");

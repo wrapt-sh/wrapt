@@ -16,9 +16,9 @@ use wrapt_core::{Ctx, FieldError, Timestamp};
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_files_api::{
-    AttachmentAction, CompletedPart, DownloadUrl, FileMeta, FileRemovedV1, FileStatus,
-    FileUploadedV1, FilesError, FilesService, PartUrl, Purpose, RegisterUpload, UploadFacts,
-    UploadMode, UploadState, UploadTicket, UploadUrls, UploadedPart,
+    AttachmentAction, AttachmentPolicies, CompletedPart, DownloadUrl, FileMeta, FileRemovedV1,
+    FileStatus, FileUploadedV1, FilesError, FilesService, PartUrl, Purpose, RegisterUpload,
+    UploadFacts, UploadMode, UploadState, UploadTicket, UploadUrls, UploadedPart,
 };
 use wrapt_files_api::{
     IngestBody, IngestDraft, MediaGrant, MediaPackageDraft, MediaToolchainStatus, PackagedMedia,
@@ -29,7 +29,7 @@ use wrapt_graph::Graph;
 use crate::config::FilesConfig;
 use crate::limits::{UploadPlan, expected_part_size};
 use crate::media::MediaToolchain;
-use crate::owner::{LoadedOwner, OwnerAuth, Policies};
+use crate::owner::{LoadedOwner, OwnerAuth};
 use crate::repo::{self, Filter, ObjectRow, PendingRow, Reason};
 use crate::store::{ObjectStore, StoreError};
 use crate::{SCHEMA, audit, error, events, keys, sniff};
@@ -50,7 +50,7 @@ pub struct FilesDeps {
     /// The `[files]` configuration.
     pub config: Arc<FilesConfig>,
     /// The owner modules' attachment policies; a module without one accepts no files.
-    pub policies: Arc<Policies>,
+    pub policies: Arc<dyn AttachmentPolicies>,
     /// The ffmpeg toolchain; `None` builds the one `config.media` describes (tests inject a
     /// scripted one).
     pub media_toolchain: Option<Arc<dyn MediaToolchain>>,

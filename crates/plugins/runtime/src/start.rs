@@ -1,6 +1,6 @@
 //! From the start values to a running plugin.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,8 +17,8 @@ use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
 use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
-use wrapt_plugin_link::wire::{LinkKind, Live, Period, Queue, Record, Retention, Route, Schedule};
-use wrapt_plugin_link::wire::{Setting, Tool};
+use wrapt_plugin_link::wire::{LinkKind, Live, Part, Period, Queue, Record, Retention, Route};
+use wrapt_plugin_link::wire::{Schedule, Setting, Tool};
 use wrapt_plugin_link::{Guard, Link, Mode, Side, Start, socket};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_privacy_api::PrivacyEntry;
@@ -26,10 +26,14 @@ use wrapt_settings::{SettingKind, SettingSpec, Settings, SettingsConfig, Setting
 
 use crate::builder::{Host, PluginBuilder};
 use crate::core::Core;
+use crate::data::Data;
 use crate::gate::{Gate, Work};
+use crate::keys::Named;
 use crate::replies::Replies;
 use crate::serve::{self, Served};
+use crate::shell::Shell;
 use crate::work::{self, Gated};
+use crate::{asks, contracts, inbox};
 
 /// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
 /// server, so the number is small.
@@ -43,6 +47,12 @@ type Failure = Box<dyn std::error::Error + Send + Sync>;
 /// Runs a plugin until Wrapt stops it. Call it from `main`; `register` says what the plugin
 /// offers. The log goes to standard error, which Wrapt writes to the plugin's log file.
 pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
+    run_at(Arc::new(SystemClock), register)
+}
+
+/// As [`run`], with the time from `clock`: for tests, whose server has a clock of its own.
+#[doc(hidden)]
+pub fn run_at(clock: Arc<dyn Clock>, register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
@@ -59,7 +69,7 @@ pub fn run(register: impl FnOnce(&mut PluginBuilder)) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let code = match runtime.block_on(serve_until_stopped(register)) {
+    let code = match runtime.block_on(serve_until_stopped(clock, register)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             tracing::error!(%error, "the plugin stopped");
@@ -81,7 +91,10 @@ impl Authenticator for NobodySignsIn {
     }
 }
 
-async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Result<(), Failure> {
+async fn serve_until_stopped(
+    clock: Arc<dyn Clock>,
+    register: impl FnOnce(&mut PluginBuilder),
+) -> Result<(), Failure> {
     let mut stdin = BufReader::new(tokio::io::stdin());
     let mut line = String::new();
     stdin.read_line(&mut line).await?;
@@ -104,7 +117,6 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
 
     let mut plugin = PluginBuilder::default();
     register(&mut plugin);
-    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let mut database = DbConfig::new(Secret::new(start.database_url.clone()));
     database.max_connections = Some(MAX_CONNECTIONS);
     let schema = Schema::parse(&manifest.namespace())?;
@@ -113,9 +125,10 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
 
     // Twice: what the plugin's code gets, and the one below with the consumers it registers.
     let mut events = Events::builder().without_platform_consumers();
-    let mut consuming = Events::builder()
-        .without_platform_consumers()
-        .with_types_of_others();
+    let mut consuming = Events::builder().without_platform_consumers();
+    for (event_type, version) in plugin.reads.drain(..) {
+        consuming = consuming.event_of_others(event_type, version);
+    }
     let mut described_events = Vec::new();
     // The owner of an event writes its lines in the history, with a cursor of its own.
     let mut history = Vec::new();
@@ -155,6 +168,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         registry.push((origin.to_owned(), spec.clone()));
     }
     let registry = SettingsRegistry::build(registry).map_err(|e| e.join("; "))?;
+    let core = Core::new(link, start.plugin.clone());
     let host = Host {
         settings: Settings::new(
             db.clone(),
@@ -162,6 +176,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             registry,
             SettingsConfig {
                 strict: true,
+                change: Some(asks::change_setting(&core)),
                 ..SettingsConfig::default()
             },
         ),
@@ -169,9 +184,9 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         schema: schema.clone(),
         clock: clock.clone(),
         events: events.build()?,
-        graph: Graph::new(graph.build()?),
+        graph: Graph::of_plugin(graph.build()?, asks::records_for_the_graph(&core)),
         jobs: LateJobs::new(),
-        core: Core::new(link, start.plugin.clone()),
+        core,
         origin: start.origin.clone(),
     };
 
@@ -191,20 +206,24 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     );
     let public = layers::apply_behind_server(api.router, &api.routes, Arc::new(http));
 
-    let tools: BTreeMap<_, _> = plugin
-        .tools
-        .drain(..)
-        .map(|t| t(&host))
-        .map(|t| (t.name.to_owned(), t))
-        .collect();
+    let mut tools = BTreeMap::new();
+    let mut asks_review = BTreeSet::new();
+    for tool in plugin.tools.drain(..).map(|t| t(&host)) {
+        tools.insert(tool.name.to_owned(), tool);
+    }
+    for tool in plugin.reviewed_tools.drain(..).map(|t| t(&host)) {
+        asks_review.insert(tool.name);
+        tools.insert(tool.name.to_owned(), tool);
+    }
+    let shell = Shell::of(&mut plugin, &host)?;
+    let contracts = contracts::of(std::mem::take(&mut plugin.contracts), &host)?;
+    let data = Data::of(&mut plugin, &host, &records)?;
+    let enable = plugin.enable.take().map(|e| e(&host));
     let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
     let mut consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
-    for consumer in &mut consumers {
-        let own = |t: &&str| described_events.iter().any(|e| e.event_type == **t);
-        if matches!(&consumer.filter, EventFilter::Types(types) if !types.iter().all(own)) {
-            consumer.envelope_only = true;
-        }
-    }
+    let describers = std::mem::take(&mut plugin.inbox_describers);
+    let items = inbox::consumers(schema.name(), &plugin.inbox_types, describers, host.inbox());
+    consumers.extend(items);
     consumers.extend(history);
     let privacy = plugin.privacy.take().map(|p| p(&host));
     let maintenance = privacy
@@ -227,6 +246,7 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
                     .as_object()
                     .cloned()
                     .unwrap_or_default(),
+                asks_review: asks_review.contains(t.name),
             })
             .collect(),
         jobs: jobs
@@ -298,6 +318,10 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
                 child: c.child_kind.clone(),
             })
             .collect(),
+        review_kinds: shell.review_kinds.clone(),
+        inbox_types: shell.inbox_types.clone(),
+        contracts: contracts::described(&contracts),
+        search: data.searched(),
         openapi: serde_json::json!({
             "paths": paths,
             "components": serde_json::to_value(&api.openapi.components)?,
@@ -322,8 +346,13 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         } else {
             Work::Write
         };
-        let gate = gate.clone();
-        queue = queue.job_kind(spec, Arc::new(Gated { gate, work, inner }));
+        let gated = Gated {
+            gate: gate.clone(),
+            core: host.core.clone(),
+            work,
+            inner,
+        };
+        queue = queue.job_kind(spec, Arc::new(gated));
     }
     let queue = queue.build()?;
     host.jobs.bind(&queue);
@@ -334,7 +363,11 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
             let busy = batches.enter(Work::Write).ok()?;
             Some(Box::new(busy) as BatchHold)
         }));
-    for consumer in consumers {
+    for mut consumer in consumers {
+        consumer.handler = Arc::new(Named {
+            consumer: consumer.name,
+            inner: consumer.handler,
+        });
         consuming = consuming.consumer(consumer);
     }
     let consuming = consuming.build()?;
@@ -347,6 +380,10 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
         tools,
         privacy: privacy.and_then(|p| p.handler),
         purge,
+        shell,
+        contracts,
+        data,
+        enable,
         public,
         replies,
         consuming: consuming.clone(),
@@ -435,8 +472,16 @@ fn described_record(prefix: &PrefixSpec) -> Record {
     Record {
         prefix: prefix.prefix.to_string(),
         entity_type: prefix.entity_type.to_owned(),
-        children: prefix.children.iter().map(|c| c.kind.to_owned()).collect(),
+        children: prefix
+            .children
+            .iter()
+            .map(|c| Part {
+                kind: c.kind.to_owned(),
+                route: c.route.to_owned(),
+            })
+            .collect(),
         autodetect: prefix.autodetect,
+        route: prefix.route.to_owned(),
     }
 }
 

@@ -33,6 +33,14 @@ fn deps(p: &Platform, registry: &Arc<ShellRegistry>) -> ShellDeps {
     }
 }
 
+/// The shell's services with this registry.
+pub(crate) fn services(
+    p: &Platform,
+    registry: &Arc<ShellRegistry>,
+) -> super::shell_parts::ShellServices {
+    super::shell_parts::ShellServices::new(deps(p, registry))
+}
+
 /// What Home's Ask takes (ADR-0129): the shell's deps, the model, the gateway's in-process tools,
 /// the realtime publisher and this process's running turns.
 fn ask_deps(p: &Platform, registry: &Arc<ShellRegistry>, runtime: &AskRuntime) -> AskDeps {
@@ -178,6 +186,7 @@ pub(crate) fn register(app: &mut AppBuilder, late: &super::lates::Lates) {
     };
 
     app.review_kinds = registry.apply_handler_kinds();
+    app.shell = Some(Arc::clone(&registry));
     {
         // A kind of a plugin that is not enabled is neither creatable nor applied (ADR-0115 A6).
         let gate = app.plugin_gate.clone();

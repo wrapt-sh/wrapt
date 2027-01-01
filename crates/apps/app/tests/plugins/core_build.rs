@@ -345,7 +345,8 @@ async fn the_tools_of_the_core_give_no_key_of_a_plugin_as_an_example() {
 }
 
 /// A process over the core has no job, schedule, setting, event, consumer, search provider,
-/// review handler, Inbox type or key prefix of an absent plugin.
+/// review handler, Inbox type or key prefix of an absent plugin. Only what it listens to can name
+/// one that may be installed.
 #[tokio::test]
 async fn nothing_that_is_registered_belongs_to_an_absent_plugin() {
     let r = wrapt_app::plugin_registrations::static_registrations()
@@ -371,7 +372,12 @@ async fn nothing_that_is_registered_belongs_to_an_absent_plugin() {
     );
     for (consumer, types) in r.consumers {
         assert_eq!(theirs(vec![consumer.clone()]), nothing, "consumers");
-        assert_eq!(theirs(types), nothing, "what {consumer} listens to");
+        // Loops learns what became of a task that it suggested: Tasks can be installed later.
+        let later = match consumer.as_str() {
+            "loops.feedback" => wrapt_loops::SUGGESTION_EVENTS.map(str::to_owned).to_vec(),
+            _ => Vec::new(),
+        };
+        assert_eq!(theirs(types), later, "what {consumer} listens to");
     }
     assert_eq!(theirs(r.search_modules), nothing, "search providers");
     assert_eq!(theirs(r.review_kinds), nothing, "review handlers");

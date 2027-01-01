@@ -28,6 +28,8 @@ use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::actor::{Actor, AgentInfo, AgentKind};
 use wrapt_core::auth::Authenticated;
+pub use wrapt_core::ctx::Credential;
+use wrapt_core::ctx::Origin;
 use wrapt_core::id::{CorrelationId, GrantId, RequestId, UserId};
 use wrapt_core::principal::{
     AgentScope, DataClass, LimitedEntity, ModuleOff, PolicyKey, PolicyMode, Principal,
@@ -80,35 +82,32 @@ pub struct Caller {
     pub deadline: Option<Timestamp>,
     /// The credential, when the call began as a request with one.
     pub credential: Option<Credential>,
-}
-
-/// The credential of a request: what repeated requests are told apart by.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Credential {
-    /// The session, token or grant.
-    pub id: Uuid,
-    /// Changes whenever what the credential may do changes.
-    pub fingerprint: String,
+    /// When they asked for something. `None`: the plugin or a job of Wrapt named them, for work
+    /// that nobody waits for. See [`is_asking`](Self::is_asking).
+    pub asked_at: Option<Timestamp>,
 }
 
 impl Caller {
-    /// The caller of a context.
+    /// The caller of a context. Whoever a context is for asks only when it says that a request
+    /// began it. Wrapt's worker also makes contexts, hours after somebody caused the work, and
+    /// then that person is named.
     #[must_use]
     pub fn of(cx: &Ctx) -> Self {
+        let began = cx.origin().cloned().unwrap_or_default();
         Self {
             principal: Arc::new(cx.principal().clone()),
             actor: cx.actor().clone(),
             request_id: cx.request_id(),
             correlation_id: cx.correlation_id(),
             deadline: cx.deadline(),
-            credential: None,
+            credential: began.credential,
+            asked_at: began.asked_at,
         }
     }
 
     /// The caller of an authenticated request.
     #[must_use]
-    pub fn of_request(who: &Authenticated, request_id: RequestId) -> Self {
+    pub fn of_request(who: &Authenticated, request_id: RequestId, now: Timestamp) -> Self {
         Self {
             principal: who.principal.clone(),
             actor: who.actor(),
@@ -119,7 +118,18 @@ impl Caller {
                 id: who.credential_id,
                 fingerprint: who.access_fingerprint.clone(),
             }),
+            asked_at: Some(now),
         }
+    }
+
+    /// Whether somebody waits for the plugin at `now`: they sent the request themselves, and not
+    /// long ago. A plugin can exchange a text again and again, so without the second condition one
+    /// request would let it speak for that person for ever.
+    #[must_use]
+    pub fn is_asking(&self, now: Timestamp) -> bool {
+        self.asked_at.is_some_and(|at| {
+            now.as_jiff().as_second() - at.as_jiff().as_second() <= RENEWABLE_SECONDS
+        })
     }
 
     /// The context the plugin's code works with.
@@ -129,7 +139,11 @@ impl Caller {
     pub fn ctx(&self, clock: Arc<dyn Clock>) -> Result<Ctx, CallerError> {
         let mut builder = Ctx::builder(self.actor.clone(), self.principal.clone(), clock)
             .request_id(self.request_id)
-            .correlation_id(self.correlation_id);
+            .correlation_id(self.correlation_id)
+            .origin(Origin {
+                credential: self.credential.clone(),
+                asked_at: self.asked_at,
+            });
         if let Some(deadline) = self.deadline {
             builder = builder.deadline(deadline);
         }
@@ -166,12 +180,39 @@ struct Sealed {
     correlation_id: CorrelationId,
     deadline: Option<Timestamp>,
     credential: Option<Credential>,
+    asked_at: Option<Timestamp>,
 }
 
 /// Only the version, read first: a newer document may differ in everything else.
 #[derive(Deserialize)]
 struct Version {
     version: u32,
+}
+
+/// What a person may see and do, for a plugin that has to know it of somebody who is not the
+/// caller, such as the people who are told about a change. It is not signed: handing it back to
+/// Wrapt opens nothing.
+#[derive(Serialize)]
+#[serde(transparent)]
+pub struct Rights(WirePrincipal);
+
+impl Rights {
+    /// The rights of `principal`.
+    #[must_use]
+    pub fn of(principal: &Principal) -> Self {
+        Self(principal.into())
+    }
+
+    /// The principal in a document, to decide with.
+    ///
+    /// # Errors
+    /// It has a field this program does not know, which could take a right away.
+    pub fn read(document: serde_json::Value) -> Result<Principal, CallerError> {
+        // Not by `wrapt_core::wire`, as below.
+        serde_json::from_value::<WirePrincipal>(document)
+            .map_err(|e| CallerError::Unknown(e.to_string()))?
+            .into_principal()
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -189,6 +230,7 @@ struct WirePrincipal {
     projects: WireProjects,
     modules_off: Vec<WireModuleOff>,
     plugin_id: Option<String>,
+    came_through: Vec<String>,
     sources_off: Option<Vec<String>>,
 }
 
@@ -341,6 +383,7 @@ impl From<&Principal> for WirePrincipal {
             projects,
             modules_off,
             plugin_id,
+            came_through,
             sources_off,
         } = principal;
         Self {
@@ -368,6 +411,7 @@ impl From<&Principal> for WirePrincipal {
                 })
                 .collect(),
             plugin_id: plugin_id.clone(),
+            came_through: came_through.clone(),
             sources_off: sources_off.clone(),
         }
     }
@@ -405,6 +449,7 @@ impl WirePrincipal {
                 })
                 .collect(),
             plugin_id: self.plugin_id,
+            came_through: self.came_through,
             sources_off: self.sources_off,
         })
     }
@@ -558,6 +603,7 @@ impl Sealer {
             correlation_id,
             deadline,
             credential,
+            asked_at,
         } = caller;
         let document = Sealed {
             version: VERSION,
@@ -569,6 +615,7 @@ impl Sealer {
             correlation_id: *correlation_id,
             deadline: *deadline,
             credential: credential.clone(),
+            asked_at: *asked_at,
         };
         let body = serde_json::to_vec(&document)
             .unwrap_or_else(|_| unreachable!("every map in the document has text keys"));
@@ -640,5 +687,6 @@ fn parse(body: &[u8], plugin: &str, now: Timestamp, grace: i64) -> Result<Caller
         correlation_id: sealed.correlation_id,
         deadline: sealed.deadline,
         credential: sealed.credential,
+        asked_at: sealed.asked_at,
     })
 }

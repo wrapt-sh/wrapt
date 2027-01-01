@@ -2,10 +2,10 @@
 # `version` is the one the thread image pins (`images/thread/versions.toml`, `mise.node_default`);
 # a test keeps them equal. `sha256` holds the digests of `node-v<version>-<platform>.tar.gz` from
 # https://nodejs.org/dist/v<version>/SHASUMS256.txt. A download whose digest differs is refused.
-version = "24.22.1"
+version = "24.24.0"
 
 [sha256]
-darwin-arm64 = "89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7"
-darwin-x64 = "d132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035"
-linux-arm64 = "33c37be234ba8bee041961047b19160f4d7d0f164e8e246f78bdd10feff148b3"
-linux-x64 = "eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c"
+darwin-arm64 = "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14"
+darwin-x64 = "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"
+linux-arm64 = "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
+linux-x64 = "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
