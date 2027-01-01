@@ -25,13 +25,13 @@ use wrapt_privacy_api::PrivacyEntry;
 use wrapt_settings::{SettingKind, SettingSpec, Settings, SettingsConfig, SettingsRegistry};
 
 use crate::builder::{Host, PluginBuilder};
-use crate::contracts;
 use crate::core::Core;
 use crate::gate::{Gate, Work};
 use crate::replies::Replies;
 use crate::serve::{self, Served};
 use crate::shell::Shell;
 use crate::work::{self, Gated};
+use crate::{contracts, inbox};
 
 /// The connections a plugin may hold. Every plugin of an instance shares one Postgres with the
 /// server, so the number is small.
@@ -207,6 +207,9 @@ async fn serve_until_stopped(register: impl FnOnce(&mut PluginBuilder)) -> Resul
     let enable = plugin.enable.take().map(|e| e(&host));
     let jobs: Vec<_> = plugin.jobs.drain(..).map(|j| j(&host)).collect();
     let mut consumers: Vec<_> = plugin.consumers.drain(..).map(|c| c(&host)).collect();
+    let describers = std::mem::take(&mut plugin.inbox_describers);
+    let items = inbox::consumers(schema.name(), &plugin.inbox_types, describers, host.inbox());
+    consumers.extend(items);
     for consumer in &mut consumers {
         let own = |t: &&str| described_events.iter().any(|e| e.event_type == **t);
         if matches!(&consumer.filter, EventFilter::Types(types) if !types.iter().all(own)) {

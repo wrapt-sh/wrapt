@@ -28,6 +28,7 @@ use wrapt_plugin_link::{CallerOf, Guard, IdempotencyKey, MAX_BODY, Mode};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{PrivacyCtx, PrivacyError, PrivacyHandler, Redactor};
 
+use crate::asks;
 use crate::builder::{EnableStep, Host, PurgeHandler};
 use crate::contracts::{self, Contracts};
 use crate::gate::{Gate, Work};
@@ -183,6 +184,7 @@ pub(crate) async fn once(
     call: Fingerprint,
     work: impl Future<Output = Response> + Send + 'static,
 ) -> Response {
+    let work = asks::working_for(cx.clone(), work);
     let Some(key) = key else {
         return work.await;
     };

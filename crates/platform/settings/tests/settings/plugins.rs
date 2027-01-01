@@ -164,3 +164,10 @@ async fn a_key_the_plugin_did_not_register_is_an_error() {
     let f = Fixture::new().await;
     let _ = in_a_plugin(&f, true).await.get(&LIMIT);
 }
+
+#[tokio::test]
+#[should_panic(expected = "did not register")]
+async fn and_so_it_is_when_it_is_read_by_its_name() {
+    let f = Fixture::new().await;
+    let _ = in_a_plugin(&f, true).await.entry(LIMIT.name());
+}

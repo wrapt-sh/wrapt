@@ -519,8 +519,8 @@ impl World {
             proposal["key"].as_str().unwrap()
         );
         let at = format!("\"{}\"", proposal["version"]);
-        let (server, key) = (self.server(), Uuid::new_v4().to_string());
-        let done = server.request_at(Who::Maya, Method::POST, &path, &json!({}), &key, &at);
+        let (server, key, body) = (self.server(), Uuid::new_v4().to_string(), json!({}));
+        let done = server.request_at(Who::Maya, Method::POST, &path, &body, &key, &at);
         let (status, answer) = done.await.expect("the server answers");
         assert!(
             (200..300).contains(&status),

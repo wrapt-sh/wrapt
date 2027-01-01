@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use wrapt_core::ErrorCode;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::principal::{Principal, SYSTEM_USER_ID};
+use wrapt_core::principal::{Principal, PrincipalKind, SYSTEM_USER_ID};
 use wrapt_core::time::Timestamp;
 use wrapt_jobs::{ActorGuard as _, ActorRejection, JobActor};
 use wrapt_plugin_link::wire::{ResolveActor, ResolvedActor};
@@ -72,12 +72,13 @@ async fn again(services: &Services, sealer: &Sealer, text: &str) -> Result<Activ
 /// What the caller of an older text may do now.
 async fn current(services: &Services, old: &Caller) -> Result<Option<Principal>, Refused> {
     let credential = old.credential.as_ref().map(|c| c.id);
-    let Some(other) = old
-        .principal
-        .plugin_id
-        .as_deref()
-        .and_then(|id| services.program(id))
-    else {
+    let through = old.principal.plugin_id.as_deref();
+    let Some(other) = through.and_then(|id| services.program(id)) else {
+        // An account of a service plugin carries the name of a plugin as well. Anybody else with
+        // one came through a program that was removed since.
+        if through.is_some() && old.principal.kind != PrincipalKind::ServiceAccount {
+            return Ok(None);
+        }
         let current = services.guard.current(&old.principal, credential).await;
         return current.map_err(unavailable);
     };

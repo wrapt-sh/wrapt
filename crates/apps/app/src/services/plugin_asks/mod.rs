@@ -30,7 +30,7 @@ use tokio::sync::Semaphore;
 use uuid::Uuid;
 use wrapt_core::id::UserId;
 use wrapt_core::principal::PrincipalKind;
-use wrapt_core::remote::Unserved;
+use wrapt_core::remote::{Lost, Unserved};
 use wrapt_core::time::Clock;
 use wrapt_core::{Actor, Ctx, ErrorCode, HasErrorCode as _};
 use wrapt_files_api::{FilesService, RemoteFilesService, serve_files_service};
@@ -472,6 +472,23 @@ impl Door {
         method: &str,
         arguments: &[u8],
     ) -> Result<Vec<u8>, Refused> {
+        let plugins = &self.services.plugins;
+        let programs = plugins.process_plugins();
+        if programs.is_some_and(|p| p.provider(contract, version).is_some()) {
+            // The other plugin hears who asks with the rights they have through this one, and that
+            // a caller was only named. It offers the methods that others may call itself.
+            let passed = plugins.carrier(version);
+            let passed = passed.pass_on(&asker.caller, contract, method, arguments.to_vec());
+            return passed.await.map_err(|lost| match lost {
+                Lost::NotReached(_) => Refused::off(contract),
+                Lost::NoAnswer(why) => Refused {
+                    status: StatusCode::BAD_GATEWAY,
+                    code: "no_answer",
+                    detail: why,
+                },
+                Lost::Refused { code, message } => Refused::new(code, message),
+            });
+        }
         let built_in = offered::BUILT_IN.iter();
         let mut built_in = built_in.filter(|(name, v, _)| *name == contract && *v == version);
         let Some((_, _, methods)) = built_in.next() else {
@@ -496,7 +513,7 @@ impl Door {
     ) -> Result<Vec<u8>, Refused> {
         let (reads, cx) = (&self.services.directory, asker.cx(&self.services)?);
         let answer = wrapt_directory_api::serve_directory_reads(reads, &cx, method, arguments);
-        directory::without_contacts(answer.await?, &asker.caller.principal.projects)
+        directory::without_contacts(&answer.await?, &asker.caller.principal.projects)
     }
 
     #[cfg(not(feature = "bundled-plugins"))]

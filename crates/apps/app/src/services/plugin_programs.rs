@@ -1,5 +1,6 @@
 //! What plugins that are programs of their own need from the rest of the server: their part of
-//! the shared tables, a dump before an update, and their place in the server's routes, agent tools, schedules and privacy register.
+//! the shared tables, a dump before an update, and their place in the server's routes, agent
+//! tools, schedules and privacy register.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

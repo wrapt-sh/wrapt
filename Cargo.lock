@@ -10486,6 +10486,7 @@ dependencies = [
 name = "wrapt-plugin-runtime"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "futures-util",
  "http",
@@ -10506,13 +10507,17 @@ dependencies = [
  "wrapt-core",
  "wrapt-db",
  "wrapt-events",
+ "wrapt-files-api",
  "wrapt-graph",
  "wrapt-http",
+ "wrapt-identity",
+ "wrapt-integrations-api",
  "wrapt-jobs",
  "wrapt-mcp-api",
  "wrapt-plugin-link",
  "wrapt-plugin-sdk",
  "wrapt-privacy-api",
+ "wrapt-projects-api",
  "wrapt-realtime",
  "wrapt-settings",
  "wrapt-shell-api",

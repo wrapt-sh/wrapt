@@ -15,9 +15,10 @@ use wrapt_plugin_link::wire::Purged;
 use wrapt_privacy_api::PrivacyEntry;
 use wrapt_realtime::CollectionSpec;
 use wrapt_settings::{SettingSpec, Settings};
-use wrapt_shell_api::{ApplyHandler, ConditionCheck, InboxTypeSpec};
+use wrapt_shell_api::{ApplyHandler, ConditionCheck, InboxDescriber, InboxTypeSpec};
 
 use crate::core::Core;
+use crate::inbox::Describers;
 
 /// What a plugin's code gets to work with, like the platform handles of a module in the server.
 #[derive(Clone)]
@@ -107,6 +108,7 @@ pub struct PluginBuilder {
     pub(crate) reviewed_tools: Vec<Factory<ToolSpec>>,
     pub(crate) apply_handlers: Vec<Factory<Vec<Arc<dyn ApplyHandler>>>>,
     pub(crate) inbox_types: Vec<InboxTypeSpec>,
+    pub(crate) inbox_describers: Describers,
     pub(crate) conditions: Vec<Factory<Vec<Condition>>>,
     pub(crate) enable: Option<Factory<EnableStep>>,
     pub(crate) contracts: Vec<(Provided, Factory<ContractHandler>)>,
@@ -172,6 +174,19 @@ impl PluginBuilder {
     /// Registers a type of Inbox item. The plugin raises items of its own types only.
     pub fn inbox_type(&mut self, spec: InboxTypeSpec) -> &mut Self {
         self.inbox_types.push(spec);
+        self
+    }
+
+    /// Registers who says what an event means for people's Inboxes. The plugin reads the event with
+    /// a cursor of its own and hands the items to Wrapt; an event of others is also in the manifest
+    /// (`permissions.events_consume`). Wrapt leaves out whoever may not see the record. Items also
+    /// end by an event: see `resolve_on` of the type.
+    pub fn inbox_describer(
+        &mut self,
+        event_type: &'static str,
+        describer: Arc<dyn InboxDescriber>,
+    ) -> &mut Self {
+        self.inbox_describers.push((event_type, describer));
         self
     }
 
