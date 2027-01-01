@@ -1,7 +1,7 @@
 // The terminal of a thread, as the page uses it: opens one, types and reads the answers, also of a
-// command that prints a lot. Then it kills the gateway of the server, restarts the server, and opens
-// the terminal again each time: the shell in the thread's machine is still there. At last a second
-// session of the same person is revoked while its terminal is open.
+// command that prints a lot. Then it kills the gateway of the server, lets the next one hang, restarts
+// the server, and opens the terminal again each time: the shell in the thread's machine is still there.
+// At last a second session of the same person is revoked while its terminal is open.
 // Runs on the computer with Wrapt, for the step `terminal` of person.sh.
 // Usage: WRAPT=<address> node terminal.mjs <TH-n> <folder>
 //   <folder>/cookies, csrf      the session of the person: the cookie jar of curl and the CSRF token
@@ -147,6 +147,8 @@ async function comesBack() {
 }
 await ends(terminal, 'the gateway was killed', () => sudo('pkill', '-KILL', '-x', 'wrapt-gateway'));
 if (!(await ask('/api/health/ready', {})).ok) fail('Wrapt went down with the gateway');
+await comesBack();
+await ends(terminal, 'the gateway hung', () => sudo('pkill', '-STOP', '-x', 'wrapt-gateway'));
 await comesBack();
 await ends(terminal, 'the server restarted', () =>
   sudo('docker', 'compose', '-p', 'workplace', 'restart', 'server'),
