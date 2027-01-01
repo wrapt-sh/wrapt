@@ -121,6 +121,10 @@ pub(super) fn problems(manifest: &Manifest, d: &Describe) -> Vec<String> {
             found.push(format!("the kind of proposal {} is there twice", kind.kind));
         }
     }
+    let scopes = &manifest.permissions.scopes;
+    if !d.inbox_types.is_empty() && !scopes.iter().any(|s| s == "inbox:write") {
+        found.push("its Inbox items need the scope inbox:write".to_owned());
+    }
     let mut seen = BTreeSet::new();
     for item in &d.inbox_types {
         if !item.id.strip_prefix(&own).is_some_and(is_name) {

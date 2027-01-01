@@ -505,6 +505,7 @@ fn a_program_that_is_asked() {
 
 fn manifest(m: &mut Value) {
     let p = &mut m["permissions"];
+    p["scopes"] = json!(["counters:read", "counters:write", "inbox:write"]);
     p["review_handlers"] = json!([MAKE]);
     p["jobs"] = json!([LONG.kind]);
     p["events_publish"] = json!([]);
@@ -884,12 +885,18 @@ async fn a_contract_is_answered_by_the_plugin_that_provides_it() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_program_takes_no_kind_and_no_type_of_others() {
+    fn without_the_inbox(m: &mut Value) {
+        manifest(m);
+        m["permissions"]["scopes"] = json!(["counters:read", "counters:write"]);
+    }
     let mut world = World::new().await;
     let shared = tempfile::tempdir().unwrap();
-    for (n, takes, words) in [
-        (0, "kind", "the kind of proposal notes.make"),
-        (1, "more", "the kind of proposal counters.more"),
-        (2, "type", "the type of Inbox item notes.low"),
+    let whole = manifest as fn(&mut Value);
+    for (n, takes, words, manifest) in [
+        (0, "kind", "the kind of proposal notes.make", whole),
+        (1, "more", "the kind of proposal counters.more", whole),
+        (2, "type", "the type of Inbox item notes.low", whole),
+        (3, "", "need the scope inbox:write", without_the_inbox),
     ] {
         let number = format!("1.0.{n}");
         world
