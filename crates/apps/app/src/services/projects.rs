@@ -15,18 +15,20 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use wrapt_core::Ctx;
+use wrapt_core::id::UserId;
 use wrapt_db::Db;
 use wrapt_events::Events;
 use wrapt_graph::Graph;
 use wrapt_identity::Identity;
 use wrapt_jobs::{JobCtx, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule};
 use wrapt_projects::{
-    AutoActivation, CurrencyInit, IdentityUsers, LatePrincipalCache, Projects, ProjectsConfig,
-    ProjectsDeps,
+    AutoActivation, CurrencyInit, IdentityUsers, LatePrincipalCache, PrincipalCache, Projects,
+    ProjectsConfig, ProjectsDeps,
 };
 use wrapt_projects_api::{
     CurrencyGuards, FirstProjectCurrencySource, ModuleAdoption, PLATFORM_TABLES, PlatformReadiness,
 };
+use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
 use wrapt_settings::Settings;
 
 use crate::{AppBuilder, Platform};
@@ -137,6 +139,25 @@ fn config() -> ProjectsConfig {
     }
 }
 
+/// What this process knows about people: the cached rights, and the open sockets that were let in
+/// with them. Both hear of a changed membership and of a module that is switched in a project.
+struct KnownPeople {
+    identity: Identity,
+    recheck: RecheckBus,
+}
+
+impl PrincipalCache for KnownPeople {
+    fn evict_user(&self, user: UserId) {
+        self.identity.evict_projects_for(user);
+        self.recheck.notify(RecheckTarget::User(user.as_uuid()));
+    }
+
+    fn evict_all(&self) {
+        self.identity.evict_projects_all();
+        self.recheck.notify(RecheckTarget::All);
+    }
+}
+
 /// Builds the registry, binds identity to its evictions and registers it as identity's projects
 /// provider and as the rollout gate's readiness reporter.
 #[allow(clippy::too_many_arguments)]
@@ -147,6 +168,7 @@ pub(crate) fn build(
     events: Events,
     settings: Settings,
     identity: &Identity,
+    recheck: RecheckBus,
     graph: Graph,
     registration: Registration,
 ) -> Projects {
@@ -155,7 +177,10 @@ pub(crate) fn build(
     let clock_for_roles = clock.clone();
     #[cfg(feature = "bundled-plugins")]
     let clock_for_guards = clock.clone();
-    cache.bind(Arc::new(identity.clone()));
+    cache.bind(Arc::new(KnownPeople {
+        identity: identity.clone(),
+        recheck,
+    }));
     let projects = Projects::new(
         ProjectsDeps {
             db: db.clone(),

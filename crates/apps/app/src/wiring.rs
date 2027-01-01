@@ -243,7 +243,8 @@ pub struct Platform {
     /// The attachment policies the modules registered (`AppBuilder::attachment_policy`).
     pub attachment_policies: Arc<AttachmentPolicies>,
     /// Asks the sockets of a user to re-authenticate now: the server's realtime identity hook
-    /// sends on it for `identity.*` feed items (plan WK2a D24). Shared by every clone.
+    /// sends on it for `identity.*` feed items (plan WK2a D24), and the projects registry when a
+    /// membership changes or a module is switched in a project. Shared by every clone.
     pub user_recheck: wrapt_realtime::handshake::RecheckBus,
     /// The egress directory: the composite of every provider registered with
     /// `AppBuilder::egress_directory` (empty when none is). The internal sandbox routes and, in a
@@ -1154,6 +1155,7 @@ async fn compose(
         http: &http,
     })?;
     // The projects registry: identity's provider (until now every principal was `Unscoped`).
+    let user_recheck = wrapt_realtime::handshake::RecheckBus::new();
     let projects = services::projects::build(
         &db,
         lookup_db.clone(),
@@ -1161,6 +1163,7 @@ async fn compose(
         events.clone(),
         settings.clone(),
         &identity,
+        user_recheck.clone(),
         graph.clone(),
         projects_registration,
     );
@@ -1277,7 +1280,7 @@ async fn compose(
             built_in: attachment_policies,
             installed: std::sync::OnceLock::new(),
         }),
-        user_recheck: wrapt_realtime::handshake::RecheckBus::new(),
+        user_recheck,
         egress,
         loops,
         analytics,

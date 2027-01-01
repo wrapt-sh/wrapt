@@ -380,9 +380,9 @@ async fn an_update_that_fails_loses_no_word() {
     back(&world, Who::Maya, &mut maya).await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn whoever_loses_access_loses_the_open_note() {
-    let world = World::with_plugin().await;
+/// A counter in the project Halcyon, of which Tom is a member: the path of its members, his id and
+/// the note.
+async fn a_note_in_a_project(world: &World) -> (&'static str, Uuid, Uuid) {
     let platform = &world.app().platform;
     let isolation = wrapt_settings::GuardedWrite::for_key("projects.isolation").unwrap();
     let cx = world.maya();
@@ -396,9 +396,19 @@ async fn whoever_loses_access_loses_the_open_note() {
     world.post(members, json!({"user_id": tom})).await;
     let counter = json!({"name": "Cups of tea", "project_id": project["id"]});
     let counter = world.post("/counters", counter).await;
-    let key = counter["key"].as_str().unwrap();
-    let note = id_of(&world, key).await;
-    let other = json!({"name": "Cups of coffee", "project_id": project["id"]});
+    let note = id_of(world, counter["key"].as_str().unwrap()).await;
+    (members, tom, note)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_loses_access_loses_the_open_note() {
+    let world = World::with_plugin().await;
+    let (members, tom, note) = a_note_in_a_project(&world).await;
+    let of_note = format!("SELECT key FROM counters.counter WHERE id = '{note}'");
+    let key: String = world.one(&of_note).await;
+    let project = format!("SELECT project_id FROM counters.counter WHERE id = '{note}'");
+    let project: Uuid = world.one(&project).await;
+    let other = json!({"name": "Cups of coffee", "project_id": project});
     let other = world.post("/counters", other).await;
     let other = id_of(&world, other["key"].as_str().unwrap()).await;
 
@@ -442,7 +452,7 @@ async fn whoever_loses_access_loses_the_open_note() {
             let (_, seen) = world
                 .call_as(Who::Tom, Method::GET, "/counters", Value::Null)
                 .await;
-            seen.to_string().contains(key).then_some(())
+            seen.to_string().contains(&key).then_some(())
         })
         .await;
     let mut by_tom = page(&world, Who::Tom, note).await;
@@ -473,6 +483,26 @@ async fn whoever_loses_access_loses_the_open_note() {
     assert_eq!(again.err(), Some(401));
     maya.insert(0, "still here ").await;
     maya.await_saved().await;
+}
+
+/// The project says so at once; nobody waits until the page asks again by itself, every ten seconds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_hears_soon_that_its_project_is_closed_to_it() {
+    let world = World::with_plugin().await;
+    let (members, tom, note) = a_note_in_a_project(&world).await;
+    let soon = Duration::from_secs(4);
+    let mut by_tom = page(&world, Who::Tom, note).await;
+    let member = format!("{members}/{tom}");
+    let (status, gone) = world.call(Method::DELETE, &member, Value::Null).await;
+    assert_eq!(status, 204, "{gone}");
+    by_tom.until(soon, |p| p.closed.is_some()).await;
+    assert_eq!(by_tom.closed.as_deref(), Some("removed"));
+
+    let mut maya = page(&world, Who::Maya, note).await;
+    let off = format!("/projects/halcyon/modules/{ID}:disable");
+    world.post(&off, json!({})).await;
+    maya.until(soon, |p| p.closed.is_some()).await;
+    assert_eq!(maya.closed.as_deref(), Some("removed"));
 }
 
 /// What the page of the account does.
