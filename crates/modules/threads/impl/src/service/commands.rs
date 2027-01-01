@@ -1,6 +1,7 @@
 //! Suspend, resume, finish, retry and stop (plan D2, D11, D13).
 
 use serde_json::json;
+use uuid::Uuid;
 use wrapt_core::{Ctx, Version};
 use wrapt_db::Tx;
 use wrapt_events::{AuditCategory, AuditDraft, AuditOutcome, audit};
@@ -13,6 +14,7 @@ use super::transition::Extra;
 use super::{Failure, Service, invalid};
 use crate::admission::Admission;
 use crate::lifecycle::Input;
+use crate::repo::ThreadRow;
 
 impl Service {
     pub(crate) async fn suspend_in(
@@ -69,43 +71,8 @@ impl Service {
             ..Extra::default()
         };
         if row.status == ThreadStatus::Suspended {
-            crate::kill::ensure_not_frozen(tx, row.owner_id).await?;
-            match self.admit_row(tx, cx, &row).await? {
-                Admission::Admitted(_) => {
-                    let applied = self
-                        .transition(tx, cx, &mut row, Input::ResumeRequested, &extra)
-                        .await?;
-                    if applied.changed {
-                        self.emit(
-                            tx,
-                            &row,
-                            "threads.thread.resumed",
-                            &ThreadResumedV1 {
-                                by: cx.principal().user_id.as_uuid(),
-                            },
-                        )
-                        .await?;
-                    }
-                }
-                Admission::NoSlot
-                | Admission::NoSeat
-                | Admission::RunnerOffline { .. }
-                | Admission::RunnerNotAllowed { .. }
-                | Admission::RunnerBusy { .. }
-                | Admission::RunnerUnavailable { .. }
-                | Admission::LocalModelElsewhere { .. } => {
-                    self.transition(tx, cx, &mut row, Input::ResumeQueued, &extra)
-                        .await?;
-                    let position = crate::view::queue_position(tx, &row).await?.unwrap_or(1);
-                    self.emit(
-                        tx,
-                        &row,
-                        "threads.thread.queued",
-                        &wrapt_threads_api::ThreadQueuedV1 { position },
-                    )
-                    .await?;
-                }
-            }
+            self.resume_suspended(tx, cx, &mut row, cx.principal().user_id.as_uuid())
+                .await?;
         } else if row.status == ThreadStatus::Done && self.kept_workspace(tx, row.id).await? {
             // Reopen a finished thread that kept its workspace (a runner without snapshots).
             crate::kill::ensure_not_frozen(tx, row.owner_id).await?;
@@ -140,6 +107,51 @@ impl Service {
                 .await?;
         }
         self.detail(tx, cx, &row).await
+    }
+
+    /// Resumes a suspended thread through admission, or queues it, as `by` asked.
+    pub(crate) async fn resume_suspended(
+        &self,
+        tx: &mut Tx,
+        cx: &Ctx,
+        row: &mut ThreadRow,
+        by: Uuid,
+    ) -> Result<(), Failure> {
+        let extra = Extra {
+            reason: "resumed",
+            ..Extra::default()
+        };
+        crate::kill::ensure_not_frozen(tx, row.owner_id).await?;
+        match self.admit_row(tx, cx, row).await? {
+            Admission::Admitted(_) => {
+                let applied = self
+                    .transition(tx, cx, row, Input::ResumeRequested, &extra)
+                    .await?;
+                if applied.changed {
+                    self.emit(tx, row, "threads.thread.resumed", &ThreadResumedV1 { by })
+                        .await?;
+                }
+            }
+            Admission::NoSlot
+            | Admission::NoSeat
+            | Admission::RunnerOffline { .. }
+            | Admission::RunnerNotAllowed { .. }
+            | Admission::RunnerBusy { .. }
+            | Admission::RunnerUnavailable { .. }
+            | Admission::LocalModelElsewhere { .. } => {
+                self.transition(tx, cx, row, Input::ResumeQueued, &extra)
+                    .await?;
+                let position = crate::view::queue_position(tx, row).await?.unwrap_or(1);
+                self.emit(
+                    tx,
+                    row,
+                    "threads.thread.queued",
+                    &wrapt_threads_api::ThreadQueuedV1 { position },
+                )
+                .await?;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) async fn finish_in(

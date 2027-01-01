@@ -443,6 +443,17 @@ impl Plugins {
         }
     }
 
+    /// Adds what is known about the plugin's program to the answer of a change that is done. That
+    /// it cannot be read does not make the change fail.
+    pub(crate) async fn add_program(&self, cx: &Ctx, plugin: &mut PluginView) {
+        if plugin.tier == "process" {
+            match self.get(cx, &plugin.id).await {
+                Ok(now) => plugin.program = now.program,
+                Err(e) => tracing::warn!(plugin = plugin.id, error = %e, "the program is unknown"),
+            }
+        }
+    }
+
     pub(crate) fn view(catalog: &PluginCatalog, row: &PluginRow) -> PluginView {
         let entry = catalog.entry(&row.id);
         PluginView {
@@ -535,12 +546,16 @@ impl Plugins {
             {
                 // Already there: nothing changes, nothing is audited.
                 tx.rollback().await.map_err(|e| db(&e))?;
-                return Ok(Self::view(&catalog, &row));
+                let mut view = Self::view(&catalog, &row);
+                self.add_program(cx, &mut view).await;
+                return Ok(view);
             }
             (Action::Disable, PluginState::Disabled)
             | (Action::Remove, PluginState::Maintenance) => {
                 tx.rollback().await.map_err(|e| db(&e))?;
-                return Ok(Self::view(&catalog, &row));
+                let mut view = Self::view(&catalog, &row);
+                self.add_program(cx, &mut view).await;
+                return Ok(view);
             }
             (Action::Disable, PluginState::Maintenance) => {
                 return Err(PluginsError::InvalidState("maintenance"));
@@ -773,6 +788,7 @@ impl Plugins {
         for changed in moved.iter().filter(|r| r.tier == "content") {
             self.notify_content(cx, &changed.id).await;
         }
+        self.add_program(cx, &mut view).await;
         Ok(view)
     }
 

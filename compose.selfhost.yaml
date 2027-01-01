@@ -28,6 +28,9 @@ services:
     image: postgres:17.11
     init: true
     restart: unless-stopped
+    # The server takes up to 44 connections and every plugin that is a program up to 8 more; the
+    # default is 100. A changed command makes the container new; the postgres-data volume stays.
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_USER: ${WRAPT_PG_USER:-${WORKPLACE_PG_USER:-workplace}}
       POSTGRES_PASSWORD: ${WRAPT_PG_PASSWORD:-${WORKPLACE_PG_PASSWORD:-}}

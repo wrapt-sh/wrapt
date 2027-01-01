@@ -40,6 +40,9 @@ async fn it_is_installed_after_approval_and_everything_it_brings_works() {
 
     let (status, installed) = world.install("1.0.0").await;
     assert_eq!(status, 200, "{installed}\n{}", world.log());
+    // The answer already knows the program.
+    let program = json!({"state": "running", "version": "1.0.0"});
+    assert_eq!(installed["plugin"]["program"], program, "{installed}");
     world.running().await;
     let plugin = world.plugin().await;
     assert_eq!(plugin["state"], "enabled", "{plugin}");

@@ -95,9 +95,7 @@ Without Claude: put `--without-claude` at the end of the command. Threads with C
 
 **The port.** If `ufw` is active, the command opens port 8097 in it, for every address. In a firewall of your provider, open the port yourself, and only for the server that Wrapt runs on.
 
-**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay, and a new thread starts when the time is over.
-
-After a restart of the machine, a message that you sent in that time may get no answer. Send it again.
+**After a restart** of the machine, of Docker or of the runner, agents answer again only after about 18 minutes. Wrapt shows the runner as online in that time. Threads and their files stay. A message that you send in that time waits for the agent, and a new thread starts when the time is over.
 
 **Updates.** `wrapt server upgrade` does not touch the runner. When the release notes say that there is a new runner or a new thread image, copy the command from _Add a machine_ again and run it on the runner's machine; you do not pair it again. New threads get the new image, running ones keep theirs. For a new runner, also run `sudo systemctl restart wrapt-runner`.
 
@@ -229,6 +227,8 @@ Their passwords are `WRAPT_PG_APP_PASSWORD` and `WRAPT_PG_MIGRATOR_PASSWORD` in 
 **An existing instance keeps working unchanged until you run `wrapt server upgrade`.** `wrapt server up` never touches the saved Compose file of such an instance and adds no keys. The upgrade generates the two passwords, saves the old file as `compose.selfhost.yaml.before-roles` and writes this release's file in its place (if you edited the old file, apply your edits to the new one), recreates only the `postgres` container, creates and checks the logins, then restarts the server on them. Objects stay as they are: `harness_migrator` already owned them. If creating or checking the logins fails, the upgrade stops before the server restarts and prints the restore steps.
 
 **Going back to the superuser.** Nothing is removed from the database. Copy `compose.selfhost.yaml.before-roles` over `compose.selfhost.yaml`, run `wrapt server up`; optionally, as the superuser, `ALTER ROLE harness_app NOLOGIN` and `ALTER ROLE harness_migrator NOLOGIN`.
+
+**How many connections.** The server takes up to 44 connections, and every plugin that is a program of its own up to 8 more. The Postgres that Wrapt brings allows 300, with Docker and without. Postgres itself allows 100, so with your own Postgres set `max_connections` to 300. When no connection is free, a plugin does not start, and Admin → Plugins says so. `wrapt server upgrade` keeps a Compose file that already has the two logins: if yours has no `max_connections`, add `command: ["postgres", "-c", "max_connections=300"]` to the service `postgres` and run `wrapt server up`. That makes the container new and keeps the data.
 
 ## Backup
 

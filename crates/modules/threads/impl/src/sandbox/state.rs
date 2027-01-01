@@ -116,6 +116,10 @@ pub async fn report_state(
     .await
     .map_err(ThreadsError::from)?;
     crate::chat::publish(deps, &after.appended).await;
+    // A thread that woke up needs its grant before it starts; the reconcile job repeats this.
+    if let Err(error) = crate::grants::settle(deps).await {
+        tracing::warn!(%error, "settling agent grants failed");
+    }
     if let Some(key) = after.scrubbed {
         // The old credentials are gone from the machine: a waiting handover finishes now.
         crate::handover::complete_scrubbing(deps, &key).await?;
@@ -335,6 +339,9 @@ async fn apply_state(
                 keep,
             )
             .await?;
+            if !keep {
+                service.set_wakes(tx, row.id, true).await?;
+            }
         }
         Meaning::Terminated => {
             let keep = matches!(
@@ -523,6 +530,8 @@ async fn apply_state(
             .await?;
         // The machine is detached: its slot (and seat) are free for the queue.
         crate::pool::jobs::nudge_dispatch(&service.deps, tx).await?;
+        // Nobody asked for this stop, or only the idle rule did, and a message waits: resume.
+        service.wake_for_messages(tx, cx, &mut row).await?;
         Some(row.key())
     } else {
         None
