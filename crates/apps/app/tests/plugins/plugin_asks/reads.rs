@@ -291,6 +291,55 @@ async fn titles_are_those_that_the_caller_sees() {
     assert!(!found.contains(&w.there.to_string()), "{found}");
 }
 
+#[tokio::test]
+async fn a_hidden_record_is_the_same_answer_as_none() {
+    let w = World::new().await;
+    let program = Program::new(&w.api, ALL, &[]);
+    let tom = w.cx(TOM).await;
+    let (there, closed) = (
+        w.task("There", "there").await.0,
+        w.note("Plans", "here").await.0,
+    );
+    // A contact that everybody may know of and only some may read.
+    sqlx::query(
+        "INSERT INTO graph.entity (id, prefix, number, module, entity_type, title, visibility, \
+           data_class) \
+         VALUES ($1, 'T', 901, 'tasks', 'task', 'For some', 'org', 'crm.pii')",
+    )
+    .bind(uuid::Uuid::now_v7())
+    .execute(w.api.t.test.admin())
+    .await
+    .unwrap();
+    let refs = [there.as_str(), closed.as_str(), "T-999", "N-999", "T-901"];
+    let ask = async |who: Who<'_>| -> Vec<Value> {
+        let found = program.ok(who, "records/resolve", json!({"refs": refs}));
+        let mut found = found.await.as_array().unwrap().clone();
+        for (record, asked) in found.iter_mut().zip(refs) {
+            assert_eq!(record["reference"], asked);
+            record.as_object_mut().unwrap().remove("reference");
+        }
+        found
+    };
+    // Tom is not in the project, and the plugin has no permission for notes.
+    let found = ask(Who::Named(&tom)).await;
+    assert_eq!(found[2]["state"], "unavailable");
+    for hidden in [0, 1, 3] {
+        assert_eq!(found[hidden], found[2], "{}", refs[hidden]);
+    }
+    for who in [Who::Named(&tom), Who::Asking(&tom), Who::Itself] {
+        let known = ask(who).await.pop().unwrap();
+        assert_eq!(known["state"], "restricted");
+        assert!(known["title"].is_null() && known["id"].is_null(), "{known}");
+    }
+
+    let many =
+        |count: u32| json!({"refs": (1..=count).map(|n| format!("T-{n}")).collect::<Vec<_>>()});
+    let found = program.ok(Who::Itself, "records/resolve", many(500)).await;
+    assert_eq!(found.as_array().unwrap().len(), 500);
+    let refused = program.error(Who::Itself, "records/resolve", many(501));
+    assert!(refused.await.contains("too_many"));
+}
+
 /// The connection that the configuration names.
 pub(super) async fn connect(api: &Api) {
     let cx = wrapt_core::Ctx::system("test", api.t.clock.clone());
