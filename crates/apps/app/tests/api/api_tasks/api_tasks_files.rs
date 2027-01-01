@@ -3,6 +3,7 @@ use crate::support::{
     MAYA, TOM, TestApp, authenticate, body_json, build_on, build_with_files, config,
     grant_platform_roles, http_app, load_fixture_people, send, sign_in,
 };
+use crate::tasks_form::{self, Tasks};
 use axum::{
     body::Body,
     http::{Request, header},
@@ -13,7 +14,6 @@ use wrapt_app::ProcessRole;
 use wrapt_core::id::UserId;
 use wrapt_files::{FilesConfig, ObjectStore, testing::GarageStore};
 use wrapt_http::HttpApp;
-use wrapt_testkit::TestDb;
 struct Browser {
     cookie: String,
     csrf: String,
@@ -24,7 +24,7 @@ async fn browser(t: &TestApp, app: &HttpApp, user: UserId) -> Browser {
     Browser { cookie, csrf }
 }
 async fn call(
-    t: &TestApp,
+    (t, tasks): (&TestApp, &Tasks),
     app: &HttpApp,
     br: &Browser,
     method: &str,
@@ -61,7 +61,7 @@ async fn call(
         path
     };
     if !body.is_null() {
-        crate::support::spec::Spec::new(&wrapt_app::http::document(&t.app).unwrap()).check(
+        crate::support::spec::Spec::new(&tasks.document(t)).check(
             method,
             template,
             status,
@@ -83,11 +83,46 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
         return;
     };
     garage.bucket("files").await;
-    let test = TestDb::new().await.unwrap();
+    let test = tasks_form::database().await;
     grant_platform_roles(&test).await;
     let cfg = config(&test, &[]);
     let store: Arc<dyn ObjectStore> = garage.store.clone();
     let t = build_with_files(test, cfg, Some((store, FilesConfig::new(garage.prefix)))).await;
+    a_file_comes_and_goes(t).await;
+}
+/// As on a server without S3.
+#[tokio::test]
+async fn task_attachments_work_with_files_in_a_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let listen = crate::support::realtime::free_addr();
+    let test = tasks_form::database().await;
+    grant_platform_roles(&test).await;
+    let cfg = config(
+        &test,
+        &[
+            ("WRAPT__FILES__BACKEND", "local"),
+            ("WRAPT__FILES__LOCAL__DIR", dir.path().to_str().unwrap()),
+            ("WRAPT__FILES__LOCAL__BLOB_LISTEN", &listen.to_string()),
+            (
+                "WRAPT__FILES__LOCAL__BLOB_ORIGIN",
+                &format!("http://{listen}"),
+            ),
+        ],
+    );
+    let t = build_on(test, cfg, ProcessRole::Server, vec![]).await;
+    let platform = &t.app.platform;
+    let blob = platform.files.local_blob.clone().unwrap();
+    let blobs = wrapt_files::blob_router(
+        blob.store,
+        platform.clock.clone(),
+        Some(platform.files_deps()),
+    );
+    let listener = tokio::net::TcpListener::bind(listen).await.unwrap();
+    let served = tokio::spawn(async move { axum::serve(listener, blobs).await });
+    a_file_comes_and_goes(t).await;
+    served.abort();
+}
+async fn a_file_comes_and_goes(t: TestApp) {
     let cx = wrapt_core::Ctx::system("tasks.files.tests", t.clock.clone());
     t.app
         .platform
@@ -96,11 +131,12 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
         .await
         .unwrap();
     load_fixture_people(&t).await;
+    let tasks = Tasks::start(&t).await;
     let app = http_app(&t);
     let maya = browser(&t, &app, MAYA).await;
     let tom = browser(&t, &app, TOM).await;
     let (status, task) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "POST",
@@ -112,7 +148,7 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
     let owner = task["key"].as_str().unwrap();
     let data = b"Fictional task attachment.\n";
     let (status, ticket) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "POST",
@@ -139,7 +175,7 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
         put.text().await.unwrap()
     );
     let (status, file) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "POST",
@@ -149,7 +185,7 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
     .await;
     assert_eq!(status, 200, "{file}");
     let task_path = format!("/api/v1/tasks/{owner}");
-    let (status, listed) = call(&t, &app, &maya, "GET", &task_path, Value::Null).await;
+    let (status, listed) = call((&t, &tasks), &app, &maya, "GET", &task_path, Value::Null).await;
     assert_eq!(status, 200, "{listed}");
     assert_eq!(
         listed["version"], task["version"],
@@ -163,11 +199,22 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
             "content_url":format!("/api/v1/files/{id}/content"),
         }])
     );
-    let (status, denied) = call(&t, &app, &tom, "GET", &task_path, Value::Null).await;
+    let content = format!("/api/v1/files/{id}/content");
+    let read = async |br: &Browser| {
+        let request = Request::get(&content).header(header::COOKIE, &br.cookie);
+        send(&app, request.body(Body::empty()).unwrap(), None).await
+    };
+    let found = read(&maya).await;
+    assert_eq!(found.status(), 302);
+    let address = found.headers()[header::LOCATION].to_str().unwrap();
+    let got = reqwest::get(address).await.unwrap();
+    assert_eq!(got.bytes().await.unwrap().as_ref(), data);
+    assert_eq!(read(&tom).await.status(), 404);
+    let (status, denied) = call((&t, &tasks), &app, &tom, "GET", &task_path, Value::Null).await;
     assert_eq!(status, 404, "{denied}");
     assert_eq!(denied["code"], "not_found");
     let (status, removed) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "DELETE",
@@ -176,14 +223,14 @@ async fn task_attachments_list_uploaded_files_remove_deleted_files_and_preserve_
     )
     .await;
     assert_eq!(status, 204, "{removed}");
-    let (status, listed) = call(&t, &app, &maya, "GET", &task_path, Value::Null).await;
+    let (status, listed) = call((&t, &tasks), &app, &maya, "GET", &task_path, Value::Null).await;
     assert_eq!(status, 200, "{listed}");
     assert_eq!(listed["attachments"], json!([]));
     assert_eq!(listed["version"], task["version"]);
 }
 #[tokio::test]
 async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks_refuse() {
-    let test = TestDb::new().await.unwrap();
+    let test = tasks_form::database().await;
     grant_platform_roles(&test).await;
     let mut cfg = config(&test, &[]);
     let mut files = FilesConfig::new("fictional-tasks-test");
@@ -200,11 +247,12 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
         .await
         .unwrap();
     load_fixture_people(&t).await;
+    let tasks = Tasks::start(&t).await;
     let app = http_app(&t);
     let maya = browser(&t, &app, MAYA).await;
     let tom = browser(&t, &app, TOM).await;
     let (status, task) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "POST",
@@ -216,7 +264,7 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
     assert_eq!(task["key"], "T-1");
     let upload = |owner: &str| json!({"filename":"fictional.png","content_type":"image/png","size":64,"purpose":"attachment","owner_ref":owner});
     let (status, body) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &tom,
         "POST",
@@ -227,7 +275,7 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
     assert_eq!(status, 201, "{body}");
     assert_eq!(body["mode"], "single");
     assert!(body["upload_id"].is_string());
-    let spec = crate::support::spec::Spec::new(&wrapt_app::http::document(&t.app).unwrap());
+    let spec = crate::support::spec::Spec::new(&tasks.document(&t));
     spec.check(
         "POST",
         "/api/v1/files/uploads",
@@ -236,7 +284,7 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
         &body,
     );
     let (status, body) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "POST",
@@ -247,7 +295,7 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
     assert_eq!(status, 201, "{body}");
     assert_eq!(body["key"], "T-2");
     let (status, body) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &tom,
         "POST",
@@ -258,7 +306,7 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
     assert_eq!(status, 404, "{body}");
     assert_eq!(body["code"], "not_found");
     let (status, body) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &maya,
         "PATCH",
@@ -267,9 +315,9 @@ async fn member_registers_task_upload_unreadable_owner_is_404_and_disabled_tasks
     )
     .await;
     assert_eq!(status, 200, "{body}");
-    t.app.platform.settings.load().await.unwrap();
+    tasks.knows_the_settings(&t).await;
     let (status, body) = call(
-        &t,
+        (&t, &tasks),
         &app,
         &tom,
         "POST",

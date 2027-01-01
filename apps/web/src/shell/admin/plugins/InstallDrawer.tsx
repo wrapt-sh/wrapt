@@ -13,6 +13,7 @@ import { Facts, Field, SystemDrawer } from '../system/shared';
 import { marketplaceErrorMessage, type MarketplaceErrorMessage } from './marketplace-errors';
 import {
   dependencyLine,
+  firstChoice,
   hasInstalled,
   permissionSections,
   readsInBackground,
@@ -218,7 +219,7 @@ function PlanBody({
         </CheckRow>
       ) : (
         <Note>
-          No new permissions. This instance installs upgrades that add nothing without asking again.
+          No new permissions. This instance installs updates that add nothing without asking again.
         </Note>
       )}
     </>
@@ -245,7 +246,7 @@ export function InstallDrawer({
   const write = useWriteState();
   const upgrade = hasInstalled(plugin);
   const latest = plugin.latest_version ?? null;
-  const [version, setVersion] = useState(latest ?? plugin.versions[0]?.version ?? '');
+  const [version, setVersion] = useState(firstChoice(plugin) ?? '');
   // The digest of the plan the admin ticked: a replacement plan with another digest is not approved.
   const [reviewedDigest, setReviewedDigest] = useState<string | null>(null);
   const [error, setError] = useState<MarketplaceErrorMessage | null>(null);
@@ -274,7 +275,7 @@ export function InstallDrawer({
     },
   });
 
-  const verb = upgrade ? 'Upgrade' : 'Install';
+  const verb = upgrade ? 'Update' : 'Install';
   // The plan carries the manifest's display name; the catalog's is the label until it loads.
   const name = planned?.name ?? plugin.name;
   const native = planned?.outcome === 'needs_admin_build';
@@ -296,7 +297,7 @@ export function InstallDrawer({
             notify({ title: `Build request recorded for ${name} ${version}` });
             return;
           }
-          notify({ title: `${name} ${version} is ${upgrade ? 'upgraded' : 'installed'}` });
+          notify({ title: `${name} ${version} is ${upgrade ? 'updated' : 'installed'}` });
           onClose();
         },
         onError: (e) => {
@@ -344,6 +345,11 @@ export function InstallDrawer({
                 setError(null);
               }}
             >
+              {version === '' && (
+                <option value="" disabled>
+                  Choose a version
+                </option>
+              )}
               {plugin.versions.map((v) => (
                 <option key={v.version} value={v.version}>
                   {versionOptionLabel(v, latest)}
@@ -380,7 +386,11 @@ export function InstallDrawer({
           }
           onClick={run}
         >
-          {native ? 'Record build request' : `${verb} ${version}`}
+          {native
+            ? 'Record build request'
+            : version === ''
+              ? verb
+              : `${upgrade ? 'Update to' : 'Install'} ${version}`}
         </Button>
         <Button onClick={onClose}>{built === null ? 'Cancel' : 'Close'}</Button>
       </div>

@@ -14,7 +14,7 @@ pub struct Spec {
 
 impl Spec {
     /// Wraps the document produced by `openapi::document` and friends.
-    pub fn new(doc: &utoipa::openapi::OpenApi) -> Self {
+    pub fn new(doc: &impl serde::Serialize) -> Self {
         Self {
             doc: serde_json::to_value(doc).unwrap(),
         }

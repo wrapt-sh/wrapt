@@ -13,12 +13,14 @@ mod http_market;
 mod http_service;
 mod install;
 mod marketplace;
+mod official;
 mod policy;
 mod privacy;
 mod process;
 mod repo;
 mod service;
 mod service_tier;
+mod updates;
 
 use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
@@ -26,6 +28,7 @@ use wrapt_db::migrate::MigratorSpec;
 pub use catalog::{CatalogEntry, PluginCatalog};
 pub use http::routes;
 pub use http_service::service_routes;
+pub use official::{OFFICIAL_MARKETPLACE, official_marketplace};
 pub use policy::{DEFAULT_STORE_DIR, PluginsPolicy, StaticPolicy};
 pub use privacy::{PluginsPrivacy, privacy_entry};
 pub use process::{
@@ -43,6 +46,9 @@ pub use service_tier::{
     WebhookAccess, WebhooksDisabledV1, module_events, retry_delay_secs, service_tool_handler,
     webhook_consumer,
 };
+
+pub use updates::ChecksReport;
+pub use wrapt_plugin_sdk::official::{Checkpoint, OfficialMarketplace};
 
 /// The schema this crate owns.
 pub const SCHEMA: Schema = Schema::new("plugins");

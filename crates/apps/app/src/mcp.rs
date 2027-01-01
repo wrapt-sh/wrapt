@@ -95,7 +95,7 @@ impl wrapt_mcp_api::ProxyToolSource for PluginTools {
         };
         let mut tools = wrapt_mcp_api::ProxyToolSource::tools(plugins, cx).await;
         if let Some(programs) = plugins.process_plugins() {
-            tools.extend(wrapt_plugins::ProcessTools(programs.clone()).tools());
+            tools.extend(wrapt_plugins::ProcessTools(programs.clone()).tools().await);
         }
         tools
     }

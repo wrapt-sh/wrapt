@@ -21,7 +21,7 @@ use sqlx::Row;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_db::Tx;
-use wrapt_directory_api::{DirectoryReads, EntityKind, MergeMirror, MergeWatermark};
+use wrapt_directory_api::{DirectoryError, DirectoryReads, MergeMirror, MergeWatermark};
 use wrapt_jobs::{JobCtx, JobError, JobHandler, JobSpec, Misfire, Overlap, StaticSchedule};
 
 use crate::SCHEMA;
@@ -114,11 +114,12 @@ impl DirectoryMergedReconciler {
         let mut progress = DirectoryMergedProgress::default();
         let mut after = self.watermark(cx).await?;
         loop {
-            let page = self
-                .reads
-                .merges_since(cx, after, limit)
-                .await
-                .map_err(failed)?;
+            let page = match self.reads.merges_since(cx, after, limit).await {
+                Ok(page) => page,
+                // The plugin with the contacts is not there or off: the next run asks again.
+                Err(DirectoryError::Unavailable) => return Ok(progress),
+                Err(error) => return Err(failed(error)),
+            };
             let Some(last) = page.last().map(MergeMirror::watermark) else {
                 return Ok(progress);
             };
@@ -132,35 +133,6 @@ impl DirectoryMergedReconciler {
         }
     }
 
-    /// The keys of the two records of a merge, from their numbers in the Directory.
-    async fn keys(
-        &self,
-        cx: &Ctx,
-        merge: &MergeMirror,
-    ) -> Result<Option<(String, String)>, String> {
-        let ids = [merge.from_id, merge.into_id];
-        let keys: Vec<(Uuid, String)> = match merge.entity {
-            EntityKind::Person => self
-                .reads
-                .people(cx, &ids)
-                .await
-                .map_err(failed)?
-                .iter()
-                .map(|p| (p.row.id, format!("P-{}", p.row.number)))
-                .collect(),
-            EntityKind::Organization => self
-                .reads
-                .organizations(cx, &ids)
-                .await
-                .map_err(failed)?
-                .iter()
-                .map(|o| (o.row.id, format!("C-{}", o.row.number)))
-                .collect(),
-        };
-        let key = |id: Uuid| keys.iter().find(|(i, _)| *i == id).map(|(_, k)| k.clone());
-        Ok(key(merge.from_id).zip(key(merge.into_id)))
-    }
-
     /// One transaction: applies the moves of the merges of `page` and stores `last` as the
     /// watermark. A fence set by a purge in progress stops the run.
     async fn apply_page(
@@ -169,16 +141,14 @@ impl DirectoryMergedReconciler {
         page: &[MergeMirror],
         last: MergeWatermark,
     ) -> Result<u64, String> {
-        let mut merges = Vec::new();
-        for merge in page {
-            if let Some((from, into)) = self.keys(cx, merge).await? {
-                merges.push(Repoint {
-                    record: merge.id,
-                    fields: vec![(from, into)],
-                    sources: Vec::new(),
-                });
-            }
-        }
+        // A merge without keys is one that Tasks may not know more about.
+        let merges = page.iter().filter_map(|merge| {
+            Some(Repoint {
+                record: merge.id,
+                fields: vec![(merge.from_ref.clone()?, merge.into_ref.clone()?)],
+                sources: Vec::new(),
+            })
+        });
         let service = Service::new(self.deps.clone());
         let mut tx = match service.begin(cx).await {
             Ok(tx) => tx,
@@ -186,8 +156,8 @@ impl DirectoryMergedReconciler {
             Err(error) => return Err(failed(error)),
         };
         let mut applied = 0u64;
-        for merge in &merges {
-            let changed = apply_repoint(&service, &mut tx, cx, None, merge)
+        for merge in merges {
+            let changed = apply_repoint(&service, &mut tx, cx, None, &merge)
                 .await
                 .map_err(failed)?;
             applied += u64::from(changed > 0);

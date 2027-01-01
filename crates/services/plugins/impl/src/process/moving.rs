@@ -29,10 +29,11 @@ use wrapt_plugin_sdk::process::{MAX_ID_LEN, PROTOCOL, platform, platform_name};
 use super::area::{self, Area};
 use super::change::TAKEN_BACK;
 use super::keeper::Status;
+use super::problem::Problem;
 use super::store::{Folder, archive_in_store};
 use super::{Live, Programs};
 use crate::fetch;
-use crate::install::{FIRST_PARTY, pins, stored_entry};
+use crate::install::{FIRST_PARTY, pins};
 use crate::repo;
 use crate::service::Plugins;
 
@@ -120,21 +121,21 @@ struct Approved {
 }
 
 impl Approved {
-    async fn read(tx: &mut Tx, row: &Row) -> Result<Self, MoveProblem> {
+    async fn read(plugins: &Plugins, tx: &mut Tx, row: &Row) -> Result<Self, MoveProblem> {
         let manifest: Manifest = serde_json::from_value(row.manifest.clone())
             .map_err(|e| MoveProblem::failed(format!("the manifest of {}: {e}", row.id)))?;
         let market = repo::market(tx, &row.marketplace_id)
             .await
             .map_err(MoveProblem::failed)?;
-        let entry = market
+        let index = market.as_ref().and_then(|m| plugins.stored_index(m));
+        let plugin = index
             .as_ref()
-            .and_then(|market| stored_entry(market, &row.id))
-            .and_then(|plugin| {
-                plugin
-                    .versions
-                    .into_iter()
-                    .find(|v| v.version == manifest.plugin.version && pins(v, &row.sha256))
-            });
+            .and_then(|index| index.find(&row.id).ok().flatten());
+        let entry = plugin.and_then(|plugin| {
+            let approved =
+                |v: &&VersionEntry| v.version == manifest.plugin.version && pins(v, &row.sha256);
+            plugin.versions.iter().find(approved).cloned()
+        });
         Ok(Self {
             manifest,
             sha256: row.sha256.clone(),
@@ -162,19 +163,20 @@ async fn is_approved(
     hash: &str,
     manifest: &Manifest,
     first_party: bool,
-) -> Result<(), String> {
+) -> Result<(), Problem> {
     let (archive, hash, manifest) = (archive.to_owned(), hash.to_owned(), manifest.clone());
     let check = move || {
         let actual = package::sha256(&archive).map_err(|e| e.to_string())?;
         if actual != hash {
-            return Err("its hash is not the one that was approved".to_owned());
+            return Err("its hash is not the one that was approved".into());
         }
         let found = package::read_manifest(&archive, &Options { first_party })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| Problem::with("its manifest cannot be used", e))?;
         if found != manifest {
-            return Err("its manifest is not the one that was approved".to_owned());
+            return Err("its manifest is not the one that was approved".into());
         }
-        package::check_migrations(&archive, &manifest).map_err(|e| e.to_string())
+        package::check_migrations(&archive, &manifest)
+            .map_err(|e| Problem::with("its migrations cannot be used", e))
     };
     tokio::task::spawn_blocking(check)
         .await
@@ -218,7 +220,7 @@ impl Plugins {
         .map_err(MoveProblem::failed)?;
         let mut all = Vec::with_capacity(rows.len());
         for row in rows {
-            let approved = Approved::read(&mut tx, &row).await?;
+            let approved = Approved::read(self, &mut tx, &row).await?;
             all.push((row, approved));
         }
         let _ = tx.rollback().await;
@@ -264,7 +266,10 @@ impl Plugins {
             programs
                 .answers(&row.id, row.state == "enabled")
                 .await
-                .map_err(|problem| not_running(&approved.manifest.plugin.name, &problem))?;
+                .map_err(|problem| {
+                    let why = problem.for_administrators();
+                    not_running(&approved.manifest.plugin.name, &why)
+                })?;
         }
         Ok(())
     }
@@ -317,9 +322,8 @@ impl Plugins {
         if kept.is_file() {
             match is_approved(&kept, hash, manifest, *first_party).await {
                 Ok(()) => return Ok(kept),
-                // Why may quote the package, and the server's log takes only Wrapt's own words.
-                Err(_) => {
-                    tracing::warn!(plugin = row.id, "a kept package is fetched again");
+                Err(problem) => {
+                    tracing::warn!(plugin = row.id, %problem, "a kept package is fetched again");
                 }
             }
         }
@@ -332,7 +336,9 @@ impl Plugins {
             let archive = fetch::fetch_archive(entry, local, staging.path())
                 .await
                 .map_err(|e| e.to_string())?;
-            is_approved(&archive, hash, manifest, *first_party).await?;
+            is_approved(&archive, hash, manifest, *first_party)
+                .await
+                .map_err(|problem| problem.for_administrators())?;
             folder
                 .keep_archive(&archive, &row.version, platform)
                 .map_err(|e| e.to_string())
@@ -371,11 +377,16 @@ impl Plugins {
         let programs = self.programs().map_err(|e| e.to_string())?;
         let url = &programs.0.deps.migrator_url;
         drop_places(url, ids).await?;
-        let mut conn = area::admin(url).await?;
-        for id in ids {
-            programs.area(id).create_roles(&mut conn).await?;
-        }
-        Ok(())
+        let create = async {
+            let mut conn = area::admin(url).await?;
+            for id in ids {
+                programs.area(id).create_roles(&mut conn).await?;
+            }
+            Ok(())
+        };
+        create
+            .await
+            .map_err(|problem: Problem| problem.for_administrators())
     }
 
     /// Checks the package of a plugin whose rows have arrived against its approved version, and
@@ -418,7 +429,7 @@ impl Plugins {
             .ok_or_else(|| refused("its marketplace has none for this server".to_owned()))?;
         is_approved(archive, hash, manifest, *first_party)
             .await
-            .map_err(refused)?;
+            .map_err(|problem| refused(problem.for_administrators()))?;
         let folder = Folder::of(store, id);
         let (from, version, checked) = (archive.to_owned(), row.version.clone(), manifest.clone());
         let unpack = move || {
@@ -460,7 +471,9 @@ impl Plugins {
             }
             area.create_schema(&mut conn).await
         };
-        create.await.map_err(MoveProblem::failed)?;
+        create
+            .await
+            .map_err(|problem: Problem| MoveProblem::failed(problem.for_administrators()))?;
         Ok(Place {
             schema: area.schema().to_owned(),
             owner: area.owner().to_owned(),
@@ -551,9 +564,13 @@ pub async fn drop_places(migrator: &Secret, ids: &[String]) -> Result<(), String
     if ids.is_empty() {
         return Ok(());
     }
-    let mut conn = area::admin(migrator).await?;
+    let in_our_words = |problem: Problem| problem.to_string();
+    let mut conn = area::admin(migrator).await.map_err(in_our_words)?;
     for id in ids {
-        Area::of(usable_id(id)?, migrator).drop(&mut conn).await?;
+        Area::of(usable_id(id)?, migrator)
+            .drop(&mut conn)
+            .await
+            .map_err(in_our_words)?;
     }
     Ok(())
 }
@@ -564,7 +581,7 @@ pub async fn drop_places(migrator: &Secret, ids: &[String]) -> Result<(), String
 /// What went wrong, in plain words.
 pub async fn places_in(migrator: &Secret) -> Result<Vec<String>, String> {
     let unreadable = |e: sqlx::Error| format!("the installed plugins cannot be read: {e}");
-    let mut conn = area::admin(migrator).await?;
+    let mut conn = area::admin(migrator).await.map_err(|e| e.to_string())?;
     let any: bool = sqlx::query_scalar("SELECT to_regclass('plugins.program') IS NOT NULL")
         .fetch_one(&mut conn)
         .await
@@ -601,14 +618,16 @@ pub fn delete_packages(store: &Path, ids: &[String]) -> Result<(), String> {
 
 impl Programs {
     /// Whether the program of `id` runs and can work with its data. One that is off starts for it.
-    async fn answers(&self, id: &str, enabled: bool) -> Result<(), String> {
+    async fn answers(&self, id: &str, enabled: bool) -> Result<(), Problem> {
         let path = format!("{PLUGIN}/health");
         let healthy = async |live: &Live| {
             let answer = live
                 .link
                 .json::<Health>(Call::new(Method::GET, &path))
                 .await;
-            answer.map(drop).map_err(|e| e.to_string())
+            answer
+                .map(drop)
+                .map_err(|e| Problem::asked("its program does not work", &e))
         };
         if enabled {
             let live = self.live(id, PATIENCE).await;
@@ -619,11 +638,11 @@ impl Programs {
     }
 
     /// Why the program of `id` does not run, as far as this server knows.
-    fn why_not(&self, id: &str) -> String {
+    fn why_not(&self, id: &str) -> Problem {
         match &*self.slot(id).status.borrow() {
             Status::Failed(_, problem) => problem.clone(),
             Status::Stopped | Status::Starting | Status::Running(_) => {
-                "its program does not answer".to_owned()
+                "its program does not answer".into()
             }
         }
     }
@@ -642,7 +661,7 @@ impl Programs {
             let started = status.wait_for(|s| matches!(s, Status::Running(_) | Status::Failed(..)));
             let problem = match tokio::time::timeout(START, started).await {
                 Ok(Ok(status)) => match &*status {
-                    Status::Failed(_, problem) => problem.clone(),
+                    Status::Failed(_, problem) => problem.for_administrators(),
                     _ => continue,
                 },
                 _ => "its program did not start in time".to_owned(),

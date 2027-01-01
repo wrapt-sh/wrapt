@@ -23,6 +23,7 @@ mod seed;
 #[cfg(feature = "bundled-plugins")]
 mod seed_packs;
 mod selfhost_compose;
+mod selfhost_guide;
 mod selfhost_profile;
 mod selfhost_serve;
 mod settings_announce;

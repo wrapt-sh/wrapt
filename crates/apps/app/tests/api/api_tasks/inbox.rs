@@ -28,24 +28,14 @@ async fn suggestion(w: &World) -> wrapt_tasks_api::Task {
     w.create(json!({"title":"Fictional source"})).await;
     let producer = Ctx::system("tasks.tests.producer", w.t.clock.clone());
     let input:CreateTask=serde_json::from_value(json!({"title":"Private content never used in notices","mode":"suggest","assignee_hint":TOM,"source":{"ref":"T-1","owner":MAYA}})).unwrap();
-    wrapt_tasks::service(w.deps())
-        .create(&producer, input)
-        .await
-        .unwrap()
+    w.service().create(&producer, input).await.unwrap()
 }
 async fn snapshot(w: &World) -> (i64, i64, i64) {
     sqlx::query_as("SELECT (SELECT count(*) FROM shell.inbox_item), (SELECT count(*) FROM shell.inbox_occurrence), (SELECT count(*) FROM events.outbox WHERE type LIKE 'inbox.%')").fetch_one(w.t.test.admin()).await.unwrap()
 }
 async fn replay(w: &World) {
     let before = snapshot(w).await;
-    let report = wrapt_testkit::events::replay(
-        &w.t.app.platform.events,
-        &w.t.app.platform.db,
-        "inbox.items",
-    )
-    .await
-    .unwrap();
-    assert!(report.parked.values().all(|n| *n == 0), "{report:?}");
+    w.replay("inbox.items").await;
     assert_eq!(snapshot(w).await, before);
 }
 
@@ -109,7 +99,7 @@ async fn producer_hint_change_moves_the_item_and_restoration_reopens_it_without_
     w.drain().await;
     assert_eq!(items(&w, &w.tom, "tasks.suggested").await.len(), 1);
     let producer = Ctx::system("tasks.tests.producer", w.t.clock.clone());
-    wrapt_tasks::service(w.deps())
+    w.service()
         .update_suggestion(
             &producer,
             &task.key,

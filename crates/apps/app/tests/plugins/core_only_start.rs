@@ -169,6 +169,29 @@ async fn core_alone_seeds_serves_and_restarts_in_disabled_then_maintenance() {
     serves_core(&a).await;
 }
 
+/// The start writes it from what the build has. A release has no plugins of its own to list.
+#[tokio::test]
+async fn our_marketplace_is_there_from_the_start() {
+    let t = app_with(vec![]).await;
+    load_fixture_people(&t).await;
+    t.app.platform.load_plugin_states().await;
+    let a = api(t).await;
+    let found = ok(&a, "GET", "/api/v1/marketplaces", None).await;
+    let items = found["items"].as_array().unwrap();
+    let ids: Vec<&str> = items.iter().map(|m| m["id"].as_str().unwrap()).collect();
+    let bundled = cfg!(feature = "bundled-plugins").then_some("first-party");
+    assert_eq!(
+        ids,
+        Vec::from_iter(["wrapt-official"].into_iter().chain(bundled))
+    );
+    let build = wrapt_plugins::official_marketplace().unwrap();
+    assert_eq!(items[0]["url"], build.url);
+    assert_eq!(items[0]["trust"], "first-party");
+    assert_eq!(items[0]["keys"].as_array().unwrap().len(), build.keys.len());
+    let no_keys = build.keys.is_empty().then_some("no_keys");
+    assert_eq!(items[0]["unavailable"].as_str(), no_keys);
+}
+
 #[cfg(feature = "bundled-plugins")]
 #[tokio::test]
 async fn a_comment_on_a_retained_note_is_unavailable_and_notes_policy_is_not_asked() {

@@ -58,6 +58,8 @@ tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "p
 tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tower = { workspace = true, features = ["util"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 zip.workspace = true
 
 [lints]

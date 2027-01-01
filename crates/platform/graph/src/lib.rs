@@ -125,12 +125,12 @@ impl Graph {
 
     /// The graph of a plugin that is a program of its own: it reads through the interface for
     /// plugins, and gets the titles of other modules' records from Wrapt. `registry` has what the
-    /// plugin itself registers. Wrapt writes the events.
+    /// plugin itself registers. The functions of the interface write the events.
     #[must_use]
     pub fn of_plugin(registry: GraphRegistry, wrapt: AskWrapt) -> Graph {
         Graph {
             wrapt: Some(wrapt),
-            ..Self::new(registry)
+            ..Self::with_sink(registry, Arc::new(OutboxSink))
         }
     }
 

@@ -10,7 +10,7 @@ use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, SystemClock};
 use wrapt_plugin_link::sign::CALLER;
 use wrapt_plugin_link::{
-    Call, Caller, CallerOf, Guard, IdempotencyKey, Link, LinkError, MAX_BODY, Sealer, Side,
+    Answer, Call, Caller, CallerOf, Guard, IdempotencyKey, Link, LinkError, MAX_BODY, Sealer, Side,
     SocketDir, StartKey, socket,
 };
 
@@ -90,6 +90,43 @@ async fn a_signed_request_gets_through_with_its_caller() {
         matches!(&refused, Err(LinkError::Refused { code, .. }) if code == "caller_missing"),
         "{refused:?}"
     );
+}
+
+/// An error of the link is logged, and what the other side wrote may name people.
+#[test]
+fn an_error_says_nothing_that_the_other_side_wrote() {
+    #[derive(Debug, serde::Deserialize)]
+    struct Count {
+        #[expect(dead_code, reason = "only read")]
+        count: u32,
+    }
+    let answer = |status: u16, body: &'static str| Answer {
+        status: StatusCode::from_u16(status).unwrap(),
+        headers: http::HeaderMap::new(),
+        body: body.into(),
+    };
+    for (answer, text) in [
+        (
+            answer(422, r#"{"code": "Ann Example", "detail": "Ann Example"}"#),
+            "the other side answered 422",
+        ),
+        (
+            answer(200, r#"{"count": "Ann Example"}"#),
+            "the answer cannot be read: it is not of the expected form",
+        ),
+        (
+            answer(200, "{\"count\":\nAnn Example}"),
+            "the answer cannot be read: it is not JSON, line 2, column 1",
+        ),
+        (
+            answer(200, r#"{"count": "Ann Example"#),
+            "the answer cannot be read: it ends too early, line 1, column 22",
+        ),
+    ] {
+        let error = answer.json::<Count>().unwrap_err();
+        assert_eq!(error.to_string(), text);
+        assert_eq!(format!("{error:?}"), format!("LinkError({text})"));
+    }
 }
 
 /// The two sides may have different versions, and a type that is strict for people is not strict here.

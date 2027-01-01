@@ -217,8 +217,8 @@ pub trait InboxService: Send + Sync {
 
     /// What `event` does to Inboxes: puts `drafts` in them in the name of who caused it, and
     /// resolves the open condition items of the types `ends` about its subject. For a plugin that
-    /// is a program of its own and reads its events itself; repeating it changes nothing. A
-    /// recipient who has the item already is among the dropped ones.
+    /// is a program of its own and reads its events itself. Repeating it changes nothing, and then
+    /// the answer is empty.
     ///
     /// # Errors
     /// As [`raise`](Self::raise).

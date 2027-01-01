@@ -80,7 +80,7 @@ pub(crate) async fn list(registry: &ToolRegistry, cx: &Ctx) -> ListToolsResult {
             .await
             .iter()
             .filter(|p| crate::proxy::visible_proxy(p, principal))
-            .map(crate::proxy::definition),
+            .map(|p| crate::proxy::definition(p, principal)),
     );
     ListToolsResult::with_all_items(tools)
         .with_ttl_ms(LIST_TTL_MS)

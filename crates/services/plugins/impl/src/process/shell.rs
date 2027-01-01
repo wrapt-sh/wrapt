@@ -12,6 +12,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use wrapt_core::principal::PrincipalKind;
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_plugin_link::wire::{Describe, InboxType, PLUGIN, ReviewKind};
 use wrapt_plugin_link::{Call, Caller};
@@ -120,6 +121,10 @@ pub(super) fn problems(manifest: &Manifest, d: &Describe) -> Vec<String> {
         if !seen.insert(&kind.kind) {
             found.push(format!("the kind of proposal {} is there twice", kind.kind));
         }
+    }
+    let scopes = &manifest.permissions.scopes;
+    if !d.inbox_types.is_empty() && !scopes.iter().any(|s| s == "inbox:write") {
+        found.push("its Inbox items need the scope inbox:write".to_owned());
     }
     let mut seen = BTreeSet::new();
     for item in &d.inbox_types {
@@ -247,6 +252,10 @@ impl ConditionCheck for Condition {
     }
 }
 
+/// Instead of what a plugin says when it does not know what became of a change: its words may name
+/// people, and the server's log can leave the server. They go into the plugin's own log.
+const UNSURE: &str = "the plugin does not know what became of it";
+
 /// The handler of one kind of proposal.
 struct Review {
     program: Program,
@@ -265,12 +274,35 @@ impl Review {
 
     /// A step that changes nothing. Without an answer nothing happened.
     async fn read<T: DeserializeOwned>(&self, cx: &Ctx, step: ReviewStep) -> Result<T, ApplyError> {
-        self.ask(cx, step, None).await.unwrap_or_else(|_| {
-            Err(ApplyError::Refused {
+        match self.ask(cx, step, None).await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(error)) => Err(self.said_to(cx, error).await),
+            Err(_) => Err(ApplyError::Refused {
                 code: ErrorCode::ServiceUnavailable,
                 message: "The plugin is not running. Try again in a moment.".to_owned(),
-            })
-        })
+            }),
+        }
+    }
+
+    /// What is wrong, for the caller: a person at the screen reads the plugin's own words, and
+    /// every other caller those of a plugin of ours only ([`Programs::in_our_words`]).
+    async fn said_to(&self, cx: &Ctx, mut error: ApplyError) -> ApplyError {
+        let (code, message) = match &mut error {
+            ApplyError::Refused { code, message } => (*code, message),
+            ApplyError::Declined { message, .. } => (ErrorCode::Conflict, message),
+            _ => return error,
+        };
+        let who = cx.principal();
+        if who.kind == PrincipalKind::Session && who.agent.is_none() {
+            return error;
+        }
+        let plugin = &self.program.plugin;
+        match self.program.programs() {
+            Ok(programs) if programs.ours().await.contains(plugin) => {}
+            Ok(programs) => *message = programs.in_our_words(plugin, code, message),
+            Err(away) => *message = away.to_string(),
+        }
+        error
     }
 
     /// A step that changes something. Without an answer nobody knows whether it did: the queue
@@ -301,10 +333,15 @@ impl Review {
             let caller = Caller::of(cx);
             let (answer, _) = programs.ask(plugin, Some(&caller), &call).await?;
             // An uncertain result comes with a 503, so the program does not keep it for a repeat.
-            match wrapt_core::wire::from_slice::<ReviewAnswer<T, ApplyError>>(&answer.body) {
-                Ok(result) => Ok(result.into()),
-                Err(_) => Ok(answer.json::<ReviewAnswer<T, ApplyError>>()?.into()),
-            }
+            let result: ReviewAnswer<T, ApplyError> =
+                wrapt_core::wire::from_slice(&answer.body).or_else(|_| answer.json())?;
+            Ok(Result::from(result).map_err(|error| match error {
+                ApplyError::Unknown(said) => {
+                    programs.keep_words(plugin, "nobody knows what became of a proposal", &said);
+                    ApplyError::Unknown(UNSURE.to_owned())
+                }
+                error => error,
+            }))
         };
         asked.await.inspect_err(|error| {
             let kind = self.kind;
@@ -327,10 +364,11 @@ impl Review {
         let found = shared.own_records(self.module, &[id]).await?;
         let own = found.iter().any(|record| record.reference == *reference);
         if !own {
+            let (plugin, about) = (&self.program.plugin, "a proposal made a foreign record");
+            programs.keep_words(plugin, about, &reference.to_string());
             tracing::error!(
-                plugin = self.program.plugin,
+                plugin,
                 kind = self.kind,
-                record = %reference,
                 "the plugin says that a proposal made a record that is not its own"
             );
         }
@@ -433,8 +471,8 @@ impl ApplyHandler for Review {
         through: Attempt,
     ) -> Result<Settled, SettleError> {
         let away = |e: CallError| SettleError(e.to_string());
-        let clock = self.program.programs().map_err(away)?.0.deps.clock.clone();
-        let cx = Ctx::system("review.settle", clock);
+        let programs = self.program.programs().map_err(away)?;
+        let cx = Ctx::system("review.settle", programs.0.deps.clock.clone());
         let step = ReviewStep::Settle {
             proposal,
             operation,
@@ -443,7 +481,11 @@ impl ApplyHandler for Review {
         let (path, input) = (step.path(), self.call(step));
         let asked = self.program.question(&cx, path, &input).await;
         let answer: ReviewAnswer<Settled, SettleError> = asked.map_err(away)?;
-        let settled = Result::from(answer)?;
+        let settled = Result::from(answer).map_err(|SettleError(said)| {
+            let about = "nobody knows what became of a proposal";
+            programs.keep_words(&self.program.plugin, about, &said);
+            SettleError(UNSURE.to_owned())
+        })?;
         match settled {
             Settled::Applied(applied) => match self.is_own(&applied).await {
                 Ok(true) => Ok(Settled::Applied(applied)),

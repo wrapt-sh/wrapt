@@ -63,8 +63,10 @@ const LIST: Shape = Shape::Columns(&[
     ("ID", "id"),
     ("NAME", "name"),
     ("TRUST", "trust"),
-    ("SIGNED", "signed"),
     ("PLUGINS", "plugin_count"),
+    ("LAST CHECK", "last_check.at"),
+    ("PROBLEM", "last_check.problem.code"),
+    ("UNAVAILABLE", "unavailable"),
     ("URL", "url"),
 ]);
 const ONE: Shape = Shape::Fields(&[
@@ -73,6 +75,10 @@ const ONE: Shape = Shape::Fields(&[
     ("trust", "trust"),
     ("signed", "signed"),
     ("plugins", "plugin_count"),
+    ("number", "serial"),
+    ("last check", "last_check.at"),
+    ("problem", "last_check.problem.message"),
+    ("unavailable", "unavailable"),
     ("url", "url"),
 ]);
 

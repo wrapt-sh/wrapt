@@ -10,11 +10,15 @@ export type MarketplaceList =
   Paths['/api/v1/marketplaces']['get']['responses'][200]['content']['application/json'];
 export type MarketplaceView = MarketplaceList['items'][number];
 export type MarketplaceTrust = MarketplaceView['trust'];
+/** Why the last check did not work. */
+export type MarketplaceProblem = NonNullable<NonNullable<MarketplaceView['last_check']>['problem']>;
 export type MarketplaceKey = MarketplaceView['keys'][number];
 /** `GET /api/v1/marketplaces/{id}/plugins`. */
 export type MarketplacePluginList =
   Paths['/api/v1/marketplaces/{id}/plugins']['get']['responses'][200]['content']['application/json'];
 export type MarketplacePlugin = MarketplacePluginList['items'][number];
+/** A plugin, or one version of it, that this Wrapt cannot read. */
+export type MarketplaceLeftOut = MarketplacePluginList['left_out'][number];
 export type MarketplaceVersion = MarketplacePlugin['versions'][number];
 /** `GET /api/v1/marketplaces/{id}/pending-builds`: build requests that wait for an admin. */
 export type PendingBuildList =

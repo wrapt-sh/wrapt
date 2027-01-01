@@ -373,6 +373,35 @@ async fn a_static_proposal_and_a_plugin_write_share_the_counter() {
     failed_with(&f, &key, "limit_exceeded", "The run reached its limit").await;
 }
 
+/// Tasks that is a program of its own: the limits are those of the built-in Tasks.
+#[tokio::test]
+async fn a_tool_of_our_own_plugin_is_like_one_of_the_server() {
+    let f = Fx::new().await;
+    let limits = LimitsDecl {
+        task_creates: Some(1),
+        ..LimitsDecl::default()
+    };
+    let key = waiting(&f, def(limits), None).await;
+    let g = gate(&f);
+    let cx = vm(&f);
+    let mut create = info("tasks.create", Access::Write, &[]);
+    // Somebody else's plugin with this tool: the loop had to name it.
+    let refused = check(&g, &cx, "tasks_create", Some(&create)).await;
+    assert_eq!(refused.unwrap_err().code, ErrorCode::Forbidden);
+
+    create.proxied = false;
+    create.toolset = Toolset::TasksWrite;
+    check(&g, &cx, "tasks_create", Some(&create)).await.unwrap();
+    let decided = before(&g, &cx, &create, &json!({"title": "one"})).await;
+    assert!(matches!(decided, Ok(GateDecision::Dispatch)), "{decided:?}");
+    assert_eq!(counters(&f, &key, 1).await.2, 1);
+    let refused = before(&g, &cx, &create, &json!({"title": "two"}))
+        .await
+        .unwrap_err();
+    assert!(refused.message.contains("limit"), "{refused}");
+    failed_with(&f, &key, "limit_exceeded", "The run reached its limit").await;
+}
+
 // ----- what the run declared is still there --------------------------------------------------------
 
 #[tokio::test]

@@ -90,3 +90,4 @@ pub use wiring::{
     App, AttachmentPolicies, FilesHandle, LocalBlob, Overrides, Platform, ProcessRole,
     Registration, build, build_with,
 };
+pub use wrapt_plugins::OfficialMarketplace;

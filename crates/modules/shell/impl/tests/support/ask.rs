@@ -174,6 +174,13 @@ impl FakeTools {
         }
     }
 
+    /// The plugin of the tool `wire` is somebody else's from now on.
+    pub fn now_foreign(&self, wire: &str) {
+        for tool in lock(&self.infos).iter_mut().filter(|t| t.wire_name == wire) {
+            tool.proxied = true;
+        }
+    }
+
     /// Answers `wire` with `value` from now on.
     pub fn answer(&self, wire: &str, value: Value) {
         lock(&self.answers).insert(wire.to_owned(), Ok(value));

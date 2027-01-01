@@ -140,8 +140,9 @@ pub enum Class {
     Fixture(String),
     /// `crates/plugins/<p>`, named `wrapt-plugin-<p>`: the runtime library of plugins that are
     /// programs of their own, and such plugins. They use the platform's types and the contracts
-    /// of services and modules, never an implementation; tests may use the whole app.
-    Plugin,
+    /// of services and modules, and the implementation of the module with their own name, which is
+    /// then theirs alone to run; tests may use the whole app.
+    Plugin(String),
     /// `sdks/<name>` Rust crates, named `wrapt-<name>`: public, Apache-2.0 SDKs (ADR-0115,
     /// ADR-0114). They may depend only on third-party crates and other SDK crates, never on a
     /// `wrapt-*` platform, service or module crate; anything may depend on them.
@@ -177,7 +178,7 @@ impl Class {
             Class::Cli => "cli".to_string(),
             Class::OutsideBinary => "outside binary".to_string(),
             Class::Fixture(_) => "fixture crate".to_string(),
-            Class::Plugin => "plugin".to_string(),
+            Class::Plugin(_) => "plugin".to_string(),
             Class::Sdk => "sdk".to_string(),
             Class::Exempt => "exempt".to_string(),
         }
@@ -236,10 +237,10 @@ impl Class {
                  on a wrapt-* platform, service or module crate; move what the SDK needs \
                  into the SDK, or make the other crate depend on the SDK."
             }
-            Class::Plugin => {
-                "A plugin that is a program of its own may depend on platform crates and -api \
-                 crates (wrapt-app and service crates as dev-dependencies, for tests); reach the \
-                 server through the link."
+            Class::Plugin(_) => {
+                "A plugin that is a program of its own may depend on platform crates, -api crates \
+                 and the module with its own name (everything that runs in the server as \
+                 dev-dependencies, for tests); reach the server through the link."
             }
             Class::App | Class::Exempt => "",
         }
@@ -342,7 +343,12 @@ pub fn classify(dir: &str, name: &str) -> Result<Class, String> {
             &format!("wrapt-fixture-{f}"),
             Class::Fixture((*f).to_string()),
         ),
-        ["crates", "plugins", p] => named(dir, name, &format!("wrapt-plugin-{p}"), Class::Plugin),
+        ["crates", "plugins", p] => named(
+            dir,
+            name,
+            &format!("wrapt-plugin-{p}"),
+            Class::Plugin((*p).to_string()),
+        ),
         ["sdks", s] => named(dir, name, &format!("wrapt-{s}"), Class::Sdk),
         ["crates", "apps", "app"] => named(dir, name, "wrapt-app", Class::App),
         ["crates", "apps", "server"] => named(dir, name, "wrapt-server", Class::AppBinary),
@@ -428,11 +434,16 @@ fn edge_allowed(
         (Class::Platform(Layer::Testkit), _) => true,
         (Class::Fixture(_), Class::Platform(_)) => true,
         (
-            Class::Plugin,
-            Class::Platform(_) | Class::ServiceApi | Class::ModuleApi(_) | Class::Plugin,
+            Class::Plugin(_),
+            Class::Platform(_) | Class::ServiceApi | Class::ModuleApi(_) | Class::Plugin(_),
         ) => true,
+        // The same module runs in the server of the default build and in the program.
+        (Class::Plugin(own), Class::ModuleImpl(module)) if own == module => true,
         // The tests run a real server.
-        (Class::Plugin, Class::App | Class::ServiceImpl) => kind == DepKind::Dev,
+        (
+            Class::Plugin(_),
+            Class::App | Class::ServiceImpl | Class::ModuleImpl(_) | Class::ModuleLib(_),
+        ) => kind == DepKind::Dev,
         (Class::Platform(Layer::Level(n)), Class::Platform(Layer::Level(m))) => m <= n,
         (Class::Platform(_), _) => false,
         (Class::ServiceImpl, Class::Platform(_) | Class::ServiceApi) => true,
@@ -1396,7 +1407,7 @@ mod tests {
         Ok(Class::ModuleLib("tasks".into()))
     )]
     #[case("crates/fixtures/foo", "wrapt-fixture-foo", Ok(Class::Fixture("foo".into())))]
-    #[case("crates/plugins/foo", "wrapt-plugin-foo", Ok(Class::Plugin))]
+    #[case("crates/plugins/foo", "wrapt-plugin-foo", Ok(Class::Plugin("foo".into())))]
     #[case(
         "crates/fixtures/foo",
         "wrapt-foo",
@@ -1466,6 +1477,39 @@ mod tests {
                 assert!(msg.contains(fragment), "{msg:?} lacks {fragment:?}");
             }
         }
+    }
+
+    // ---- plugins that are programs of their own (ADR-0136) ----
+
+    /// A plugin with the module `ab`, and an edge from it: what it runs and what its tests use.
+    fn plugin_edge(to: &str, kind: fn(Member, &str) -> Member) -> Vec<String> {
+        let mut w = lib_ws(vec![member("crates/plugins/ab", "wrapt-plugin-ab")]);
+        for m in &mut w.members {
+            if m.name == "wrapt-plugin-ab" {
+                *m = kind(m.clone(), to);
+            }
+        }
+        errors(&w)
+    }
+
+    #[rstest]
+    #[case("wrapt-ab")]
+    #[case("wrapt-tasks-api")]
+    #[case("wrapt-db")]
+    fn a_plugin_runs_its_own_module_and_uses_contracts(#[case] to: &str) {
+        assert_eq!(plugin_edge(to, dep), Vec::<String>::new());
+    }
+
+    #[rstest]
+    #[case("wrapt-tasks")]
+    #[case("wrapt-ab-stats")]
+    #[case("wrapt-app")]
+    fn a_plugin_uses_the_rest_of_the_server_in_tests_only(#[case] to: &str) {
+        let errs = plugin_edge(to, dep);
+        assert_eq!(errs.len(), 1, "{errs:?}");
+        let start = format!("error: wrapt-plugin-ab depends on {to} ");
+        assert!(errs[0].starts_with(&start), "{}", errs[0]);
+        assert_eq!(plugin_edge(to, dev), Vec::<String>::new());
     }
 
     // ---- module library crates (DT8, ADR-0072) ----

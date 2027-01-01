@@ -67,7 +67,10 @@ impl From<Lost> for PeopleError {
     fn from(lost: Lost) -> Self {
         Self {
             code: lost.code(),
-            message: lost.to_string(),
+            message: match lost {
+                Lost::Refused { message, .. } => message,
+                other => other.to_string(),
+            },
         }
     }
 }

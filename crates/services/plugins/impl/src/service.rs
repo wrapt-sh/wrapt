@@ -38,6 +38,8 @@ pub struct PluginsDeps {
     pub db: Db,
     /// What the manifests say about each plugin.
     pub catalog: PluginCatalog,
+    /// The official marketplace of this build.
+    pub official: wrapt_plugin_sdk::official::OfficialMarketplace,
     /// The privacy-side checks before a purge.
     pub safeguards: Arc<dyn PurgeSafeguards>,
     /// The purge handlers plugins register.
@@ -443,14 +445,20 @@ impl Plugins {
         }
     }
 
-    /// Adds what is known about the plugin's program to the answer of a change that is done. That
-    /// it cannot be read does not make the change fail.
-    pub(crate) async fn add_program(&self, cx: &Ctx, plugin: &mut PluginView) {
-        if plugin.tier == "process" {
-            match self.get(cx, &plugin.id).await {
-                Ok(now) => plugin.program = now.program,
-                Err(e) => tracing::warn!(plugin = plugin.id, error = %e, "the program is unknown"),
+    /// Adds what is known about the plugin's program, and what its marketplace has for it, to the
+    /// answer of a change that is done. That it cannot be read does not make the change fail.
+    pub(crate) async fn complete(&self, cx: &Ctx, plugin: &mut PluginView) {
+        // What is linked into the build has neither.
+        if plugin.marketplace == crate::install::FIRST_PARTY {
+            return;
+        }
+        match self.get(cx, &plugin.id).await {
+            Ok(now) => {
+                plugin.program = now.program;
+                plugin.update = now.update;
+                plugin.withdrawn = now.withdrawn;
             }
+            Err(e) => tracing::warn!(plugin = plugin.id, error = %e, "the plugin is not complete"),
         }
     }
 
@@ -473,6 +481,8 @@ impl Plugins {
             updated_at: row.updated_at,
             credentials: None,
             program: None,
+            update: None,
+            withdrawn: false,
         }
     }
 
@@ -547,14 +557,14 @@ impl Plugins {
                 // Already there: nothing changes, nothing is audited.
                 tx.rollback().await.map_err(|e| db(&e))?;
                 let mut view = Self::view(&catalog, &row);
-                self.add_program(cx, &mut view).await;
+                self.complete(cx, &mut view).await;
                 return Ok(view);
             }
             (Action::Disable, PluginState::Disabled)
             | (Action::Remove, PluginState::Maintenance) => {
                 tx.rollback().await.map_err(|e| db(&e))?;
                 let mut view = Self::view(&catalog, &row);
-                self.add_program(cx, &mut view).await;
+                self.complete(cx, &mut view).await;
                 return Ok(view);
             }
             (Action::Disable, PluginState::Maintenance) => {
@@ -788,7 +798,7 @@ impl Plugins {
         for changed in moved.iter().filter(|r| r.tier == "content") {
             self.notify_content(cx, &changed.id).await;
         }
-        self.add_program(cx, &mut view).await;
+        self.complete(cx, &mut view).await;
         Ok(view)
     }
 
@@ -823,10 +833,11 @@ impl PluginsService for Plugins {
         let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         let programs = crate::process::repo::all(&mut tx).await.map_err(sqlx_err)?;
+        let markets = repo::markets(&mut tx).await.map_err(sqlx_err)?;
         tx.rollback().await.map_err(|e| db(&e))?;
         // The reason of a failure can quote the program's log.
         let admin = gate_admin_read(cx).is_ok();
-        Ok(rows
+        let mut views: Vec<PluginView> = rows
             .iter()
             .map(|r| {
                 let mut view = Self::view(&catalog, r);
@@ -836,7 +847,9 @@ impl PluginsService for Plugins {
                     .map(|p| Box::new(self.program_view(p, admin)));
                 view
             })
-            .collect())
+            .collect();
+        self.add_news(&mut views, &markets);
+        Ok(views)
     }
 
     async fn get(&self, cx: &Ctx, id: &str) -> Result<PluginView, PluginsError> {

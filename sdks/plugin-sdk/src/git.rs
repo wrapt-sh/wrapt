@@ -130,10 +130,6 @@ fn failed(what: &str, out: &Output) -> Refusal {
     Refusal::FetchFailed(format!("{what}: {}", out.stderr_trimmed()))
 }
 
-fn spawn_failed(e: String) -> Refusal {
-    Refusal::FetchFailed(e)
-}
-
 fn valid_tag_name(tag: &str) -> bool {
     !tag.is_empty()
         && tag.len() <= 200
@@ -187,7 +183,7 @@ fn init_bare(dest: &Path) -> Result<(), Refusal> {
         "--",
     ])
     .arg(dest);
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if out.status.success() {
         Ok(())
     } else {
@@ -209,7 +205,7 @@ pub fn fetch_tag(source: &Source, tag: &str, dest: &Path) -> Result<String, Refu
     cmd.args(["fetch", "--quiet", "--depth", "1", "--no-tags", "--"])
         .arg(source.arg())
         .arg(format!("+refs/tags/{tag}:refs/tags/{tag}"));
-    let out = run(&mut cmd, None, FETCH_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, FETCH_TIMEOUT)?;
     if !out.status.success() {
         return if out.stderr.contains("couldn't find remote ref") {
             Err(Refusal::TagMissing(tag.to_string()))
@@ -236,13 +232,13 @@ pub fn fetch_ref(source: &Source, ref_name: Option<&str>, dest: &Path) -> Result
     cmd.args(["fetch", "--quiet", "--depth", "1", "--no-tags", "--"])
         .arg(source.arg())
         .arg(wanted);
-    let out = run(&mut cmd, None, FETCH_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, FETCH_TIMEOUT)?;
     if !out.status.success() {
         return Err(failed("git fetch", &out));
     }
     let mut cmd = git(Some(dest), false);
     cmd.args(["rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}"]);
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() && valid_commit(&id) {
         Ok(id)
@@ -262,7 +258,7 @@ pub fn peel(repo_dir: &Path, tag: &str) -> Result<String, Refusal> {
     let mut cmd = git(Some(repo_dir), false);
     cmd.args(["rev-parse", "--verify", "--quiet"])
         .arg(format!("refs/tags/{tag}^{{commit}}"));
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     let id = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if out.status.success() && valid_commit(&id) {
         Ok(id)
@@ -283,13 +279,13 @@ pub fn fetch_commit(source: &Source, commit: &str, dest: &Path) -> Result<(), Re
     cmd.args(["fetch", "--quiet", "--depth", "1", "--no-tags", "--"])
         .arg(source.arg())
         .arg(commit);
-    let shallow = run(&mut cmd, None, FETCH_TIMEOUT).map_err(spawn_failed)?;
+    let shallow = run(&mut cmd, None, FETCH_TIMEOUT)?;
     if !shallow.status.success() {
         let mut cmd = git(Some(dest), source.is_local());
         cmd.args(["fetch", "--quiet", "--no-tags", "--"])
             .arg(source.arg())
             .arg("+refs/heads/*:refs/remotes/origin/*");
-        let full = run(&mut cmd, None, FETCH_TIMEOUT).map_err(spawn_failed)?;
+        let full = run(&mut cmd, None, FETCH_TIMEOUT)?;
         if !full.status.success() {
             return Err(failed("git fetch", &full));
         }
@@ -297,7 +293,7 @@ pub fn fetch_commit(source: &Source, commit: &str, dest: &Path) -> Result<(), Re
     let mut cmd = git(Some(dest), false);
     cmd.args(["cat-file", "-e"])
         .arg(format!("{commit}^{{commit}}"));
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if out.status.success() {
         Ok(())
     } else {
@@ -365,9 +361,8 @@ pub fn archive_hash_with_limit(
 ) -> Result<String, Refusal> {
     check_commit(commit)?;
     check_subdir(subdir)?;
-    let mut proc =
-        Streaming::spawn(&mut archive_cmd(repo_dir, commit, subdir)).map_err(spawn_failed)?;
-    let stdout = proc.stdout().map_err(spawn_failed)?;
+    let mut proc = Streaming::spawn(&mut archive_cmd(repo_dir, commit, subdir))?;
+    let stdout = proc.stdout()?;
     let mut reader = Limited {
         inner: stdout,
         read: 0,
@@ -409,7 +404,7 @@ pub fn read_file_at(repo_dir: &Path, commit: &str, path: &str) -> Result<Option<
         "--",
         path,
     ]);
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if !out.status.success() {
         return Err(failed("git ls-tree", &out));
     }
@@ -433,7 +428,7 @@ pub fn read_file_at(repo_dir: &Path, commit: &str, path: &str) -> Result<Option<
     let mut cmd = git(Some(repo_dir), false);
     cmd.args(["cat-file", "blob"])
         .arg(format!("{commit}:{path}"));
-    let out = run(&mut cmd, None, LOCAL_TIMEOUT).map_err(spawn_failed)?;
+    let out = run(&mut cmd, None, LOCAL_TIMEOUT)?;
     if out.status.success() {
         Ok(Some(out.stdout))
     } else {
@@ -468,9 +463,8 @@ pub fn extract_with_limit(
     check_commit(commit)?;
     check_subdir(subdir)?;
     std::fs::create_dir_all(dest).map_err(|e| Refusal::FetchFailed(e.to_string()))?;
-    let mut proc =
-        Streaming::spawn(&mut archive_cmd(repo_dir, commit, subdir)).map_err(spawn_failed)?;
-    let stdout = proc.stdout().map_err(spawn_failed)?;
+    let mut proc = Streaming::spawn(&mut archive_cmd(repo_dir, commit, subdir))?;
+    let stdout = proc.stdout()?;
     let mut reader = Limited {
         inner: stdout,
         read: 0,

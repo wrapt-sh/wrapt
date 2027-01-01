@@ -1,6 +1,6 @@
 import { ApiError } from '@wrapt/api-client/query';
 import { writeErrorMessage } from '@/shell/states/write-error';
-import type { InstallPlan } from './marketplaces-api';
+import type { InstallPlan, MarketplaceProblem } from './marketplaces-api';
 
 /** What the screen shows for a refused or failed marketplace or install step. */
 export interface MarketplaceErrorMessage {
@@ -33,6 +33,14 @@ const COPY: Record<string, readonly [string, string]> = {
     'The marketplace index is not valid.',
     'The index file does not follow the marketplace format. Ask its publisher to fix it. Nothing was stored.',
   ],
+  index_older: [
+    'This list is older than the one Wrapt already has.',
+    'Nothing was changed. This can happen for a few minutes after a new list was published. If it stays, tell the people who run this marketplace.',
+  ],
+  index_number_reused: [
+    'This marketplace published two different lists with the same number.',
+    'Nothing was changed. Tell the people who run it.',
+  ],
   index_signature_missing: [
     'The index lost its signature.',
     'This marketplace was signed before. Refresh is refused until the index is signed again. The stored copy is unchanged.',
@@ -52,6 +60,10 @@ const COPY: Record<string, readonly [string, string]> = {
   marketplace_id_taken: [
     'That marketplace id is already added.',
     'A marketplace with this id exists from another URL. Remove it first or add the same URL.',
+  ],
+  marketplace_unavailable: [
+    'The official marketplace cannot be used here.',
+    'Open it in the list of marketplaces to see why. Nothing was changed.',
   ],
   marketplace_in_use: [
     'This marketplace cannot be removed yet.',
@@ -94,12 +106,20 @@ const COPY: Record<string, readonly [string, string]> = {
     'The marketplace index has no such version of this plugin. Refresh the marketplace and choose a listed version.',
   ],
   version_yanked: [
-    'This version was yanked.',
+    'This version was withdrawn.',
     'The publisher withdrew it. It is never chosen automatically and cannot be installed.',
+  ],
+  only_test_versions: [
+    'There are only test versions so far.',
+    'Choose one of them by its number, or wait for the first release.',
+  ],
+  version_needs_newer_wrapt: [
+    'This version needs a newer Wrapt.',
+    'Update Wrapt first, or choose another version.',
   ],
   version_incompatible: [
     'This version does not fit this Wrapt.',
-    'Its compatible core range or plugin API differs from the running one. Choose a compatible version.',
+    'It needs another version of Wrapt or of the plugin interface. Choose a version that fits.',
   ],
   version_republished: [
     'This version was published again with different content.',
@@ -153,6 +173,10 @@ const COPY: Record<string, readonly [string, string]> = {
     'The repository could not be reached.',
     'Fetching failed. Check the address and the network, then try again. Nothing was stored.',
   ],
+  tool_missing: [
+    'This server needs git and ssh-keygen.',
+    'Wrapt reads marketplaces with these two programs, and one of them is not installed where it runs. Install git and OpenSSH, then refresh.',
+  ],
   archive_too_large: [
     'The download is too large.',
     'The plugin archive is over the size limit. Nothing was installed.',
@@ -162,10 +186,34 @@ const COPY: Record<string, readonly [string, string]> = {
 /** Every refusal code with copy, in the order of the plan's table. */
 export const REFUSAL_CODES: readonly string[] = Object.keys(COPY);
 
+/** The two numbers behind a list that is too old, or the one that was used twice. */
+function numbersLine(code: string, details: unknown): string {
+  if (typeof details !== 'object' || details === null) return '';
+  const { found, known, serial } = details as Record<string, unknown>;
+  if (code === 'index_older' && typeof found === 'number' && typeof known === 'number')
+    return `It has the number ${String(found)}, and Wrapt has number ${String(known)}. `;
+  if (code === 'index_number_reused' && typeof serial === 'number')
+    return `Both have the number ${String(serial)}. `;
+  return '';
+}
+
 /** The copy of a code, or null when it is not a marketplace refusal. */
-export function refusalCopy(code: string): { title: string; detail: string } | null {
+export function refusalCopy(
+  code: string,
+  details?: unknown,
+): { title: string; detail: string } | null {
   const found = COPY[code];
-  return found ? { title: found[0], detail: found[1] } : null;
+  return found ? { title: found[0], detail: numbersLine(code, details) + found[1] } : null;
+}
+
+/** Why the last check of a marketplace did not work; the server's own sentence for a new code. */
+export function checkProblemCopy(problem: MarketplaceProblem): { title: string; detail: string } {
+  return (
+    refusalCopy(problem.code, problem.details) ?? {
+      title: 'The last check did not work.',
+      detail: problem.message,
+    }
+  );
 }
 
 function extension(error: ApiError, key: string): unknown {
@@ -201,11 +249,14 @@ export function marketplaceErrorMessage(error: unknown, action: string): Marketp
   if (error instanceof ApiError) {
     const moduleCode = extension(error, 'module_code');
     const code = typeof moduleCode === 'string' ? moduleCode : error.code;
-    const copy = code === undefined ? null : refusalCopy(code);
+    const details = extension(error, 'details');
+    const copy = code === undefined ? null : refusalCopy(code, details);
     if (copy && code !== undefined) {
-      const details = extension(error, 'details');
+      // Only the server knows which Wrapt the version needs and which one this is.
+      const needs = code === 'version_incompatible' ? error.problem?.detail : undefined;
       return {
         ...copy,
+        ...(needs ? { detail: needs } : {}),
         code,
         fingerprints: fingerprintsOf(details),
         plan: code === 'permission_review_required' ? planOf(details) : null,

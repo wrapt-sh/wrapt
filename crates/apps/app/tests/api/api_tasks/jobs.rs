@@ -3,26 +3,10 @@ use super::fixture::World;
 use crate::support::{MAYA, TOM};
 use serde_json::json;
 use wrapt_core::Ctx;
-use wrapt_db::Tx;
-use wrapt_jobs::{Generation, JobDraft};
 use wrapt_tasks_api::{TaskPatch, TaskStatus};
-use wrapt_testkit::jobs::{DrainOptions, drain_until_idle};
 
 async fn run(w: &World, kind: &str) {
-    let cx = Ctx::system("tasks.composed.jobs", w.t.clock.clone());
-    let db = &w.t.app.platform.db;
-    let jobs = &w.t.app.jobs;
-    jobs.sync(db, &cx, Generation(1)).await.unwrap();
-    let mut tx = Tx::begin(db, wrapt_tasks::SCHEMA, &cx).await.unwrap();
-    jobs.enqueue(&mut tx, JobDraft::new(kind, &json!({})))
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
-    let report = drain_until_idle(jobs, db, DrainOptions::new().with_clock(w.t.clock.clone()))
-        .await
-        .unwrap();
-    assert_eq!(report.by_kind.get(kind), Some(&1), "{report:?}");
-    assert_eq!((report.discarded, report.retried), (0, 0), "{report:?}");
+    w.tasks.run_job(&w.t, kind).await;
     w.drain().await;
 }
 async fn count(w: &World, kind: &str, state: &str) -> i64 {
@@ -38,14 +22,7 @@ async fn count(w: &World, kind: &str, state: &str) -> i64 {
 }
 async fn replay(w: &World) {
     let before: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM shell.inbox_item), (SELECT count(*) FROM shell.inbox_occurrence), (SELECT count(*) FROM events.outbox WHERE type LIKE 'inbox.%')").fetch_one(w.t.test.admin()).await.unwrap();
-    let report = wrapt_testkit::events::replay(
-        &w.t.app.platform.events,
-        &w.t.app.platform.db,
-        "inbox.items",
-    )
-    .await
-    .unwrap();
-    assert!(report.parked.values().all(|n| *n == 0), "{report:?}");
+    w.replay("inbox.items").await;
     let after: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT count(*) FROM shell.inbox_item), (SELECT count(*) FROM shell.inbox_occurrence), (SELECT count(*) FROM events.outbox WHERE type LIKE 'inbox.%')").fetch_one(w.t.test.admin()).await.unwrap();
     assert_eq!(after, before);
 }
@@ -55,7 +32,7 @@ async fn suggestion_job_raises_one_reminder_for_the_hint_and_replay_creates_no_s
     let w = World::new().await;
     w.t.clock.set("2026-10-23T12:00:00Z".parse().unwrap());
     let producer = Ctx::system("tasks.composed.producer", w.t.clock.clone());
-    let service = wrapt_tasks::service(w.deps());
+    let service = w.service();
     service.create(&producer, serde_json::from_value(json!({"title":"Fictional suggestion content","mode":"suggest","assignee_hint":TOM})).unwrap()).await.unwrap();
     w.drain().await;
     w.t.clock.set("2026-10-28T12:00:00Z".parse().unwrap());
@@ -72,7 +49,7 @@ async fn suggestion_job_raises_one_reminder_for_the_hint_and_replay_creates_no_s
 async fn due_job_swaps_alerts_without_an_edit_and_only_resolves_when_the_condition_ends() {
     let w = World::new().await;
     w.t.clock.set("2026-10-24T12:00:00Z".parse().unwrap());
-    let service = wrapt_tasks::service(w.deps());
+    let service = w.service();
     let cx = w.cx(MAYA);
     let task = service
         .create(
@@ -202,7 +179,8 @@ async fn due_job_uses_the_shell_preference_and_resolves_overdue_when_it_is_clear
         .await;
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["time_zone"], "Pacific/Kiritimati");
-    let task = wrapt_tasks::service(w.deps())
+    let task = w
+        .service()
         .create(
             &w.cx(MAYA),
             serde_json::from_value(json!({

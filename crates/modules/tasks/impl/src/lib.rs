@@ -52,7 +52,7 @@ pub use attachments::{LateAttachments, attachment_policy};
 pub use catalog_seed::{PROJECTS_CONSUMER, projects_consumer};
 pub use crm_merged::{CRM_MERGED_CONSUMER, MERGE_MOVE_RULE, crm_merged_consumer};
 pub use demo::{DemoRemoval, apply_demo, demo_status, remove_demo};
-pub use fence::{clear_purge_fence, clear_purge_fence_before};
+pub use fence::{clear_purge_fence, clear_purge_fence_before, seed_first_project};
 pub use github::consumer::{github_consumer, set_after_first_read};
 pub use github::threads::thread_prs_consumer;
 pub use inbox::{condition_checks, inbox_describers, inbox_types};

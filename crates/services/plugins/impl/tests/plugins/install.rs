@@ -461,10 +461,15 @@ async fn an_incompatible_version_is_refused() {
     let fx = Fixture::new();
     let v1 = fx.release(Release::content("acme-theme", "1.0.0").compat(">=5, <6"));
     signed_market(&w, &[&[&v1]], &fx).await;
-    let e = plan(&w, "acme-theme", Some("1.0.0")).await.unwrap_err();
-    assert_eq!(code(&e), "version_incompatible");
-    let e = plan(&w, "acme-theme", None).await.unwrap_err();
-    assert_eq!(code(&e), "version_incompatible");
+    for version in [Some("1.0.0"), None] {
+        let e = plan(&w, "acme-theme", version).await.unwrap_err();
+        assert_eq!(code(&e), "version_incompatible");
+        let sentence = e.to_string();
+        assert!(
+            sentence.contains("acme-theme 1.0.0 needs Wrapt >=5, <6. This is Wrapt "),
+            "{sentence}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1743,7 +1748,8 @@ async fn catalog_plugins_and_dependencies_carry_a_display_name() {
         .plugins
         .marketplace_plugins(&w.admin(), MARKET)
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     let names: Vec<(&str, &str)> = list
         .iter()
         .map(|p| (p.id.as_str(), p.name.as_str()))
@@ -1758,7 +1764,8 @@ async fn catalog_plugins_and_dependencies_carry_a_display_name() {
         .plugins
         .marketplace_plugins(&w.admin(), MARKET)
         .await
-        .unwrap();
+        .unwrap()
+        .items;
     assert_eq!(list[0].name, "Plugin base-theme");
     assert_eq!(list[1].name, "Skin Pack");
     // The plan names installed and missing dependencies the same way.

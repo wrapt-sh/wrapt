@@ -13,6 +13,9 @@ mod fixture;
 )]
 #[path = "../support/mod.rs"]
 mod support;
+#[cfg(feature = "bundled-plugins")]
+#[path = "../support/tasks_form.rs"]
+mod tasks_form;
 
 #[cfg(feature = "bundled-plugins")]
 mod ab_metric_source;
@@ -20,6 +23,8 @@ mod actor;
 mod ai;
 mod ai_live;
 mod ask;
+#[cfg(feature = "bundled-plugins")]
+mod ask_tasks;
 mod audit;
 mod identity_events;
 mod multi_class;

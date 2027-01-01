@@ -9,8 +9,11 @@ use wrapt_app::relocation::host_cli::run_reopen;
 use wrapt_identity::FIXTURE_PEOPLE;
 use wrapt_plugin_sdk::process::{PLATFORMS, platform};
 
-use crate::target::{Target, cancel, logins, reaches, refused, refused_for, start, switch};
-use crate::world::{ID, Version, WAITS, Who, World, new_project};
+use crate::asked::{GOSSIP, keep_server_log, server_logged};
+use crate::between::{Between, Fate};
+use crate::plugin;
+use crate::target::{Target, logins, reaches, refused, refused_for, start, switch};
+use crate::world::{ID, Version, WAITS, World, new_project};
 
 /// Not a test: the program of a plugin that has data and offers nothing.
 #[test]
@@ -128,34 +131,6 @@ async fn work_waits(world: &World) {
     new_project(world, 1).await;
 }
 
-/// Gives `key` a file with a word in it, and answers its id.
-async fn attach(world: &World, key: &str) -> String {
-    let (status, ticket) = world.upload(Who::Maya, key).await;
-    assert_eq!(status, 201, "{ticket}\n{}", world.log());
-    // What a browser does with the address it gets.
-    let address = ticket["parts"][0]["url"].as_str().unwrap();
-    let address = address.strip_prefix("memory://").unwrap();
-    let (bucket, name) = address.split_once('/').unwrap();
-    let (name, _) = name.split_once('?').unwrap();
-    world.files.put_object(bucket, name, b"tea".to_vec());
-    let id = ticket["upload_id"].as_str().unwrap().to_owned();
-    world
-        .post(&format!("/files/uploads/{id}:complete"), json!({}))
-        .await;
-    id
-}
-
-/// The server has the file and its content, and the plugin lets Maya read it.
-async fn has_file(world: &World, id: &str) {
-    let file = world.get(&format!("/files/{id}")).await;
-    assert_eq!(file["filename"], "cup.txt", "{file}");
-    let place = |column| format!("SELECT {column} FROM files.object WHERE id = '{id}'");
-    let bucket: String = world.one(&place("bucket")).await;
-    let name: String = world.one(&place("key")).await;
-    let content = world.files.get_object(&bucket, &name);
-    assert_eq!(content.as_deref(), Some(&b"tea"[..]), "{name}");
-}
-
 /// Counters with a number, and another plugin that was removed while its data stays. The move to
 /// `target` is prepared.
 async fn two_plugins(target: &Target) -> (World, Plugins, String) {
@@ -175,12 +150,21 @@ async fn two_plugins(target: &Target) -> (World, Plugins, String) {
     (world, plugins, key)
 }
 
+/// Cancels the move. The plugin works again at once, whatever the new server does.
+async fn cancel(world: &World, key: &str) {
+    let before = world.value(key).await.expect("people read all the time");
+    world.post("/admin/move:cancel", json!({})).await;
+    world.running().await;
+    world.add(key, 1).await;
+    world.reaches(key, before + 1).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_plugins_move_along_with_their_data() {
     let target = Target::new().await;
     let (mut world, _, key) = two_plugins(&target).await;
     tom_is_back(&world).await;
-    let file = attach(&world, &key).await;
+    let file = world.attach(&key).await;
     world.until_found("tea", &key, true).await;
     target
         .before_the_copy(&world, async || {
@@ -223,8 +207,8 @@ async fn the_plugins_move_along_with_their_data() {
         .await;
     world.add(&key, 1).await;
     world.reaches(&key, 15).await;
-    has_file(&world, &file).await;
-    attach(&world, &key).await;
+    world.has_file(&file).await;
+    world.attach(&key).await;
     world.until_found("tea", &key, true).await;
 
     // The way back, to a computer that is empty.
@@ -235,7 +219,7 @@ async fn the_plugins_move_along_with_their_data() {
     world.arrive(back).await;
     world.running().await;
     assert_eq!(world.value(&key).await, Some(15));
-    has_file(&world, &file).await;
+    world.has_file(&file).await;
     let removed = world.get("/plugins/tallies").await;
     assert_eq!(removed["state"], "maintenance", "{removed}");
     // It can still be purged, and Counters can still be updated from its marketplace.
@@ -289,7 +273,7 @@ async fn a_wrong_package_is_refused_by_the_new_server_and_a_retry_works() {
 async fn a_new_server_that_was_updated_meanwhile_checks_whether_a_plugin_fits() {
     let target = Target::new().await;
     let (world, _, _) = two_plugins(&target).await;
-    *target.release.lock().unwrap() = Some("2.0.0");
+    target.place.lock().unwrap().release = "2.0.0";
     let view = start(&world, "failed").await;
     let failure = &view["attempt"]["failure"];
     assert_eq!(failure["reason"], "plugins", "{view}");
@@ -300,7 +284,7 @@ async fn a_new_server_that_was_updated_meanwhile_checks_whether_a_plugin_fits() 
     );
     assert_eq!(target.programs(), [""; 0]);
 
-    *target.release.lock().unwrap() = None;
+    target.place.lock().unwrap().release = plugin::RELEASE;
     world.post("/admin/move:retry", json!({})).await;
     reaches(&world, "ready").await;
 }
@@ -390,6 +374,43 @@ async fn a_plugin_that_does_not_run_is_named_before_anything_stops() {
 
     start(&world, "ready").await;
     assert_eq!(world.value(&key).await, Some(7));
+}
+
+/// What the plugin and its package say is for the administrator who moves. The server's log can
+/// leave the server, so it has Wrapt's words only.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_plugin_says_about_a_move_is_not_in_the_log() {
+    keep_server_log();
+    let between = Between::new();
+    let target = Target::new().await;
+    let mut world = World::with_hooks(Some(target.hooks())).await;
+    let counters = Version {
+        script: Some(&between.script()),
+        ..Version::default()
+    };
+    world.publish(&[counters]).await;
+    let (status, body) = world.install(plugin::VERSION).await;
+    assert_eq!(status, 200, "{body}\n{}", world.log());
+    target.connect(&world).await;
+
+    between.next(1000, "/_wrapt/v0/health", Fate::Refused);
+    let why = refused(&world).await;
+    let begin = "Counters does not run on this server: its program does not work";
+    assert!(why.starts_with(begin), "{why}");
+    assert!(why.contains(GOSSIP), "{why}");
+    between.next(0, "/_wrapt/v0/health", Fate::Refused);
+
+    let kept = world.store.path().join("programs").join(ID);
+    std::fs::write(kept.join(&world.archives()[0]), GOSSIP).unwrap();
+    between.next(2, "/_wrapt/v0/pause", Fate::Refused);
+    start(&world, "ready").await;
+    assert_eq!(between.seen(Fate::Refused), 2);
+    for line in [
+        "a kept package is fetched again plugin=\"counters\" problem=its hash is not the one",
+        "a plugin is not quiet yet plugin=\"counters\" problem=the program could not be paused",
+    ] {
+        server_logged(line, GOSSIP);
+    }
 }
 
 /// Changes what the new server said about its computer when it was connected.

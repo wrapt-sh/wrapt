@@ -1,7 +1,8 @@
 //! The marketplace index (`wrapt-marketplace.json`, ADR-0115 section 5): types, parser,
 //! version choice, permission diff and the plan digest.
 //!
-//! Like the manifest, the file format is touched in [`parse`] only.
+//! Like the manifest, the file format is touched in [`parse`] and [`read`] only. Whoever publishes
+//! an index uses the strict `parse`; a server uses `read`, because the index may be newer than it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +12,10 @@ use sha2::{Digest, Sha256};
 
 use crate::manifest::{Compat, Kind, McpToolEntry, Permissions, Tier};
 use crate::refusal::Refusal;
+
+mod reading;
+
+pub use reading::{Head, LeftOut, Reading, read, read_head};
 
 /// The index file at the root of a marketplace repository.
 pub const FILE_NAME: &str = "wrapt-marketplace.json";
@@ -36,6 +41,8 @@ pub const MAX_INDEX_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_PLUGINS: usize = 500;
 /// Most versions of one plugin in an index (D13).
 pub const MAX_VERSIONS: usize = 200;
+/// The highest number of an index: the largest that every JSON reader keeps exactly.
+pub const MAX_SERIAL: u64 = (1 << 53) - 1;
 
 /// The `marketplace.owner` table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,6 +150,10 @@ pub struct Marketplace {
     /// Optional pointer to the JSON Schema, for editors. It has no meaning.
     #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<String>,
+    /// The number of this index. Every new one has a higher number, so a server can tell an old
+    /// index from a new one. A signed index must have it; in an unsigned one it has no meaning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial: Option<u64>,
     /// The `marketplace` table.
     pub marketplace: MarketplaceMeta,
     /// The plugins.
@@ -173,7 +184,8 @@ impl Marketplace {
     }
 }
 
-/// Parse and validate index text.
+/// Parse and validate index text. Strict: everything that this version of the SDK does not know is
+/// refused, so a mistake is found before the index is signed.
 ///
 /// # Errors
 /// [`Refusal::IndexInvalid`] with a JSON pointer.
@@ -198,7 +210,7 @@ pub(crate) fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn valid_hex(s: &str, len: usize) -> bool {
+pub(crate) fn valid_hex(s: &str, len: usize) -> bool {
     s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
@@ -234,21 +246,44 @@ fn valid_key_shape(line: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
 }
 
-fn validate(m: &Marketplace) -> Result<(), Refusal> {
-    let meta = &m.marketplace;
-    if !valid_id(&meta.id) {
+/// Which platforms a package may name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Platforms {
+    /// Those this SDK knows.
+    Known,
+    /// Any: a package for other computers says nothing about this one.
+    Any,
+}
+
+fn validate_id(id: &str) -> Result<(), Refusal> {
+    if !valid_id(id) {
         return Err(Refusal::invalid(
             "/marketplace/id",
             "use lower-case letters, digits and '-', starting with a letter or digit",
         ));
     }
-    if meta.id == "wrapt" || meta.id == "workplace" {
+    if id == "wrapt" || id == "workplace" {
         // "workplace" is the id before the Wrapt rename; it stays reserved (ADR-0124, WR3).
         return Err(Refusal::invalid(
             "/marketplace/id",
             "the ids \"wrapt\" and \"workplace\" are reserved",
         ));
     }
+    Ok(())
+}
+
+pub(crate) fn validate_serial(serial: Option<u64>) -> Result<(), Refusal> {
+    match serial {
+        Some(n) if !(1..=MAX_SERIAL).contains(&n) => Err(Refusal::invalid(
+            "/serial",
+            format!("use a whole number from 1 to {MAX_SERIAL}"),
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn validate_meta(meta: &MarketplaceMeta) -> Result<(), Refusal> {
+    validate_id(&meta.id)?;
     if meta.name.trim().is_empty() {
         return Err(Refusal::invalid("/marketplace/name", "must not be empty"));
     }
@@ -260,6 +295,12 @@ fn validate(m: &Marketplace) -> Result<(), Refusal> {
             ));
         }
     }
+    Ok(())
+}
+
+fn validate(m: &Marketplace) -> Result<(), Refusal> {
+    validate_serial(m.serial)?;
+    validate_meta(&m.marketplace)?;
     if m.plugins.len() > MAX_PLUGINS {
         return Err(Refusal::invalid(
             "/plugins",
@@ -269,100 +310,125 @@ fn validate(m: &Marketplace) -> Result<(), Refusal> {
     let mut ids = BTreeSet::new();
     let mut prefixes = BTreeMap::<&str, &str>::new();
     for (i, p) in m.plugins.iter().enumerate() {
-        let at = |field: &str| format!("/plugins/{i}/{field}");
-        if !valid_id(&p.id) {
-            return Err(Refusal::invalid(
-                at("id"),
-                "use lower-case letters, digits and '-', starting with a letter or digit",
-            ));
-        }
+        let at = format!("/plugins/{i}");
         if !ids.insert(p.id.as_str()) {
             return Err(Refusal::invalid(
-                at("id"),
+                format!("{at}/id"),
                 format!("duplicate plugin id {:?}", p.id),
             ));
         }
-        if p.repository.trim().is_empty() {
-            return Err(Refusal::invalid(at("repository"), "must not be empty"));
-        }
-        if !valid_subdir(&p.subdir) {
-            return Err(Refusal::invalid(
-                at("subdir"),
-                "use plain path segments without '..', '.' or a leading '/'",
-            ));
-        }
-        if p.license.trim().is_empty() {
-            return Err(Refusal::invalid(at("license"), "must not be empty"));
-        }
+        validate_plugin(p, p.versions.len(), &at)?;
         for (j, prefix) in p.prefixes.iter().enumerate() {
-            if !valid_prefix(prefix) {
-                return Err(Refusal::invalid(
-                    format!("/plugins/{i}/prefixes/{j}"),
-                    "use one to four capital letters",
-                ));
-            }
             if let Some(other) = prefixes.insert(prefix, &p.id) {
                 return Err(Refusal::invalid(
-                    format!("/plugins/{i}/prefixes/{j}"),
+                    format!("{at}/prefixes/{j}"),
                     format!("key prefix {prefix:?} is also used by {other:?}"),
                 ));
             }
         }
-        if p.versions.len() > MAX_VERSIONS {
-            return Err(Refusal::invalid(
-                at("versions"),
-                format!("more than {MAX_VERSIONS} versions"),
-            ));
-        }
         let mut seen = BTreeSet::new();
         for (j, v) in p.versions.iter().enumerate() {
-            let vat = |field: &str| format!("/plugins/{i}/versions/{j}/{field}");
+            let at = format!("{at}/versions/{j}");
             if !seen.insert(v.version.to_string()) {
                 return Err(Refusal::invalid(
-                    vat("version"),
+                    format!("{at}/version"),
                     format!("duplicate version {}", v.version),
                 ));
             }
-            if let Some(tag) = &v.tag
-                && *tag != format!("v{}", v.version)
-            {
-                return Err(Refusal::invalid(
-                    vat("tag"),
-                    format!("the tag must be \"v{}\"", v.version),
-                ));
-            }
-            if !valid_hex(&v.commit, 40) {
-                return Err(Refusal::invalid(
-                    vat("commit"),
-                    "must be 40 lower-case hex digits",
-                ));
-            }
-            if p.tier == Tier::Process {
-                validate_archives(v, &vat)?;
-            } else if !valid_hex(&v.sha256, 64) {
-                return Err(Refusal::invalid(
-                    vat("sha256"),
-                    "must be 64 lower-case hex digits",
-                ));
-            } else if !v.archives.is_empty() {
-                return Err(Refusal::invalid(
-                    vat("archives"),
-                    "only a plugin of tier process has archives",
-                ));
-            }
-            let api = &v.compat.plugin_api;
-            if api.is_empty() || !api.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(Refusal::invalid(
-                    vat("compat/plugin_api"),
-                    "use the SDK major, a whole number",
-                ));
-            }
+            validate_version(v, p.tier, Platforms::Known, &at)?;
         }
     }
     Ok(())
 }
 
-fn validate_archives(v: &VersionEntry, at: &dyn Fn(&str) -> String) -> Result<(), Refusal> {
+/// The rules of a plugin, without its versions and without the other plugins.
+fn validate_plugin(p: &PluginEntry, versions: usize, at: &str) -> Result<(), Refusal> {
+    let at = |field: &str| format!("{at}/{field}");
+    if !valid_id(&p.id) {
+        return Err(Refusal::invalid(
+            at("id"),
+            "use lower-case letters, digits and '-', starting with a letter or digit",
+        ));
+    }
+    if p.repository.trim().is_empty() {
+        return Err(Refusal::invalid(at("repository"), "must not be empty"));
+    }
+    if !valid_subdir(&p.subdir) {
+        return Err(Refusal::invalid(
+            at("subdir"),
+            "use plain path segments without '..', '.' or a leading '/'",
+        ));
+    }
+    if p.license.trim().is_empty() {
+        return Err(Refusal::invalid(at("license"), "must not be empty"));
+    }
+    for (j, prefix) in p.prefixes.iter().enumerate() {
+        if !valid_prefix(prefix) {
+            return Err(Refusal::invalid(
+                at(&format!("prefixes/{j}")),
+                "use one to four capital letters",
+            ));
+        }
+    }
+    if versions > MAX_VERSIONS {
+        return Err(Refusal::invalid(
+            at("versions"),
+            format!("more than {MAX_VERSIONS} versions"),
+        ));
+    }
+    Ok(())
+}
+
+/// The rules of a version, without the other versions.
+fn validate_version(
+    v: &VersionEntry,
+    tier: Tier,
+    platforms: Platforms,
+    at: &str,
+) -> Result<(), Refusal> {
+    let at = |field: &str| format!("{at}/{field}");
+    if let Some(tag) = &v.tag
+        && *tag != format!("v{}", v.version)
+    {
+        return Err(Refusal::invalid(
+            at("tag"),
+            format!("the tag must be \"v{}\"", v.version),
+        ));
+    }
+    if !valid_hex(&v.commit, 40) {
+        return Err(Refusal::invalid(
+            at("commit"),
+            "must be 40 lower-case hex digits",
+        ));
+    }
+    if tier == Tier::Process {
+        validate_archives(v, platforms, &at)?;
+    } else if !valid_hex(&v.sha256, 64) {
+        return Err(Refusal::invalid(
+            at("sha256"),
+            "must be 64 lower-case hex digits",
+        ));
+    } else if !v.archives.is_empty() {
+        return Err(Refusal::invalid(
+            at("archives"),
+            "only a plugin of tier process has archives",
+        ));
+    }
+    let api = &v.compat.plugin_api;
+    if api.is_empty() || !api.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(Refusal::invalid(
+            at("compat/plugin_api"),
+            "use the SDK major, a whole number",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_archives(
+    v: &VersionEntry,
+    allowed: Platforms,
+    at: &dyn Fn(&str) -> String,
+) -> Result<(), Refusal> {
     if !v.sha256.is_empty() {
         return Err(Refusal::invalid(
             at("sha256"),
@@ -378,7 +444,8 @@ fn validate_archives(v: &VersionEntry, at: &dyn Fn(&str) -> String) -> Result<()
     let mut platforms = BTreeSet::new();
     for (k, a) in v.archives.iter().enumerate() {
         let field = |name: &str| at(&format!("archives/{k}/{name}"));
-        if !crate::process::PLATFORMS.contains(&a.platform.as_str()) {
+        if allowed == Platforms::Known && !crate::process::PLATFORMS.contains(&a.platform.as_str())
+        {
             return Err(Refusal::invalid(
                 field("platform"),
                 format!("use one of {}", crate::process::PLATFORMS.join(", ")),
@@ -404,10 +471,12 @@ fn validate_archives(v: &VersionEntry, at: &dyn Fn(&str) -> String) -> Result<()
 }
 
 /// The version to install: the highest non-yanked version compatible with the running core and
-/// plugin API, or the explicitly requested one if it is neither yanked nor incompatible (D8).
+/// plugin API, or the explicitly requested one if it is neither yanked nor incompatible (D8). A
+/// test version (`1.1.0-rc.1`) is for those who name it, and is never chosen otherwise.
 ///
 /// # Errors
-/// [`Refusal::VersionNotFound`], [`Refusal::VersionYanked`] or [`Refusal::VersionIncompatible`].
+/// [`Refusal::VersionNotFound`], [`Refusal::VersionYanked`], [`Refusal::OnlyTestVersions`] or
+/// [`Refusal::VersionIncompatible`].
 pub fn choose_version<'a>(
     entry: &'a PluginEntry,
     core_version: &Version,
@@ -418,6 +487,8 @@ pub fn choose_version<'a>(
         v.compat.fits_wrapt(core_version)
             && v.compat.plugin_api.parse::<u64>().ok() == Some(plugin_api)
     };
+    let refused =
+        |v: &VersionEntry| does_not_fit(&entry.id, &v.version, &v.compat, core_version, plugin_api);
     if let Some(wanted) = requested {
         let wanted = wanted.strip_prefix('v').unwrap_or(wanted);
         let found = Version::parse(wanted)
@@ -428,29 +499,49 @@ pub fn choose_version<'a>(
             return Err(Refusal::VersionYanked(found.version.to_string()));
         }
         if !compatible(found) {
-            return Err(Refusal::VersionIncompatible(format!(
-                "version {} is not compatible with core {core_version} and plugin API {plugin_api}",
-                found.version
-            )));
+            return Err(refused(found));
         }
         return Ok(found);
     }
     if entry.versions.is_empty() {
         return Err(Refusal::VersionNotFound(entry.id.clone()));
     }
-    let live: Vec<&VersionEntry> = entry.versions.iter().filter(|v| !v.yanked).collect();
-    if live.is_empty() {
+    let mut live: Vec<&VersionEntry> = entry.versions.iter().filter(|v| !v.yanked).collect();
+    live.sort_by(|a, b| b.version.cmp(&a.version));
+    let Some(newest) = live.first() else {
         return Err(Refusal::VersionYanked(entry.id.clone()));
+    };
+    if live.iter().all(|v| !v.version.pre.is_empty()) {
+        return Err(Refusal::OnlyTestVersions(entry.id.clone()));
     }
-    live.into_iter()
-        .filter(|v| compatible(v))
-        .max_by(|a, b| a.version.cmp(&b.version))
-        .ok_or_else(|| {
-            Refusal::VersionIncompatible(format!(
-                "no version of {} is compatible with core {core_version} and plugin API {plugin_api}",
-                entry.id
-            ))
-        })
+    let mut released = live.iter().filter(|v| v.version.pre.is_empty());
+    let found = released.clone().find(|v| compatible(v));
+    found
+        .copied()
+        .ok_or_else(|| refused(released.next().unwrap_or(newest)))
+}
+
+/// Why `version` of a plugin cannot be installed here, as a sentence for an administrator.
+#[must_use]
+pub fn does_not_fit(
+    id: &str,
+    version: &Version,
+    compat: &Compat,
+    core_version: &Version,
+    plugin_api: u64,
+) -> Refusal {
+    Refusal::VersionIncompatible(if compat.fits_wrapt(core_version) {
+        format!(
+            "{id} {version} needs version {} of the plugin interface. This Wrapt has version \
+             {plugin_api}.",
+            compat.plugin_api
+        )
+    } else {
+        format!(
+            "{id} {version} needs Wrapt {}. This is Wrapt {core_version}.",
+            compat.wrapt
+        )
+    })
 }
 
 /// Entries added to and removed from one permission list.

@@ -487,6 +487,7 @@ fn proxy_tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]
     ProxyTool {
         name: name.to_owned(),
         plugin: "acme-sync".to_owned(),
+        changes: vec!["plugins".to_owned()],
         title: "Run".to_owned(),
         description: "Runs a sync.".to_owned(),
         input_schema: json!({
@@ -505,6 +506,7 @@ fn proxy_tool(name: &str, access: Access, scopes: &[&str], classes: &[DataClass]
         access,
         scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
         data_classes: classes.to_vec(),
+        answers: None,
     }
 }
 
@@ -554,6 +556,15 @@ async fn an_agent_with_the_plugin_toolset_calls_a_proxied_tool_and_the_answer_is
     // ADR-0129: a service plugin's tool is marked proxied; the static one is not.
     assert!(info.proxied && !listed[0].proxied);
     assert_eq!(info.input_schema["type"], "object");
+    // The same tool, while the source believes the plugin: it is like one of the server.
+    fake.tools.lock().unwrap()[0].answers = Some(wrapt_mcp_api::ProxyAnswers {
+        schema: json!({"type": "object"}).as_object().unwrap().clone(),
+        untrusted_output: false,
+        external_channel: true,
+    });
+    let believed = &r.invoker.tools(&ctx(&r, &who)).await[1];
+    assert!(!believed.proxied && !believed.untrusted_output && believed.external_channel);
+    fake.tools.lock().unwrap()[0].answers = None;
     let out = r
         .invoker
         .call(

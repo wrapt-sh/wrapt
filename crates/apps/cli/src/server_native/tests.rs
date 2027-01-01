@@ -904,6 +904,22 @@ async fn postgres_starts_with_the_c_locale_whatever_the_environment_has() {
     assert_eq!(env, ["postgres-env LC_ALL=C"]);
 }
 
+/// Somebody who wants a server that contacts nobody says so before it starts for the first time.
+#[test]
+fn the_server_is_told_not_to_look_for_plugin_updates() {
+    let given = |name: &str| match name {
+        "WRAPT_PLUGINS_CHECK_UPDATES" => Some("false".to_owned()),
+        "WRAPT__DB__URL" => Some("postgres://somebody.example".to_owned()),
+        "LANG" => Some(String::new()),
+        _ => None,
+    };
+    let inherited = super::core::inherited(given);
+    assert_eq!(
+        inherited,
+        [("WRAPT_PLUGINS_CHECK_UPDATES".to_owned(), "false".to_owned())]
+    );
+}
+
 #[tokio::test]
 async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
     let fx = Fx::new();

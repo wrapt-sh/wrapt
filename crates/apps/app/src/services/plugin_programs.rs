@@ -397,7 +397,7 @@ impl SharedData for Shared {
             return Err("files under a legal hold remain".to_owned());
         }
         if files.remaining > 0 {
-            return Err("files are still being deleted; try again in a minute".to_owned());
+            return Err("files are still being deleted; try again later".to_owned());
         }
         self.purge_records(cx, &module).await?;
         self.events
@@ -507,6 +507,7 @@ pub(crate) fn build(
         identity.set_absent_modules(crate::absent::modules_without(&installed));
         settings.set_plugins(settings_of(offers));
         projects.set_plugin_addresses(offers.iter().flat_map(Offer::addresses).collect());
+        projects.set_plugin_modules(offers.iter().map(|o| o.manifest.namespace()).collect());
         let mut registry = PrivacyRegistry::builder();
         for entry in &privacy {
             registry = registry.entry(entry.clone());
@@ -520,7 +521,10 @@ pub(crate) fn build(
             Ok(registry) => privacy_service.bind_registry(Arc::new(registry)),
             // The register keeps what it had: a plugin with a broken entry must not take the
             // others out of it.
-            Err(problems) => tracing::error!(?problems, "the privacy register is not updated"),
+            Err(problems) => tracing::error!(
+                problems = problems.len(),
+                "the privacy register is not updated: names in it are wrong or there twice"
+            ),
         }
     }));
     platform.plugins.bind_programs(programs.clone());
@@ -568,13 +572,13 @@ fn settings_of(offers: &[Offer]) -> SettingsRegistry {
                 let module = offer.manifest.namespace();
                 usable.extend(specs.into_iter().map(|spec| (module.clone(), spec)));
             }
-            Err(problem) => {
-                tracing::error!(plugin = offer.id, problem, "its settings are left out");
-            }
+            // The problem has the plugin's words, and the installation has checked them.
+            Err(_) => tracing::error!(plugin = offer.id, "its settings are left out"),
         }
     }
     SettingsRegistry::build(usable).unwrap_or_else(|problems| {
-        tracing::error!(?problems, "the settings of the plugins are left out");
+        let problems = problems.len();
+        tracing::error!(problems, "the settings of the plugins are left out");
         SettingsRegistry::default()
     })
 }

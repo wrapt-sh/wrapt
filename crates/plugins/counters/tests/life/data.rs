@@ -192,16 +192,6 @@ impl World {
         .await;
     }
 
-    /// Asks to upload a small file to `key`.
-    pub(crate) async fn upload(&self, who: Who, key: &str) -> (u16, Value) {
-        let file = json!({
-            "filename": "cup.txt", "content_type": "text/plain", "size": 3,
-            "purpose": "attachment", "owner_ref": key,
-        });
-        self.call_as(who, Method::POST, "/files/uploads", file)
-            .await
-    }
-
     /// The nightly check of Wrapt's list against what the plugin has.
     async fn check(&self) -> Vec<ModuleConsistency> {
         let platform = &self.app().platform;

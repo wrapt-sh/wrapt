@@ -15,13 +15,13 @@ use tempfile::TempDir;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tower::ServiceExt as _;
-use wrapt_app::App;
 use wrapt_app::http::HttpOptions;
 use wrapt_app::relocation::MoveHooks;
 use wrapt_app::relocation::moved::{AppMovedTasks, AppRetention};
 use wrapt_app::relocation::restore::{AppDiscard, AppRestore, AppSource, InProcessFinish};
 use wrapt_app::relocation::serve::MovedHooks as _;
 use wrapt_app::relocation::source::{ExportAdjust, SourceTuning};
+use wrapt_app::{App, OfficialMarketplace};
 use wrapt_files::store::memory::MemoryStore;
 use wrapt_http::HttpApp;
 use wrapt_relocation::client::{
@@ -33,6 +33,7 @@ use wrapt_relocation::moved::MovedTuning;
 use wrapt_testkit::TestDb;
 
 use crate::packages::store;
+use crate::plugin;
 use crate::world::{Place, World, grant_roles, set_store};
 
 /// Changes what the old server exports.
@@ -45,8 +46,8 @@ pub(crate) struct Target {
     files: Arc<MemoryStore>,
     code: String,
     way: Way,
-    /// The version that the program has from its next start on.
-    pub release: Arc<Mutex<Option<&'static str>>>,
+    /// What its program runs on from the next start on.
+    pub place: Arc<Mutex<Place>>,
     _app: App,
 }
 
@@ -107,17 +108,12 @@ impl TransportFactory for Way {
 }
 
 /// Makes the apps of the new server, as each start of its program does.
-struct Starts {
-    place: Place,
-    /// See [`Target::release`].
-    release: Arc<Mutex<Option<&'static str>>>,
-}
+struct Starts(Arc<Mutex<Place>>);
 
 #[async_trait]
 impl AppSource for Starts {
     async fn build(&self, _overlay: bool) -> Result<App, String> {
-        let mut place = self.place.clone();
-        place.release = *self.release.lock().unwrap();
+        let place = self.0.lock().unwrap().clone();
         let handle = tokio::runtime::Handle::current();
         let app = move || handle.block_on(place.app("127.0.0.1:0", None));
         tokio::task::spawn_blocking(app)
@@ -128,6 +124,18 @@ impl AppSource for Starts {
 
 impl Target {
     pub(crate) async fn new() -> Self {
+        Self::of(plugin::RELEASE, None).await
+    }
+
+    /// One with the Wrapt that `world` has.
+    pub(crate) async fn like(world: &World) -> Self {
+        let Place {
+            release, official, ..
+        } = world.place();
+        Self::of(release, official).await
+    }
+
+    async fn of(release: &'static str, official: Option<OfficialMarketplace>) -> Self {
         let test = TestDb::new().await.unwrap();
         grant_roles(&test).await;
         let (folder, path) = store();
@@ -139,13 +147,11 @@ impl Target {
             timeout: test.db().statement_timeout(),
             files: files.clone(),
             web: None,
-            release: None,
+            release,
+            official,
         };
-        let release = Arc::default();
-        let starts: Arc<dyn AppSource> = Arc::new(Starts {
-            place: place.clone(),
-            release: Arc::clone(&release),
-        });
+        let next = Arc::new(Mutex::new(place.clone()));
+        let starts: Arc<dyn AppSource> = Arc::new(Starts(Arc::clone(&next)));
         let hooks = MoveHooks {
             restore: Arc::new(AppRestore::new(
                 starts.clone(),
@@ -175,7 +181,7 @@ impl Target {
             files,
             code,
             way,
-            release,
+            place: next,
             _app: app,
         }
     }
@@ -216,7 +222,11 @@ impl Target {
     }
 
     /// Does `work` while the old server stands still and nothing is copied yet.
-    pub(crate) async fn before_the_copy(&self, world: &World, work: impl AsyncFnOnce()) {
+    pub(crate) async fn before_the_copy<T>(
+        &self,
+        world: &World,
+        work: impl AsyncFnOnce() -> T,
+    ) -> T {
         let reached = Arc::new(Semaphore::new(0));
         let (go_on, waits) = std::sync::mpsc::channel();
         *self.way.stands.lock().unwrap() = Some(Stand {
@@ -225,8 +235,9 @@ impl Target {
         });
         world.post("/admin/move:start", json!({})).await;
         let _ = reached.acquire().await.unwrap();
-        work().await;
+        let done = work().await;
         go_on.send(()).unwrap();
+        done
     }
 
     pub(crate) async fn connect(&self, world: &World) {
@@ -273,8 +284,11 @@ impl Target {
             })
             .await;
         assert_eq!(self.programs(), [""; 0]);
-        let places = "SELECT count(*) FROM pg_namespace WHERE nspname IN ('counters', 'tallies')";
-        assert_eq!(self.one::<i64>(places).await, 0);
+        let places = format!(
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('{}', 'tallies')",
+            plugin::ID
+        );
+        assert_eq!(self.one::<i64>(&places).await, 0);
         assert_eq!(self.logins().await, 0);
         let plugins = "SELECT count(*) FROM plugins.plugin WHERE tier = 'process'";
         assert_eq!(self.one::<i64>(plugins).await, 0);
@@ -297,11 +311,12 @@ fn moved_tuning() -> MovedTuning {
 /// How many logins of plugins exist for this database.
 pub(crate) async fn logins(test: &TestDb) -> i64 {
     sqlx::query_scalar(
-        "SELECT count(*) FROM unnest(ARRAY['counters', 'tallies']) AS id \
+        "SELECT count(*) FROM unnest(ARRAY[$1, 'tallies']) AS id \
          JOIN pg_roles ON rolname = 'wrapt_p_' \
            || left(encode(sha256(convert_to(current_database() || ':' || id, 'UTF8')), 'hex'), 8) \
            || '_' || id",
     )
+    .bind(plugin::ID)
     .fetch_one(test.admin())
     .await
     .unwrap()
@@ -324,15 +339,6 @@ pub(crate) async fn reaches(world: &World, state: &str) -> Value {
 pub(crate) async fn start(world: &World, state: &str) -> Value {
     world.post("/admin/move:start", json!({})).await;
     reaches(world, state).await
-}
-
-/// Cancels the move. The plugin works again at once, whatever the new server does.
-pub(crate) async fn cancel(world: &World, key: &str) {
-    let before = world.value(key).await.expect("people read all the time");
-    world.post("/admin/move:cancel", json!({})).await;
-    world.running().await;
-    world.add(key, 1).await;
-    world.reaches(key, before + 1).await;
 }
 
 /// The switch: the new server commits, and what the old one does afterwards has started.

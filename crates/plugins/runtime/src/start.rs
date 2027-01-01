@@ -14,7 +14,7 @@ use wrapt_core::wire;
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
 use wrapt_events::{BatchHold, EventFilter, Events, history_consumer};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
-use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
+use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers, openapi};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
 use wrapt_plugin_link::wire::{LinkKind, Live, Part, Period, Queue, Record, Retention, Route};
@@ -195,7 +195,9 @@ async fn serve_until_stopped(
         api = api.merge(routes(&host));
     }
     let api = api.split()?;
-    let paths = serde_json::to_value(&api.openapi.paths)?;
+    // As the server describes its own routes: each of them can also answer with a problem.
+    let described_api = openapi::finish(api.openapi);
+    let paths = serde_json::to_value(&described_api.paths)?;
     let http = HttpContext::new(
         HttpConfig {
             body_limit_bytes: wrapt_plugin_link::MAX_BODY,
@@ -242,11 +244,11 @@ async fn serve_until_stopped(
                 name: t.name.to_owned(),
                 title: t.title.to_owned(),
                 description: t.description.to_owned(),
-                input_schema: serde_json::Value::from((t.input)())
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default(),
+                input_schema: object((t.input)()),
                 asks_review: asks_review.contains(t.name),
+                output_schema: object((t.output)()),
+                external_channel: t.external_channel,
+                untrusted_output: t.untrusted_output,
             })
             .collect(),
         jobs: jobs
@@ -324,7 +326,7 @@ async fn serve_until_stopped(
         search: data.searched(),
         openapi: serde_json::json!({
             "paths": paths,
-            "components": serde_json::to_value(&api.openapi.components)?,
+            "components": serde_json::to_value(&described_api.components)?,
         }),
     };
 
@@ -455,6 +457,12 @@ fn routes(paths: &serde_json::Value) -> Vec<Route> {
         .collect();
     routes.sort();
     routes
+}
+
+/// A schema as the JSON object that it is.
+fn object(schema: impl Into<serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
+    let schema: serde_json::Value = schema.into();
+    schema.as_object().cloned().unwrap_or_default()
 }
 
 fn described_setting(spec: &SettingSpec) -> Setting {

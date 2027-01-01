@@ -217,7 +217,7 @@ impl Packages {
     }
 
     /// What the index says about a plugin.
-    fn entry(&self, id: &str, prefixes: &[&str], versions: &[Value]) -> Value {
+    pub(crate) fn entry(&self, id: &str, prefixes: &[&str], versions: &[Value]) -> Value {
         json!({
             "id": id,
             "repository": self.market.plugin_url(),

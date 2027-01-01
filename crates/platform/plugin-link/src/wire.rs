@@ -241,6 +241,17 @@ pub struct Tool {
     /// review. Wrapt refuses such an agent every other tool that writes.
     #[serde(default)]
     pub asks_review: bool,
+    /// The JSON Schema of the answer. Wrapt believes this and the next two only from a plugin of
+    /// a marketplace of ours; the answers of every other plugin reach the agent as one foreign
+    /// text.
+    #[serde(default)]
+    pub output_schema: Map<String, Value>,
+    /// Whether the tool talks to somebody outside.
+    #[serde(default)]
+    pub external_channel: bool,
+    /// Whether its answer has texts that others wrote.
+    #[serde(default)]
+    pub untrusted_output: bool,
 }
 
 /// A job kind.
@@ -423,13 +434,21 @@ pub struct ToolCall {
 #[serde(rename_all = "snake_case")]
 pub enum ToolAnswer {
     /// What the agent gets.
-    Ok(Value),
+    Ok {
+        /// The answer.
+        value: Value,
+        /// How it ended: `ok`, or for a tool that writes `applied`, `proposed` or `recorded`.
+        outcome: String,
+    },
     /// Why the tool did nothing. The agent reads it too.
     Error {
         /// A stable code, such as `not_found`.
         code: String,
         /// What went wrong, in plain words.
         message: String,
+        /// What to do about it, when there is something to do.
+        #[serde(default)]
+        hint: Option<String>,
     },
 }
 

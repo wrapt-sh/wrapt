@@ -5,6 +5,8 @@ import { formatDate } from '@/shell/settings/format';
 import { Facts, SystemDrawer } from '../system/shared';
 import { requiredBy, restoreCandidates, usesWhenInstalled } from './chain';
 import type { PluginErrorMessage } from './errors';
+import { tierName } from './marketplace-model';
+import { Note } from './marketplace-ui';
 import {
   actionsFor,
   dependentsOf,
@@ -101,7 +103,44 @@ export interface PluginDrawerProps {
   /** The step-up prompt, when the last change needed a recent sign-in. */
   prompt: ReactNode;
   onAction: (action: PluginAction) => void;
+  /** Opens the review of the newer version. */
+  onUpdate: () => void;
   onClose: () => void;
+}
+
+/** What the marketplace of a plugin says about the installed version. */
+function VersionNote({
+  plugin,
+  disabled,
+  onUpdate,
+}: {
+  plugin: PluginRow;
+  disabled: boolean;
+  onUpdate: () => void;
+}) {
+  const { update, version } = plugin;
+  const withdrawn = plugin.withdrawn === true;
+  if (!update && !withdrawn) return null;
+  return (
+    <Note {...(withdrawn ? { tone: 'warn' as const } : {})}>
+      <span className="flex items-start gap-2">
+        <span className="min-w-0 flex-1">
+          <b>
+            {withdrawn ? `The publisher withdrew ${version}.` : `Version ${update ?? ''} is there.`}
+          </b>
+          <br />
+          {withdrawn
+            ? `It keeps running here. ${update ? `${update} replaces it.` : 'There is no newer version yet.'}`
+            : `You have ${version}. Nothing is updated before you have looked at it.`}
+        </span>
+        {update && (
+          <Button size="sm" variant="primary" disabled={disabled} onClick={onUpdate}>
+            Update to {update}
+          </Button>
+        )}
+      </span>
+    </Note>
+  );
 }
 
 /** PL3a: what a plugin is, what it needs, what needs it, what it provides and what can be done. */
@@ -113,6 +152,7 @@ export function PluginDrawer({
   error,
   prompt,
   onAction,
+  onUpdate,
   onClose,
 }: PluginDrawerProps) {
   const { registry, pluginProblems, pluginRefusals } = useShellServices();
@@ -156,8 +196,9 @@ export function PluginDrawer({
         <StateBadge state={plugin.state} />
       </div>
       <p className="text-md text-fg-3">
-        {kind} · {plugin.kind} · {plugin.tier}
+        {kind} · {plugin.kind} · {tierName(plugin.tier)}
       </p>
+      <VersionNote plugin={plugin} disabled={busy} onUpdate={onUpdate} />
       <Facts
         items={[
           [

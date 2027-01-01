@@ -29,6 +29,7 @@ export {
   PeoplePicker,
   PersonAvatar,
   PersonChip,
+  IntegrationLabel,
   PersonName,
   formatRef,
   onVisitRecorded,

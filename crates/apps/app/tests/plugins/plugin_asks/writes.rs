@@ -131,6 +131,15 @@ async fn only_an_agent_that_asks_writes_without_a_review() {
     assert!(done["applied"].is_object(), "{done}");
     let by = "SELECT count(*) FROM shell.proposal WHERE proposer->>'type' = 'agent'";
     assert_eq!(w.count(by).await, 1);
+
+    // An agent whose changes need a review gets one, also while it is asking.
+    let (other, _) = w.task("Other", "here").await;
+    let text = name("review", "sb-fictional-3").await;
+    let clock: std::sync::Arc<dyn wrapt_core::Clock> = w.api.t.clock.clone();
+    let cx = program.opened(&text).ctx(clock).unwrap();
+    let draft = json!({"draft": rename(&other, "reviewed")});
+    let waits = program.ok(Who::Asking(&cx), "proposals/gate", draft).await;
+    assert!(waits["proposed"].is_string(), "{waits}");
 }
 
 fn item(type_id: &str, about: Option<&str>) -> Value {

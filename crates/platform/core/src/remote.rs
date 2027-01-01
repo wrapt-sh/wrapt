@@ -84,8 +84,9 @@ pub trait Carrier: Send + Sync {
     fn carry<'a>(&'a self, call: Call<'a>) -> Carried<'a>;
 }
 
-/// Why a call has no answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+/// Why a call has no answer. As a text, also for debugging, it has none of the other program's
+/// words: they may name people, and the text goes into logs.
+#[derive(Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Lost {
     /// The other program was not reached, or had no time: it has done nothing.
     #[error("not reached: {0}")]
@@ -94,13 +95,26 @@ pub enum Lost {
     #[error("no answer: {0}")]
     NoAnswer(String),
     /// The other program does not take the call, and has done nothing.
-    #[error("{message}")]
+    #[error("refused: {code}")]
     Refused {
         /// The code of its answer.
         code: ErrorCode,
-        /// What it says.
+        /// What it says, for the one who asked.
         message: String,
     },
+}
+
+impl std::fmt::Debug for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotReached(why) => f.debug_tuple("NotReached").field(why).finish(),
+            Self::NoAnswer(why) => f.debug_tuple("NoAnswer").field(why).finish(),
+            Self::Refused { code, .. } => {
+                let mut refused = f.debug_struct("Refused");
+                refused.field("code", code).finish_non_exhaustive()
+            }
+        }
+    }
 }
 
 impl Lost {
@@ -237,8 +251,10 @@ where
         arguments: &arguments,
     };
     let came = carrier.carry(call).await?;
-    let unreadable =
-        |e: serde_json::Error| Lost::NoAnswer(format!("{contract}/{method} cannot be read: {e}"));
+    let unreadable = |e: serde_json::Error| {
+        let why = wire::why_unread(&e);
+        Lost::NoAnswer(format!("{contract}/{method} cannot be read: {why}"))
+    };
     match serde_json::from_slice(&came).map_err(unreadable)? {
         Came::Ok(value) => Ok(wire::from_value(value).map_err(unreadable)?),
         Came::Error(value) => Err(wire::from_value(value).map_err(unreadable)?),
