@@ -19,6 +19,7 @@
 mod builder;
 mod contracts;
 mod core;
+mod data;
 mod gate;
 mod replies;
 mod serve;

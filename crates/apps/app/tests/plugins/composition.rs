@@ -2072,7 +2072,7 @@ async fn two_attachment_policies_for_one_module_are_refused() {
 #[tokio::test]
 async fn the_tasks_notes_boards_and_threads_modules_have_attachment_policies() {
     let t = app_with(vec![]).await;
-    let mut modules: Vec<_> = t.app.platform.attachment_policies.keys().collect();
+    let mut modules: Vec<_> = t.app.platform.attachment_policies.built_in().collect();
     modules.sort_unstable();
     // Threads: for files attached to messages (threads-composer TC6, ADR-0014).
     assert_eq!(

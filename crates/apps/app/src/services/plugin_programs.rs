@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::id::CorrelationId;
-use wrapt_core::refs::{Prefix, Ref};
+use wrapt_core::refs::Prefix;
 use wrapt_core::time::Clock;
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_db::{Db, Tx};
@@ -280,19 +280,13 @@ impl SharedData for Shared {
             .map_err(text)
     }
 
-    async fn owns_record(&self, module: &str, id: Uuid, reference: &Ref) -> Result<bool, String> {
-        let named = match reference {
-            Ref::Key(key) => self.graph.registry().prefix(&key.key.prefix()),
-            Ref::External(_) => None,
-        };
-        if named.is_none_or(|spec| spec.module != module) {
-            return Ok(false);
-        }
+    async fn own_records(&self, module: &str, ids: &[Uuid]) -> Result<Vec<Uuid>, String> {
         let mut tx = self.records_tx(&self.system()).await?;
-        let kinds = self.graph.entity_kinds_any(&mut tx, &[id]).await;
+        let kinds = self.graph.entity_kinds_any(&mut tx, ids).await;
         tx.rollback().await.map_err(text)?;
         let kinds = kinds.map_err(text)?;
-        Ok(kinds.get(&id).is_some_and(|(owner, _)| owner == module))
+        let own = |id: &Uuid| kinds.get(id).is_some_and(|(owner, _)| owner == module);
+        Ok(ids.iter().copied().filter(own).collect())
     }
 
     async fn work_waits(&self, kinds: &[String]) -> Result<bool, String> {
@@ -584,6 +578,14 @@ pub(crate) fn build(
         }
     }));
     platform.plugins.bind_programs(programs.clone());
+    platform
+        .attachment_policies
+        .attach_installed(programs.downgrade());
+    let searched = programs.downgrade();
+    platform.search_providers.attach_installed(move || {
+        let programs = searched.upgrade();
+        programs.map_or_else(Vec::new, |p| p.search_providers())
+    });
     programs
 }
 

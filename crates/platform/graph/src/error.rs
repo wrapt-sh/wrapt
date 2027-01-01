@@ -79,6 +79,9 @@ pub enum GraphError {
     /// The registry in code and the database disagree (startup).
     #[error("registry: {0}")]
     Registry(String),
+    /// The program that knows is not running now, such as a plugin that is being updated.
+    #[error("away: {0}")]
+    Away(String),
 }
 
 impl HasErrorCode for GraphError {
@@ -95,6 +98,7 @@ impl HasErrorCode for GraphError {
             | Self::UnmergeConflict(_)
             | Self::Conflict(_) => ErrorCode::Conflict,
             Self::Invalid(_) => ErrorCode::ValidationFailed,
+            Self::Away(_) => ErrorCode::ServiceUnavailable,
             Self::NotOwner { .. }
             | Self::NoActor
             | Self::UnknownPrefix(_)

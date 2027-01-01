@@ -20,6 +20,7 @@ fn sample() -> PluginRights {
         prefixes: vec![KeyPrefix {
             prefix: Prefix::new("SA"),
             module: "sample".to_owned(),
+            entity_type: "sample".to_owned(),
             ..of.prefixes[0].clone()
         }],
         namespaces: vec!["sample_ext".to_owned()],
@@ -118,7 +119,7 @@ async fn a_plugin_claims_names_of_its_own_modules_only() {
 async fn a_name_that_somebody_has_already_is_refused() {
     let w = world().await;
     threads(&w).await;
-    let cases: [(&str, &str, Change); 11] = [
+    let cases: [(&str, &str, Change); 12] = [
         ("the id of the server's module", "wrapt", |p| {
             p.id = "threads".to_owned();
         }),
@@ -136,6 +137,9 @@ async fn a_name_that_somebody_has_already_is_refused() {
         }),
         ("a prefix of the Directory", "directory", |p| {
             p.prefixes[0].prefix = Prefix::new("C");
+        }),
+        ("the kind of records of the server", "threads", |p| {
+            p.prefixes[0].entity_type = "thread".to_owned();
         }),
         ("a link kind of the server", "threads", |p| {
             p.link_kinds[0].kind = "continues".to_owned();

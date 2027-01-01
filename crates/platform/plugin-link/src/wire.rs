@@ -75,6 +75,8 @@ pub struct Describe {
     pub inbox_types: Vec<InboxType>,
     /// The contracts it answers.
     pub contracts: Vec<Contract>,
+    /// The key prefixes whose records the search finds.
+    pub search: Vec<String>,
     /// Its part of the OpenAPI document: `paths` and `components`.
     pub openapi: Value,
 }
@@ -421,6 +423,45 @@ pub enum ResolveActor {
     /// Work that takes longer than its caller is valid: the sealed text it came with. The fresh
     /// one has the same limits, and there is none when the session, token or grant ended.
     Again(String),
+}
+
+/// The input of `graph/registry`, which answers with the records the plugin has in its own tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordsAfter {
+    /// What the page before said in [`RecordPage::next`]; `None` begins anew.
+    pub after: Option<uuid::Uuid>,
+}
+
+/// A page of the plugin's records.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordPage {
+    /// The records, in any order.
+    pub rows: Vec<RecordRow>,
+    /// There are more. The next page is asked for soon: the list stays open for a minute.
+    pub next: Option<uuid::Uuid>,
+}
+
+/// A record as the plugin knows it. Wrapt compares it with what it was told.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RecordRow {
+    /// Its id.
+    pub id: uuid::Uuid,
+    /// Its reference, such as `T-12`.
+    pub key: String,
+    /// Its title.
+    pub title: String,
+    /// The state its chip shows.
+    pub chip_state: Option<String>,
+    /// `org` or `restricted`.
+    pub visibility: String,
+    /// Who may see a restricted one.
+    pub principals: Vec<uuid::Uuid>,
+    /// The class of data a reader must hold.
+    pub data_class: Option<String>,
+    /// `active`, `archived`, `deleted`, `merged`, `erased` or `purged`.
+    pub state: String,
+    /// When it last changed.
+    pub updated_at: wrapt_core::time::Timestamp,
 }
 
 /// The input of `recheck`: somebody signed out, or may do more or less than a moment ago. What the

@@ -97,7 +97,7 @@ impl PluginCarrier {
         request.body = arguments.into();
         request.idempotency = key.as_deref();
         let asked = programs.ask(&plugin.id, Some(caller), &request).await;
-        let answer = asked.map_err(lost).and_then(|(answer, _)| read(answer));
+        let answer = asked.map_err(lost).and_then(|(answer, _)| read(&answer));
         answer.inspect_err(|error| {
             tracing::warn!(plugin = plugin.id, contract, method, %error, "a contract gave no answer");
         })
@@ -110,8 +110,8 @@ impl PluginCarrier {
     }
 }
 
-fn read(answer: Answer) -> Result<Vec<u8>, Lost> {
-    if repeat_of(&answer) == Some(wire::RUNNING) {
+pub(super) fn read(answer: &Answer) -> Result<Vec<u8>, Lost> {
+    if repeat_of(answer) == Some(wire::RUNNING) {
         return Err(Lost::NoAnswer("the plugin still works on it".to_owned()));
     }
     if answer.status.is_success() {
@@ -124,7 +124,7 @@ fn read(answer: Answer) -> Result<Vec<u8>, Lost> {
     ))
 }
 
-fn lost(error: CallError) -> Lost {
+pub(super) fn lost(error: CallError) -> Lost {
     match error {
         CallError::Link(LinkError::Refused {
             status,
@@ -159,10 +159,10 @@ mod tests {
 
     #[test]
     fn only_what_certainly_did_not_happen_counts_as_not_done() {
-        assert_eq!(read(answer(200, "{\"ok\":1}")).unwrap(), b"{\"ok\":1}");
-        let paused = read(answer(503, r#"{"code":"plugin_paused","detail":"wait"}"#));
+        assert_eq!(read(&answer(200, "{\"ok\":1}")).unwrap(), b"{\"ok\":1}");
+        let paused = read(&answer(503, r#"{"code":"plugin_paused","detail":"wait"}"#));
         assert_eq!(paused, Err(Lost::NotReached("wait".to_owned())));
-        let forbidden = read(answer(403, r#"{"code":"forbidden","detail":"no"}"#));
+        let forbidden = read(&answer(403, r#"{"code":"forbidden","detail":"no"}"#));
         let code = ErrorCode::Forbidden;
         let message = "no".to_owned();
         assert_eq!(forbidden, Err(Lost::Refused { code, message }));
@@ -171,13 +171,13 @@ mod tests {
             (500, ""),
             (302, ""),
         ] {
-            let read = read(answer(status, body));
+            let read = read(&answer(status, body));
             assert!(matches!(read, Err(Lost::NoAnswer(_))), "{status}: {read:?}");
         }
         let mut running = answer(409, r#"{"code":"idempotency_in_progress"}"#);
         let value = axum::http::HeaderValue::from_static(wire::RUNNING);
         running.headers.insert(wire::REPEAT, value);
-        assert!(matches!(read(running), Err(Lost::NoAnswer(_))));
+        assert!(matches!(read(&running), Err(Lost::NoAnswer(_))));
         assert!(matches!(lost(CallError::NotRunning), Lost::NotReached(_)));
         let broken = CallError::Link(LinkError::Broken("reset".to_owned()));
         assert!(matches!(lost(broken), Lost::NoAnswer(_)));

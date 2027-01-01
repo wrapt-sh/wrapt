@@ -19,7 +19,7 @@ pub const QUEUE: &str = "maintenance";
 
 struct Consistency {
     graph: Graph,
-    sources: Vec<Arc<dyn RegistrySource>>,
+    sources: Box<dyn Fn() -> Vec<Arc<dyn RegistrySource>> + Send + Sync>,
 }
 
 impl JobHandler for Consistency {
@@ -27,7 +27,7 @@ impl JobHandler for Consistency {
         Box::pin(async move {
             let report = self
                 .graph
-                .check_consistency(cx.db(), cx.cx(), &self.sources)
+                .check_consistency(cx.db(), cx.cx(), &(self.sources)())
                 .await
                 .map_err(|_| {
                     JobError::retryable("the consistency check could not read the registry")
@@ -49,12 +49,12 @@ impl JobHandler for Consistency {
 }
 
 /// The `graph.consistency` kind and its handler, which checks `sources` with
-/// [`Graph::check_consistency`]; for `Jobs::builder().job_kind(..)`. Differences are logged, not
+/// [`Graph::check_consistency`]. It asks for them at every run, because plugins come and go. For `Jobs::builder().job_kind(..)`. Differences are logged, not
 /// failures: the job completes unless the check itself fails.
 #[must_use]
 pub fn consistency_job(
     graph: Graph,
-    sources: Vec<Arc<dyn RegistrySource>>,
+    sources: impl Fn() -> Vec<Arc<dyn RegistrySource>> + Send + Sync + 'static,
 ) -> (JobSpec, Arc<dyn JobHandler>) {
     (
         JobSpec {
@@ -64,7 +64,10 @@ pub fn consistency_job(
             timeout: Duration::from_secs(30 * 60),
             critical: false,
         },
-        Arc::new(Consistency { graph, sources }),
+        Arc::new(Consistency {
+            graph,
+            sources: Box::new(sources),
+        }),
     )
 }
 

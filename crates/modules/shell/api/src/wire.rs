@@ -19,10 +19,6 @@ pub struct ReviewCall {
 /// One method of [`ApplyHandler`](crate::ApplyHandler) with its input.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "made for one call and read once; a box would only be in the way"
-)]
 pub enum ReviewStep {
     /// See `ApplyHandler::validate_approval`.
     ValidateApproval(ProposalView),

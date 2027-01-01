@@ -85,19 +85,23 @@ async fn answer(
     let answered = handler(cx.clone(), method, body);
     let run = async move {
         let _until_done = (known, busy);
-        match answered.await {
-            Ok(answer) => ([(header::CONTENT_TYPE, "application/json")], answer).into_response(),
-            Err(problem) => {
-                let (status, code) = match problem {
-                    Unserved::NoSuchMethod => (StatusCode::NOT_FOUND, "not_found"),
-                    Unserved::Unreadable(_) => {
-                        (StatusCode::UNPROCESSABLE_ENTITY, "malformed_request")
-                    }
-                    Unserved::Unwritable(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
-                };
-                refuse(status, code, &problem.to_string())
-            }
-        }
+        answer_of(answered.await)
     };
     Ok(once(&plugin, cx, key, call, run).await)
+}
+
+/// What a `serve_<trait>` says, as the answer to the call.
+pub(crate) fn answer_of(served: Result<Vec<u8>, Unserved>) -> Response {
+    let problem = match served {
+        Ok(answer) => {
+            return ([(header::CONTENT_TYPE, "application/json")], answer).into_response();
+        }
+        Err(problem) => problem,
+    };
+    let (status, code) = match problem {
+        Unserved::NoSuchMethod => (StatusCode::NOT_FOUND, "not_found"),
+        Unserved::Unreadable(_) => (StatusCode::UNPROCESSABLE_ENTITY, "malformed_request"),
+        Unserved::Unwritable(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
+    };
+    refuse(status, code, &problem.to_string())
 }

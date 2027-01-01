@@ -221,7 +221,8 @@ impl Program {
     ) -> Result<T, CallError> {
         let path = format!("{PLUGIN}/{path}");
         let call = Call::post(&path, input).timeout(QUESTION);
-        self.programs()?.question(&self.plugin, cx, call).await
+        let answer = self.programs()?.question(&self.plugin, cx, call).await?;
+        Ok(answer.json()?)
     }
 }
 
@@ -320,8 +321,11 @@ impl Review {
             _ => return Ok(false),
         };
         let programs = self.program.programs().map_err(|e| e.to_string())?;
+        let offers = programs.offers();
+        let offer = offers.iter().find(|o| o.id == self.program.plugin);
+        let named = offer.is_some_and(|offer| offer.names(reference));
         let shared = &programs.0.deps.shared;
-        let own = shared.owns_record(self.module, id, reference).await?;
+        let own = named && shared.own_records(self.module, &[id]).await? == [id];
         if !own {
             tracing::error!(
                 plugin = self.program.plugin,

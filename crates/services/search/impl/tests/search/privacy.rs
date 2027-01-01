@@ -201,6 +201,38 @@ async fn a_retryable_provider_failure_is_unavailable_and_held_entities_are_kept(
 }
 
 #[tokio::test]
+async fn an_erasure_does_not_wait_for_a_plugin_that_is_away() {
+    let e = env().await;
+    let p = FixtureProvider::widgets();
+    let id = index(&e, &p, 1, "Maya Vale", "x").await;
+    p.elsewhere(true);
+    let h = handler(&e, &p);
+    let report = h
+        .erase(&pcx(LegalHolds::empty()), &subject(), EraseMode::Delete)
+        .await
+        .unwrap();
+    assert_eq!(changed(&report, &EraseAction::Deleted), 1);
+    assert_eq!(e.doc_count().await, 0);
+
+    // The plugin erased its own copy when it came back. Now the record is found again.
+    p.put(
+        id,
+        Fixture::widget(1, "[erased]")
+            .version(2)
+            .docs(vec![SearchDoc::main("[erased]", DocAcl::org())]),
+    );
+    p.elsewhere(false);
+    let runner = wrapt_search::QueueRunner::new(
+        Providers::new(vec![p.clone()]).unwrap(),
+        e.db.clone(),
+        support::system_cx(),
+        wrapt_jobs::JobWakes::new(),
+    );
+    runner.run_once().await.unwrap();
+    assert_eq!(e.docs_of(id).await[0].2, "[erased]");
+}
+
+#[tokio::test]
 async fn expire_is_a_no_op_and_non_system_callers_are_refused() {
     let e = env().await;
     let p = FixtureProvider::widgets();

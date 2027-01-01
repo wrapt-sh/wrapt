@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::support;
@@ -16,7 +16,7 @@ use wrapt_core::time::SystemClock;
 use wrapt_graph::Acl;
 use wrapt_jobs::{JobWakes, SingletonConfig, Singletons};
 use wrapt_search::{JOB_KIND, Providers, QUEUE_WAKE, QueueRunner};
-use wrapt_search_api::ProviderError;
+use wrapt_search_api::{ProviderError, SearchProvider};
 use wrapt_testkit::events::drain;
 
 /// Seconds until it is tried next, attempts, last error; oldest record first.
@@ -232,6 +232,59 @@ async fn a_slow_plugin_delays_nobody_and_a_wake_starts_the_work() {
     assert_eq!(w.env.docs_of(slow).await.len(), 0);
     gate.release.notify_one();
     until_indexed(&w, slow).await;
+    stop.cancel();
+    work.await.unwrap().unwrap();
+    w.env.test.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_plugin_gets_its_turn_as_soon_as_it_is_installed() {
+    let w = widgets_env().await;
+    let pool = w.env.pool().clone();
+    w.provider.elsewhere(true);
+    let there: Arc<Mutex<Vec<Arc<dyn SearchProvider>>>> = Arc::default();
+    let providers = Providers::empty();
+    let list = there.clone();
+    providers.attach_installed(move || list.lock().unwrap().clone());
+    assert!(providers.is_empty());
+    let singletons = Singletons::new(
+        w.db().clone(),
+        system_cx(),
+        Arc::new(SystemClock),
+        SingletonConfig::default(),
+    );
+    let (wakes, stop) = (JobWakes::new(), tokio_util::sync::CancellationToken::new());
+    let runner = QueueRunner::new(
+        providers.clone(),
+        w.db().clone(),
+        system_cx(),
+        wakes.clone(),
+    );
+    let until = stop.clone().cancelled_owned();
+    let work = tokio::spawn(async move { runner.run_as_singleton(&singletons, until).await });
+
+    let (first, _) = w.create("First", Acl::org()).await;
+    put(&pool, "widgets", &[first]).await;
+    w.provider.elsewhere(false);
+    there.lock().unwrap().push(w.provider.clone());
+    assert_eq!(providers.by_prefix("WG").unwrap().module(), "widgets");
+    assert_eq!(providers.by_kind("widget").unwrap().module(), "widgets");
+    assert_eq!(providers.kinds(), ["widget"]);
+    wakes.handle_notification(QUEUE_WAKE);
+    until_indexed(&w, first).await;
+
+    // Removed: what comes meanwhile waits until it is there again.
+    there.lock().unwrap().clear();
+    let (second, _) = w.create("Second", Acl::org()).await;
+    put(&pool, "widgets", &[second]).await;
+    for _ in 0..3 {
+        wakes.handle_notification(QUEUE_WAKE);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(w.env.docs_of(second).await.len(), 0);
+    there.lock().unwrap().push(w.provider.clone());
+    wakes.handle_notification(QUEUE_WAKE);
+    until_indexed(&w, second).await;
     stop.cancel();
     work.await.unwrap().unwrap();
     w.env.test.close().await.unwrap();
