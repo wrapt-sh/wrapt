@@ -7,13 +7,13 @@ use wrapt_plugin_link::{Caller, Sealer};
 use super::world::{ALL, Program, Who, World};
 use crate::support::{MAYA, TOM};
 
-fn stored(actor: Value) -> Value {
+fn stored(actor: &Value) -> Value {
     json!({"stored": {"actor": actor, "correlation_id": null}})
 }
 
 async fn named(program: &Program, actor: Value) -> String {
     let (status, found) = program
-        .ask(Who::Itself, "actor/resolve", stored(actor))
+        .ask(Who::Itself, "actor/resolve", stored(&actor))
         .await;
     assert_eq!(status, 200, "{found}");
     found["active"].as_str().unwrap().to_owned()
@@ -186,7 +186,7 @@ async fn a_caller_comes_from_wrapt_or_not_at_all() {
     let admin = crate::support::session_cx(&w.api.t, MAYA, wrapt_core::principal::Role::Admin, 0);
     identity.set_status(&admin, TOM, gone).await.unwrap();
     for question in [
-        stored(json!({"type": "user", "user_id": TOM})),
+        stored(&json!({"type": "user", "user_id": TOM})),
         json!({"again": good}),
     ] {
         let (status, found) = program.ask(Who::Itself, "actor/resolve", question).await;

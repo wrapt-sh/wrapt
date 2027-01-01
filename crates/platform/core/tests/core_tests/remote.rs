@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used)]
 //! A contract between two programs: the client and the server's half that `contract` writes.
 
 use std::borrow::Cow;
