@@ -80624,9 +80624,23 @@
             "type": "string",
             "description": "The directory in the repository, empty for the root."
           },
+          "taken_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the plugin with this id comes from when it is not from here: another marketplace, or\n`first-party` when it is a part of this build. It cannot be installed from here then."
+          },
           "tier": {
             "type": "string",
             "description": "`native`, `service` or `content`."
+          },
+          "update": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version to update to: newer than the installed one, and this Wrapt can run it. Empty\nfor a plugin that was removed."
           },
           "versions": {
             "type": "array",

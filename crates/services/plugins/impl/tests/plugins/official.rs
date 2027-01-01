@@ -517,6 +517,34 @@ async fn only_a_build_with_plugins_lists_what_is_linked_into_it() {
     assert_eq!(listed(&w).await, [OFFICIAL]);
 }
 
+/// Every database starts with a row for each of our plugins. Only a build that contains the plugin
+/// has it; the others offer its package.
+#[tokio::test]
+async fn our_plugin_is_offered_where_the_build_does_not_have_it() {
+    let (mut w, fx) = started().await;
+    let crm = fx.release(Release::content("crm", "1.0.0"));
+    fx.publish(&signed_with(&fx.key), vec![fx.entry(&[&crm])]);
+    refresh(&w).await.unwrap();
+    let taken_by = async |w: &World| {
+        let all = w.plugins.marketplace_plugins(&w.member(), OFFICIAL).await;
+        let all = all.unwrap().items;
+        assert_eq!(all[0].id, "crm");
+        assert_eq!(all[0].installed_version, None);
+        all[0].taken_by.clone()
+    };
+    let linked_in = async |w: &World| {
+        let usage = w.plugins.marketplace_usage(&w.admin(), "first-party").await;
+        usage.unwrap().plugins.iter().any(|p| p.plugin_id == "crm")
+    };
+    assert_eq!(taken_by(&w).await.as_deref(), Some("first-party"));
+    assert!(linked_in(&w).await);
+
+    w.catalog = w.catalog.clone().with_absent(["crm".to_owned()]);
+    w.start_with(w.official.clone()).await;
+    assert_eq!(taken_by(&w).await, None);
+    assert!(!linked_in(&w).await);
+}
+
 // ------------------------------------------------------------ the file
 
 #[test]

@@ -96,9 +96,20 @@ pub(crate) fn owner_dto(o: &idx::Owner) -> MarketplaceOwner {
 fn plugin_dto(
     p: &PluginEntry,
     core: &semver::Version,
-    installed: Option<&str>,
+    row: Option<&repo::PluginRow>,
+    market: &str,
     catalog: &PluginCatalog,
 ) -> MarketplacePlugin {
+    // A program that was purged can be installed again, from anywhere.
+    let row = row.filter(|r| !r.is_purged_program());
+    let installed = row.filter(|r| r.marketplace_id == market);
+    let latest = idx::choose_version(p, core, PLUGIN_API, None).ok();
+    let update = latest.filter(|v| {
+        installed
+            .filter(|r| !matches!(r.state.as_str(), "maintenance" | "purged"))
+            .and_then(|r| r.installed_version.parse::<semver::Version>().ok())
+            .is_some_and(|now| v.version > now)
+    });
     let mut versions: Vec<&idx::VersionEntry> = p.versions.iter().collect();
     versions.sort_by(|a, b| b.version.cmp(&a.version));
     let compatible = |v: &idx::VersionEntry| {
@@ -121,10 +132,12 @@ fn plugin_dto(
         license: p.license.clone(),
         publisher: p.publisher.clone(),
         prefixes: p.prefixes.clone(),
-        latest_version: idx::choose_version(p, core, PLUGIN_API, None)
-            .ok()
-            .map(|v| v.version.to_string()),
-        installed_version: installed.map(str::to_owned),
+        latest_version: latest.map(|v| v.version.to_string()),
+        installed_version: installed.map(|r| r.installed_version.clone()),
+        update: update.map(|v| v.version.to_string()),
+        taken_by: row
+            .filter(|r| r.marketplace_id != market)
+            .map(|r| r.marketplace_id.clone()),
         versions: versions
             .into_iter()
             .map(|v| MarketplaceVersion {
@@ -661,7 +674,7 @@ impl MarketplacesService for Plugins {
                 plugins: index
                     .plugins
                     .iter()
-                    .map(|p| plugin_dto(p, &core, None, &catalog))
+                    .map(|p| plugin_dto(p, &core, None, &index.marketplace.id, &catalog))
                     .collect(),
             })
         }
@@ -720,7 +733,7 @@ impl MarketplacesService for Plugins {
         gate(cx, false)?;
         let mut tx = self.begin(cx).await?;
         let row = self.market_row(&mut tx, id).await?;
-        let installed = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
+        let rows = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
         let core = self.deps.policy.core_version();
@@ -728,11 +741,8 @@ impl MarketplacesService for Plugins {
             return Ok(MarketplacePluginList::default());
         };
         let items = index.index.plugins.iter().map(|p| {
-            let version = installed
-                .iter()
-                .find(|(pid, _, _)| *pid == p.id)
-                .map(|(_, _, v)| v.as_str());
-            plugin_dto(p, &core, version, &catalog)
+            let row = rows.iter().find(|r| r.id == p.id);
+            plugin_dto(p, &core, row, id, &catalog)
         });
         Ok(MarketplacePluginList {
             items: items.collect(),
@@ -800,19 +810,20 @@ impl MarketplacesService for Plugins {
         gate(cx, true)?;
         let mut tx = self.begin(cx).await?;
         self.market_row(&mut tx, id).await?;
-        let plugins = repo::plugins_of(&mut tx, id).await.map_err(sqlx_err)?;
+        let plugins = self.rows(&mut tx, false).await.map_err(sqlx_err)?;
         let pending = repo::pending_builds(&mut tx, id).await.map_err(sqlx_err)?;
         let catalog = self.catalog(&mut tx).await?;
         tx.rollback().await.map_err(|e| db(&e))?;
         let first_party = self.is_official(id) || id == crate::install::FIRST_PARTY;
         let plugins: Vec<UsagePlugin> = plugins
             .into_iter()
-            .filter_map(|(plugin_id, state, version)| {
-                let state = PluginState::parse(&state).filter(|s| *s != PluginState::Purged)?;
+            .filter(|p| p.marketplace_id == id)
+            .filter_map(|p| {
+                let state = PluginState::parse(&p.state).filter(|s| *s != PluginState::Purged)?;
                 Some(UsagePlugin {
-                    name: catalog.display_name(&plugin_id),
-                    plugin_id,
-                    version,
+                    name: catalog.display_name(&p.id),
+                    plugin_id: p.id,
+                    version: p.installed_version,
                     state,
                 })
             })

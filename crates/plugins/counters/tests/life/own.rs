@@ -71,6 +71,14 @@ fn a_plugin_named_tasks() {
     });
 }
 
+/// Starts that program.
+fn tasks_program() -> String {
+    format!(
+        "exec '{}' --exact own::a_plugin_named_tasks --ignored --nocapture",
+        std::env::current_exe().unwrap().display(),
+    )
+}
+
 pub(crate) fn manifest(m: &mut Value) {
     m["plugin"]["id"] = json!("tasks");
     m["plugin"]["name"] = json!("Tasks");
@@ -143,10 +151,9 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
     // The program waits until the test lets it start.
     let gate = world.store.path().join("gate");
     let script = format!(
-        "until [ -e '{}' ]; do sleep 0.1; done; \
-         exec '{}' --exact own::a_plugin_named_tasks --ignored --nocapture",
+        "until [ -e '{}' ]; do sleep 0.1; done; {}",
         gate.display(),
-        std::env::current_exe().unwrap().display(),
+        tasks_program(),
     );
     let version = |number, script| Version {
         number,
@@ -267,6 +274,72 @@ async fn a_package_takes_the_place_that_a_build_without_the_plugin_keeps() {
     let (status, again) = world.install("0.3.0").await;
     assert_eq!(status, 200, "{again}\n{}", world.log());
     works(&world).await;
+}
+
+/// The way of somebody whose Wrapt came without the keys of the official marketplace: update it,
+/// open the page with the marketplaces and install Tasks. Each step is the call that the page makes.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_the_update_to_a_wrapt_with_keys_the_page_installs_tasks() {
+    let mut world = World::without_keys().await;
+    world.id = "tasks";
+    world.prefixes = vec!["T"];
+    world.from = OFFICIAL;
+    let script = tasks_program();
+    let tasks = world.pack(&Version {
+        number: "0.1.0",
+        oldest: "0.1.0",
+        script: Some(&script),
+        manifest,
+        ..Version::default()
+    });
+    world.entries.push(tasks);
+    world.sign_official(&[]);
+
+    let official = async |world: &World| {
+        let all = world.get("/marketplaces").await;
+        let all = all["items"].as_array().expect("a list");
+        let official = all.iter().find(|m| m["id"] == OFFICIAL);
+        official.expect("the official marketplace").clone()
+    };
+    let before = official(&world).await;
+    assert_eq!(before["unavailable"], "no_keys", "{before}");
+
+    world.update_wrapt().await;
+    let after = official(&world).await;
+    assert_eq!(after["unavailable"], Value::Null, "{after}");
+    // The page does this by itself as long as nobody has read the list.
+    world
+        .post(&format!("/marketplaces/{OFFICIAL}:refresh"), json!({}))
+        .await;
+    let offer = async |world: &World| {
+        let list = world
+            .get(&format!("/marketplaces/{OFFICIAL}/plugins"))
+            .await;
+        assert_eq!(list["items"].as_array().expect("a list").len(), 1, "{list}");
+        list["items"][0].clone()
+    };
+    let tasks = offer(&world).await;
+    assert_eq!(tasks["id"], "tasks");
+    assert_eq!(tasks["installed_version"], Value::Null, "{tasks}");
+    let (status, plan) = world.plan("0.1.0").await;
+    if is_listed(&world).await {
+        // This build has the plugin, so the page offers nothing.
+        assert_eq!(tasks["taken_by"], "first-party", "{tasks}");
+        assert_eq!(status, 409, "{plan}");
+        assert_eq!(plan["module_code"], "first_party_managed", "{plan}");
+        return;
+    }
+    // What the page needs for the button "Install".
+    assert_eq!(tasks["taken_by"], Value::Null, "{tasks}");
+    assert_eq!(tasks["latest_version"], "0.1.0", "{tasks}");
+    assert_eq!(status, 200, "{plan}");
+
+    let (status, installed) = world.install("0.1.0").await;
+    assert_eq!(status, 200, "{installed}\n{}", world.log());
+    works(&world).await;
+    let tasks = offer(&world).await;
+    assert_eq!(tasks["installed_version"], "0.1.0", "{tasks}");
+    assert_eq!(tasks["taken_by"], Value::Null, "{tasks}");
 }
 
 /// People, agents and the list of plugins have it.

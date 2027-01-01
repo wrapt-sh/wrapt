@@ -104,7 +104,7 @@ impl Plugins {
         let why = match self.unavailable(row) {
             None => return Ok(()),
             Some(MarketplaceUnavailable::NoKeys) => {
-                "this build of Wrapt has no keys for the official marketplace"
+                "plugins from Wrapt come with a later version; this one cannot read their list yet"
             }
             Some(MarketplaceUnavailable::IdTaken) => {
                 "plugins are installed from another marketplace that has the id of the official one"

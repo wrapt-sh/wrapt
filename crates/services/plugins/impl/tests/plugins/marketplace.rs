@@ -363,6 +363,7 @@ async fn the_plugin_catalog_lists_versions_newest_first_with_installed_and_compa
     let p = &plugins[0];
     assert_eq!(p.latest_version.as_deref(), Some("1.1.0"));
     assert_eq!(p.installed_version.as_deref(), Some("1.0.0"));
+    assert_eq!(p.update.as_deref(), Some("1.1.0"));
     let seen: Vec<(&str, bool, bool)> = p
         .versions
         .iter()
@@ -384,6 +385,75 @@ async fn the_plugin_catalog_lists_versions_newest_first_with_installed_and_compa
             .unwrap_err(),
         PluginsError::NotFound
     );
+}
+
+/// What is there already decides what the page offers.
+#[tokio::test]
+async fn the_list_says_what_can_be_updated_and_what_is_taken() {
+    let w = local_world().await;
+    let fx = Fixture::new();
+    let old = fx.release(Release::content("acme-theme", "1.0.0"));
+    let new = fx.release(Release::content("acme-theme", "1.1.0"));
+    let opts = IndexOpts::signed("example-market", &fx.key);
+    fx.publish(&opts, vec![fx.entry(&[&old, &new])]);
+    let keys = [fx.key.fingerprint.as_str()];
+    let added = add(&fx.market_url(), &keys, false);
+    w.plugins.marketplace_add(&w.admin(), added).await.unwrap();
+    let cases = [
+        // from, tier, version, state -> installed, update, taken by
+        (
+            ("example-market", "content", "1.0.0", "enabled"),
+            (Some("1.0.0"), Some("1.1.0"), None),
+        ),
+        (
+            ("example-market", "content", "1.1.0", "enabled"),
+            (Some("1.1.0"), None, None),
+        ),
+        // A test version that is newer than the newest release is not taken back.
+        (
+            ("example-market", "content", "1.2.0-rc.1", "disabled"),
+            (Some("1.2.0-rc.1"), None, None),
+        ),
+        (
+            ("example-market", "content", "1.0.0", "maintenance"),
+            (Some("1.0.0"), None, None),
+        ),
+        // A part of this build, and a program that is gone.
+        (
+            ("first-party", "native", "0.1.0", "enabled"),
+            (None, None, Some("first-party")),
+        ),
+        (
+            ("example-market", "process", "1.0.0", "purged"),
+            (None, None, None),
+        ),
+    ];
+    for ((from, tier, version, state), expected) in cases {
+        sqlx::query(
+            "INSERT INTO plugins.plugin (id, marketplace_id, tier, kind, installed_version, state) \
+             VALUES ('acme-theme', $1, $2, 'skin', $3, $4) ON CONFLICT (id) DO UPDATE SET \
+             marketplace_id = $1, tier = $2, installed_version = $3, state = $4",
+        )
+        .bind(from)
+        .bind(tier)
+        .bind(version)
+        .bind(state)
+        .execute(w.test.admin())
+        .await
+        .unwrap();
+        let list = w
+            .plugins
+            .marketplace_plugins(&w.admin(), "example-market")
+            .await
+            .unwrap();
+        let p = &list.items[0];
+        let seen = (
+            p.installed_version.as_deref(),
+            p.update.as_deref(),
+            p.taken_by.as_deref(),
+        );
+        assert_eq!(seen, expected, "{from} {tier} {version} {state}");
+    }
 }
 
 #[tokio::test]
@@ -821,4 +891,5 @@ fn refusals_map_to_the_statuses_of_the_plan() {
     assert_eq!(status("archive_too_large"), 413);
     // `ErrorCode` has no 502 yet: a failed fetch is answered 503 until it has.
     assert_eq!(status("fetch_failed"), 503);
+    assert_eq!(status("tool_missing"), 503);
 }

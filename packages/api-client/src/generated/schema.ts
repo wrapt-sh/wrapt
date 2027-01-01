@@ -24895,8 +24895,18 @@ export interface components {
       repository: string;
       /** @description The directory in the repository, empty for the root. */
       subdir: string;
+      /**
+       * @description Where the plugin with this id comes from when it is not from here: another marketplace, or
+       *     `first-party` when it is a part of this build. It cannot be installed from here then.
+       */
+      taken_by?: string | null;
       /** @description `native`, `service` or `content`. */
       tier: string;
+      /**
+       * @description The version to update to: newer than the installed one, and this Wrapt can run it. Empty
+       *     for a plugin that was removed.
+       */
+      update?: string | null;
       /** @description Every version, newest first. */
       versions: components['schemas']['MarketplaceVersion'][];
     };

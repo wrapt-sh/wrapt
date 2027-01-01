@@ -108,6 +108,12 @@ pub struct MarketplacePlugin {
     pub latest_version: Option<String>,
     /// The installed version when this plugin is installed from this marketplace.
     pub installed_version: Option<String>,
+    /// The version to update to: newer than the installed one, and this Wrapt can run it. Empty
+    /// for a plugin that was removed.
+    pub update: Option<String>,
+    /// Where the plugin with this id comes from when it is not from here: another marketplace, or
+    /// `first-party` when it is a part of this build. It cannot be installed from here then.
+    pub taken_by: Option<String>,
     /// Every version, newest first.
     pub versions: Vec<MarketplaceVersion>,
 }

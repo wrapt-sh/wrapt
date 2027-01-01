@@ -41,6 +41,8 @@ pub(crate) struct World {
     shop: Packages,
     /// The official marketplace, in a world that has one.
     official: Option<Fixture>,
+    /// Whether the server has the keys of the official marketplace.
+    has_keys: bool,
     /// The marketplace that plans and installations name.
     pub(crate) from: &'static str,
     pub store: TempDir,
@@ -166,15 +168,26 @@ impl World {
             world.from = OFFICIAL;
             return world;
         }
-        Self::with(None).await
+        Self::with(None, false).await
     }
 
     /// The same with an official marketplace, whose keys are in the server as in a release.
     pub(crate) async fn with_official() -> Self {
-        Self::with(Some(Fixture::new())).await
+        Self::with(Some(Fixture::new()), true).await
     }
 
-    async fn with(official: Option<Fixture>) -> Self {
+    /// A server of a version that does not have the keys of the official marketplace yet.
+    pub(crate) async fn without_keys() -> Self {
+        Self::with(Some(Fixture::new()), false).await
+    }
+
+    /// Updates Wrapt to a version that has them.
+    pub(crate) async fn update_wrapt(&mut self) {
+        self.has_keys = true;
+        self.restart().await;
+    }
+
+    async fn with(official: Option<Fixture>, has_keys: bool) -> Self {
         let test = TestDb::new().await.expect("a test database");
         let mut turn = PgConnection::connect_with(&test.connect_options().database("postgres"))
             .await
@@ -194,6 +207,7 @@ impl World {
         let mut world = Self {
             shop: Packages::new(),
             official,
+            has_keys,
             from: MARKET,
             store,
             test,
@@ -270,7 +284,11 @@ impl World {
                     id: OFFICIAL.to_owned(),
                     name: "Wrapt".to_owned(),
                     url: m.market_url(),
-                    keys: vec![m.key.public.clone(), m.other_key.public.clone()],
+                    keys: if self.has_keys {
+                        vec![m.key.public.clone(), m.other_key.public.clone()]
+                    } else {
+                        Vec::new()
+                    },
                     checkpoint: None,
                 }),
                 ..Overrides::default()
@@ -528,6 +546,13 @@ impl World {
     /// Gives the official marketplace the versions of the other one. Those in `withdrawn` are not
     /// offered any more.
     pub(crate) async fn publish_official(&self, withdrawn: &[&str]) {
+        self.sign_official(withdrawn);
+        self.post(&format!("/marketplaces/{OFFICIAL}:refresh"), json!({}))
+            .await;
+    }
+
+    /// The same, and no server reads it yet.
+    pub(crate) fn sign_official(&self, withdrawn: &[&str]) {
         let official = self.official.as_ref().expect("an official marketplace");
         let mut entries = self.entries.clone();
         for entry in &mut entries {
@@ -542,8 +567,6 @@ impl World {
             ..IndexOpts::signed(OFFICIAL, &official.key)
         };
         official.publish(&signed, vec![self.entry(self.id, &self.prefixes, &entries)]);
-        self.post(&format!("/marketplaces/{OFFICIAL}:refresh"), json!({}))
-            .await;
     }
 
     /// Replaces what the index says.
