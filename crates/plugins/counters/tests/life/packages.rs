@@ -37,6 +37,8 @@ pub(crate) struct Version<'a> {
     pub smuggled: Option<&'a str>,
     /// A program of its own instead of the real one, as a shell script.
     pub script: Option<&'a str>,
+    /// How many files it has beside the program. Many take a while to unpack.
+    pub files: usize,
     /// Changes the manifest.
     pub manifest: fn(&mut Value),
 }
@@ -49,6 +51,7 @@ impl Default for Version<'_> {
             migration: None,
             smuggled: None,
             script: None,
+            files: 0,
             manifest: |_| {},
         }
     }
@@ -164,6 +167,9 @@ impl Packages {
             format!("#!/bin/sh\n{script}\n"),
         )
         .unwrap();
+        for n in 0..version.files {
+            std::fs::write(dir.join(format!("bin/more-{n}")), n.to_string()).unwrap();
+        }
         dir
     }
 

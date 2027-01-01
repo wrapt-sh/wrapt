@@ -32,6 +32,7 @@ use axum::response::Response;
 use axum::routing::{any, get, post};
 use bytes::Bytes;
 use sqlx::Row;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, Timestamp};
@@ -94,9 +95,17 @@ pub struct TargetServices {
     reexec: Arc<dyn Reexec>,
     hellos: Mutex<HashMap<Uuid, PendingHello>>,
     /// The running restore of each receive, so a discard can stop it before it empties.
-    runs: Mutex<HashMap<Uuid, tokio::task::JoinHandle<()>>>,
+    runs: Mutex<HashMap<Uuid, Run>>,
     /// Held by the task that empties this server, for as long as it lives.
     emptying: Arc<tokio::sync::Mutex<()>>,
+}
+
+/// A restore that was started, as one of `tasks` with all that it started itself
+/// ([`RestoreJob::tasks`]).
+#[derive(Clone)]
+struct Run {
+    restore: tokio::task::AbortHandle,
+    tasks: TaskTracker,
 }
 
 /// How long a discard waits for a cancelled restore to wind down before it gives up (the discard
@@ -156,33 +165,44 @@ impl TargetServices {
     /// Starts the restore of `job` in the background and keeps its handle.
     fn start_restore(&self, job: RestoreJob) {
         let id = job.receive_id;
+        let tasks = job.tasks.clone();
         let restore = Arc::clone(&self.restore);
-        let handle = tokio::spawn(async move { restore.run(job).await });
+        let task = tasks.spawn(async move { restore.run(job).await });
+        let run = Run {
+            restore: task.abort_handle(),
+            tasks,
+        };
         let old = self
             .runs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, handle);
+            .insert(id, run);
         if let Some(old) = old {
-            old.abort();
+            old.restore.abort();
         }
     }
 
     /// Cancels the restore of `id`, if one runs in this process, and waits until it is gone: its
-    /// future is dropped (the child processes it started are killed with it). A discard calls this
-    /// before it empties, so the old run cannot write into the emptied target.
+    /// future is dropped (the child processes it started are killed with it), and what it had begun
+    /// to write is finished. A discard calls this before it empties, so the old run cannot write
+    /// into the emptied target.
     async fn stop_restore(&self, id: Uuid) -> Result<(), RelocationError> {
-        let handle = self
-            .runs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&id);
-        let Some(handle) = handle else {
+        let runs = || {
+            self.runs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        let Some(run) = runs().get(&id).cloned() else {
             return Ok(());
         };
-        handle.abort();
-        match tokio::time::timeout(RESTORE_STOP_WAIT, handle).await {
-            Ok(_) => Ok(()),
+        run.restore.abort();
+        run.tasks.close();
+        match tokio::time::timeout(RESTORE_STOP_WAIT, run.tasks.wait()).await {
+            Ok(()) => {
+                runs().remove(&id);
+                Ok(())
+            }
+            // It stays known: the next request has to wait for it too.
             Err(_) => Err(RelocationError::Invalid(
                 "the running restore did not stop in time".into(),
             )),
@@ -1478,6 +1498,7 @@ async fn finish(
             dk,
             db: services.db.clone(),
             clock: Arc::clone(&services.clock),
+            tasks: TaskTracker::new(),
         })),
     })
 }

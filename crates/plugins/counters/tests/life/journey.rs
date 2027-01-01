@@ -286,6 +286,37 @@ async fn a_wrong_package_is_refused_by_the_new_server_and_a_retry_works() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_while_a_package_is_unpacked_leaves_nothing_on_the_new_server() {
+    let target = Target::new().await;
+    let mut world = World::with_hooks(Some(target.hooks())).await;
+    let many = Version {
+        files: 6_000,
+        ..Version::default()
+    };
+    world.publish(&[many]).await;
+    let (status, body) = world.install("1.0.0").await;
+    assert_eq!(status, 200, "{body}\n{}", world.log());
+    let key = world.create("Cups of tea").await;
+    target.connect(&world).await;
+    world.post("/admin/move:start", json!({})).await;
+    let folder = target.store.path().join("programs/counters");
+    let has = |what: &dyn Fn(&str) -> bool| {
+        let names = std::fs::read_dir(&folder).into_iter().flatten().flatten();
+        names
+            .into_iter()
+            .any(|e| what(&e.file_name().to_string_lossy()))
+    };
+    while !has(&|name| name.starts_with(".unpack-")) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel(&world, &key).await;
+    target.is_empty_again(&world).await;
+    // Nothing comes back from what was under way.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(target.programs(), [""; 0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_plugin_that_does_not_start_on_the_new_server_fails_the_move() {
     let target = Target::new().await;
     let (world, plugins, key) = two_plugins(&target).await;

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use axum::http::Method;
 use sqlx::FromRow;
+use tokio_util::task::TaskTracker;
 use wrapt_config::Secret;
 use wrapt_core::Ctx;
 use wrapt_db::Tx;
@@ -395,7 +396,8 @@ impl Plugins {
     }
 
     /// Checks the package of a plugin whose rows have arrived against its approved version, and
-    /// puts it in `store`.
+    /// puts it in `store`. What writes there is one of `tasks`: it goes on when nobody waits for
+    /// this any more.
     ///
     /// # Errors
     /// What is wrong with the package.
@@ -405,6 +407,7 @@ impl Plugins {
         store: &Path,
         id: &str,
         archive: &Path,
+        tasks: &TaskTracker,
     ) -> Result<(), MoveProblem> {
         let here = platform()
             .ok_or_else(|| MoveProblem::failed("no plugin runs on this kind of computer"))?;
@@ -433,7 +436,8 @@ impl Plugins {
             package::check_unpacked_migrations(&folder.package(&version), &checked)?;
             folder.keep_archive(&from, &version, here)
         };
-        tokio::task::spawn_blocking(unpack)
+        tasks
+            .spawn_blocking(unpack)
             .await
             .map_err(MoveProblem::failed)?
             .map_err(|e| refused(e.to_string()))?;

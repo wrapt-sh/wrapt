@@ -12,6 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use sqlx::Row;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, Timestamp};
@@ -178,6 +179,9 @@ pub struct RestoreJob {
     pub db: Db,
     /// The clock.
     pub clock: Arc<dyn Clock>,
+    /// Work that goes on when the restore is stopped, such as files that are being written. Start
+    /// it here: what empties the target waits for it, so nothing arrives afterwards.
+    pub tasks: TaskTracker,
 }
 
 impl RestoreJob {

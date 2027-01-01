@@ -2549,6 +2549,71 @@ async fn an_abort_stops_the_running_restore_before_it_empties() {
     assert_eq!(late.load(Ordering::SeqCst), 0);
 }
 
+/// A restore with a file under way: writing it goes on when the restore is stopped.
+struct WritingRestore {
+    started: Arc<tokio::sync::Notify>,
+    go: Arc<Mutex<Option<std::sync::mpsc::Receiver<()>>>>,
+    written: Arc<AtomicUsize>,
+}
+
+#[async_trait]
+impl RestorePipeline for WritingRestore {
+    async fn run(&self, job: RestoreJob) {
+        let go = self.go.lock().unwrap().take().unwrap();
+        let written = self.written.clone();
+        let file = job.tasks.spawn_blocking(move || {
+            let _ = go.recv();
+            written.fetch_add(1, Ordering::SeqCst);
+        });
+        self.started.notify_one();
+        let _ = file.await;
+        std::future::pending::<()>().await;
+    }
+}
+
+async fn discard_while_a_file_is_written(then: DiscardThen) {
+    let started = Arc::new(tokio::sync::Notify::new());
+    let written = Arc::new(AtomicUsize::new(0));
+    let (go, waits) = std::sync::mpsc::channel();
+    let pipeline = Arc::new(WritingRestore {
+        started: started.clone(),
+        go: Arc::new(Mutex::new(Some(waits))),
+        written: written.clone(),
+    });
+    let w = World::with_pipeline(RecordingRestore::default(), pipeline).await;
+    let connected = w.connect().await;
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq);
+    begin(&client, &connected, 1).await;
+    put(&client, &connected, 0, b"zero").await;
+    finish(&client, &connected, 1).await;
+    started.notified().await;
+
+    let path = receive_path(&connected.receive_id.to_string(), ":discard");
+    let discard = client.write("POST", &path, json(&DiscardRequestV1 { then }), &[]);
+    let meanwhile = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // Nothing is deleted while something may still arrive.
+        let before = w.empties.load(Ordering::SeqCst);
+        go.send(()).unwrap();
+        assert_eq!(before, 0, "the server was emptied while a file was written");
+    };
+    let (reply, ()) = tokio::join!(discard, meanwhile);
+    assert_eq!(reply.unwrap().status, 200);
+    assert_eq!(written.load(Ordering::SeqCst), 1);
+    assert_eq!(w.empties.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_server_is_emptied_for_a_retry_after_the_last_file_is_written() {
+    discard_while_a_file_is_written(DiscardThen::Retry).await;
+}
+
+#[tokio::test]
+async fn a_server_is_emptied_for_a_release_after_the_last_file_is_written() {
+    discard_while_a_file_is_written(DiscardThen::Release).await;
+}
+
 #[tokio::test]
 async fn a_progress_write_of_a_superseded_run_does_not_change_the_receive() {
     let w = World::new().await;

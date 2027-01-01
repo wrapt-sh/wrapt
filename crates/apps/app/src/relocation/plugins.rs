@@ -13,6 +13,7 @@ use std::path::Path;
 
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::Ctx;
@@ -179,17 +180,25 @@ pub(super) struct Arrivals<'a> {
     app: &'a App,
     plugins: &'a [MovedPlugin],
     store: &'a Path,
+    /// What writes files: see [`wrapt_relocation::target::RestoreJob::tasks`].
+    tasks: &'a TaskTracker,
     packages: BTreeSet<String>,
     schemas: BTreeSet<String>,
 }
 
 impl<'a> Arrivals<'a> {
     /// The plugins that the bundle's manifest lists, for the plugin store `store`.
-    pub(super) fn new(app: &'a App, plugins: &'a [MovedPlugin], store: &'a Path) -> Self {
+    pub(super) fn new(
+        app: &'a App,
+        plugins: &'a [MovedPlugin],
+        store: &'a Path,
+        tasks: &'a TaskTracker,
+    ) -> Self {
         Self {
             app,
             plugins,
             store,
+            tasks,
             packages: BTreeSet::new(),
             schemas: BTreeSet::new(),
         }
@@ -247,14 +256,16 @@ impl<'a> Arrivals<'a> {
                 plugin.name
             ))
         };
-        let mut file = tokio::fs::File::create(&archive).await.map_err(full)?;
+        // Made here and now: when the restore is stopped, no file appears afterwards.
+        let file = std::fs::File::create(&archive).map_err(full)?;
+        let mut file = tokio::fs::File::from_std(file);
         while let Some(chunk) = reader.read_chunk(COPY_BUF).await.map_err(|e| corrupt(&e))? {
             file.write_all(&chunk).await.map_err(full)?;
         }
         file.sync_all().await.map_err(full)?;
         let plugins = &self.app.platform.plugins;
         plugins
-            .arriving_package(&self.cx(), self.store, &plugin.id, &archive)
+            .arriving_package(&self.cx(), self.store, &plugin.id, &archive, self.tasks)
             .await
             .map_err(failure)?;
         self.packages.insert(plugin.id.clone());

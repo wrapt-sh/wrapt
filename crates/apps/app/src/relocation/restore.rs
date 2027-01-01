@@ -26,6 +26,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, PgConnection};
 use tokio::io::AsyncWriteExt;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_db::relocation::{RelocationDbError, compare_bundle, embedded_versions, empty_database};
@@ -365,6 +366,7 @@ struct PluginJournal {
     dir: PathBuf,
     receive_id: Uuid,
     parts: Arc<dyn PartStore>,
+    tasks: TaskTracker,
     list: Option<tokio::fs::File>,
 }
 
@@ -373,21 +375,21 @@ impl PluginJournal {
     async fn open(&mut self) -> Result<&mut tokio::fs::File, StepFailure> {
         let io = |e: std::io::Error| list_failure(&e);
         if self.list.is_none() {
-            self.parts
-                .put(
-                    &plugin_dir_key(self.receive_id),
-                    Bytes::from(self.dir.to_string_lossy().into_owned().into_bytes()),
-                )
-                .await
-                .map_err(|e| StepFailure::new("restore_failed", e))?;
-            tokio::fs::create_dir_all(&self.dir).await.map_err(io)?;
-            let file = tokio::fs::OpenOptions::new()
+            let (parts, key) = (Arc::clone(&self.parts), plugin_dir_key(self.receive_id));
+            let dir = self.dir.to_string_lossy().into_owned();
+            written(&self.tasks, async move {
+                parts.put(&key, Bytes::from(dir.into_bytes())).await
+            })
+            .await?;
+            // Made here and now, as every file below: when the restore is stopped, none appears
+            // afterwards.
+            std::fs::create_dir_all(&self.dir).map_err(io)?;
+            let file = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)
                 .open(written_list(&self.dir, self.receive_id))
-                .await
                 .map_err(io)?;
-            self.list = Some(file);
+            self.list = Some(tokio::fs::File::from_std(file));
         }
         self.list
             .as_mut()
@@ -526,7 +528,8 @@ impl AppRestore {
 
         super::plugins::check_arrivals(&manifest.plugins, Path::new(&plugins_dir))
             .map_err(restoring)?;
-        let mut arriving = Arrivals::new(&app, &manifest.plugins, Path::new(&plugins_dir));
+        let mut arriving =
+            Arrivals::new(&app, &manifest.plugins, Path::new(&plugins_dir), &job.tasks);
 
         // 4: empty the database and prepare roles (no schema).
         let mut conn = PgConnection::connect_with(app.migrator_options())
@@ -578,6 +581,7 @@ impl AppRestore {
             dir: PathBuf::from(&plugins_dir),
             receive_id: job.receive_id,
             parts: Arc::clone(&parts_store),
+            tasks: job.tasks.clone(),
             list: None,
         };
         loop {
@@ -610,7 +614,7 @@ impl AppRestore {
                                 "an object header cannot be read",
                             ))
                         })?;
-                    put_object(&store, &mut reader, &meta)
+                    put_object(&store, &mut reader, &meta, &job.tasks)
                         .await
                         .map_err(restoring)?;
                 }
@@ -705,17 +709,27 @@ async fn seal_keys(
         .map_err(|e| StepFailure::new("restore_failed", e.to_string()))
 }
 
+/// Writes something into the file store, to the end also when the restore is stopped.
+async fn written<T: Send + 'static, E: std::fmt::Display + Send + 'static>(
+    tasks: &TaskTracker,
+    work: impl Future<Output = Result<T, E>> + Send + 'static,
+) -> Result<T, StepFailure> {
+    let done = tasks.spawn(work).await.map_err(|e| e.to_string());
+    done.and_then(|done| done.map_err(|e| e.to_string()))
+        .map_err(|e| {
+            StepFailure::new(
+                "restore_failed",
+                format!("a file could not be written: {e}"),
+            )
+        })
+}
+
 async fn put_object(
     store: &Arc<dyn ObjectStore>,
     reader: &mut Reader,
     meta: &ObjectMeta,
+    tasks: &TaskTracker,
 ) -> Result<(), StepFailure> {
-    let failed = |e: &dyn std::fmt::Display| {
-        StepFailure::new(
-            "restore_failed",
-            format!("a file could not be written: {e}"),
-        )
-    };
     if meta.bucket.ends_with("-move") {
         return Err(StepFailure::new(
             FailureReason::BUNDLE_CORRUPT,
@@ -728,39 +742,41 @@ async fn put_object(
         buffer.extend_from_slice(&chunk);
         if buffer.len() > SINGLE_PUT_MAX || (upload.is_some() && buffer.len() >= MULTIPART_PIECE) {
             if upload.is_none() {
-                let id = store
-                    .create_multipart_typed(&meta.bucket, &meta.key, &meta.content_type)
-                    .await
-                    .map_err(|e| failed(&e))?;
-                upload = Some((id, Vec::new()));
+                let (store, meta) = (store.clone(), meta.clone());
+                let begin = async move {
+                    store
+                        .create_multipart_typed(&meta.bucket, &meta.key, &meta.content_type)
+                        .await
+                };
+                upload = Some((written(tasks, begin).await?, Vec::new()));
             }
             while buffer.len() >= MULTIPART_PIECE {
                 let rest = buffer.split_off(MULTIPART_PIECE);
                 let piece = std::mem::replace(&mut buffer, rest);
-                send_piece(store, meta, upload.as_mut(), piece).await?;
+                send_piece(store, meta, upload.as_mut(), piece, tasks).await?;
             }
         }
     }
-    match upload {
-        None => store
-            .put_object(&meta.bucket, &meta.key, &meta.content_type, buffer)
-            .await
-            .map_err(|e| failed(&e)),
-        Some((id, mut done)) => {
-            if !buffer.is_empty() {
-                let n = u32::try_from(done.len() + 1).unwrap_or(u32::MAX);
-                let etag = store
-                    .upload_part(&meta.bucket, &meta.key, &id, n, Bytes::from(buffer))
+    if upload.is_some() && !buffer.is_empty() {
+        let last = std::mem::take(&mut buffer);
+        send_piece(store, meta, upload.as_mut(), last, tasks).await?;
+    }
+    let (store, meta) = (store.clone(), meta.clone());
+    let end = async move {
+        match upload {
+            None => {
+                store
+                    .put_object(&meta.bucket, &meta.key, &meta.content_type, buffer)
                     .await
-                    .map_err(|e| failed(&e))?;
-                done.push(wrapt_files_api::CompletedPart { n, etag });
             }
-            store
-                .complete_multipart(&meta.bucket, &meta.key, &id, &done)
-                .await
-                .map_err(|e| failed(&e))
+            Some((id, done)) => {
+                store
+                    .complete_multipart(&meta.bucket, &meta.key, &id, &done)
+                    .await
+            }
         }
-    }
+    };
+    written(tasks, end).await
 }
 
 async fn send_piece(
@@ -768,20 +784,19 @@ async fn send_piece(
     meta: &ObjectMeta,
     upload: Option<&mut (String, Vec<wrapt_files_api::CompletedPart>)>,
     piece: Vec<u8>,
+    tasks: &TaskTracker,
 ) -> Result<(), StepFailure> {
     let Some((id, done)) = upload else {
         return Ok(());
     };
     let n = u32::try_from(done.len() + 1).unwrap_or(u32::MAX);
-    let etag = store
-        .upload_part(&meta.bucket, &meta.key, id, n, Bytes::from(piece))
-        .await
-        .map_err(|e| {
-            StepFailure::new(
-                "restore_failed",
-                format!("a file could not be written: {e}"),
-            )
-        })?;
+    let (store, meta, id) = (store.clone(), meta.clone(), id.clone());
+    let send = async move {
+        store
+            .upload_part(&meta.bucket, &meta.key, &id, n, Bytes::from(piece))
+            .await
+    };
+    let etag = written(tasks, send).await?;
     done.push(wrapt_files_api::CompletedPart { n, etag });
     Ok(())
 }
@@ -805,9 +820,9 @@ async fn write_plugin_file(
         )
     };
     if let Some(parent) = target.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(io)?;
+        std::fs::create_dir_all(parent).map_err(io)?;
     }
-    let mut file = tokio::fs::File::create(&target).await.map_err(io)?;
+    let mut file = tokio::fs::File::from_std(std::fs::File::create(&target).map_err(io)?);
     while let Some(chunk) = reader.read_chunk(COPY_BUF).await.map_err(|e| corrupt(&e))? {
         file.write_all(&chunk).await.map_err(io)?;
     }
