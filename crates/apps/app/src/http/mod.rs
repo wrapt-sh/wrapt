@@ -362,6 +362,18 @@ pub fn app_with_extensions(
         Some(realtime) => router.merge(realtime.router()),
         None => router,
     };
+    // The terminal of an installation merges here for the same reasons.
+    let router = match (&realtime, &platform.terminal) {
+        (Some(realtime), Some(terminal)) => router.merge(crate::terminal::socket::router(
+            crate::terminal::socket::Deps {
+                gateway: terminal.gateway.clone(),
+                authenticator: Arc::new(platform.identity.clone()),
+                realtime: realtime.config().clone(),
+                recheck: platform.user_recheck.clone(),
+            },
+        )),
+        _ => router,
+    };
     let router = extensions
         .into_iter()
         .fold(router, |router, extension| router.merge(extension));

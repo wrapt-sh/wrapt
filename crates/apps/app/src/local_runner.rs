@@ -131,6 +131,9 @@ pub struct SpawnSpec {
     pub args: Vec<String>,
     /// The whole environment (the process starts with nothing else).
     pub env: Vec<(String, String)>,
+    /// Keep the process's standard input open until it is told to stop. A program that watches it
+    /// then also ends when this server ends in any other way.
+    pub hold_stdin: bool,
 }
 
 impl std::fmt::Debug for SpawnSpec {
@@ -1433,6 +1436,7 @@ impl Supervisor {
             program: plan.gateway.program,
             args: plan.gateway.args,
             env,
+            hold_stdin: false,
         };
         let spawned = match self.deps.spawner.spawn(&spec).await {
             Ok(spawned) => spawned,
@@ -1722,6 +1726,7 @@ impl Supervisor {
             program: plan.program,
             args,
             env,
+            hold_stdin: false,
         };
         match self.deps.spawner.spawn(&spec).await {
             Ok(spawned) => {
@@ -2152,7 +2157,11 @@ impl Spawner for ProcessSpawner {
             .args(&spec.args)
             .env_clear()
             .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            .stdin(std::process::Stdio::null())
+            .stdin(if spec.hold_stdin {
+                std::process::Stdio::piped()
+            } else {
+                std::process::Stdio::null()
+            })
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
@@ -2169,6 +2178,7 @@ impl Spawner for ProcessSpawner {
         Ok(Spawned {
             child: Box::new(ProcessChild {
                 pid: child.id(),
+                stdin: child.stdin.take(),
                 child,
             }),
             lines: rx,
@@ -2192,6 +2202,8 @@ where
 
 struct ProcessChild {
     pid: Option<u32>,
+    /// Held open until the child is told to stop ([`SpawnSpec::hold_stdin`]).
+    stdin: Option<tokio::process::ChildStdin>,
     child: tokio::process::Child,
 }
 
@@ -2218,6 +2230,7 @@ impl Child for ProcessChild {
         }
     }
     fn terminate(&mut self) {
+        self.stdin = None;
         self.signal_group("TERM");
     }
     fn kill(&mut self) {
@@ -3033,8 +3046,8 @@ pub const CONSOLE_TUNNEL_DOMAIN: &str = "sb.wrapt.example";
 /// this runner anyway).
 #[derive(Debug, Clone)]
 pub struct ManagedConsole {
-    /// The managed runner's run root.
-    pub run_root: PathBuf,
+    /// Its directory: `<run root>/console`.
+    pub dir: PathBuf,
     /// The browser listener (`[runners.managed] console_listen`).
     pub console_listen: SocketAddr,
     /// The tunnel listener (`[runners.managed] tunnel_listen`).
@@ -3050,19 +3063,13 @@ pub struct ManagedConsole {
 }
 
 impl ManagedConsole {
-    /// The console's directory in the run root.
-    #[must_use]
-    pub fn dir(&self) -> PathBuf {
-        self.run_root.join("console")
-    }
-
     /// The tunnel CA's directory.
     #[must_use]
     pub fn ca_dir(&self) -> PathBuf {
-        self.dir().join("tunnel-ca")
+        self.dir.join("tunnel-ca")
     }
 
-    fn private_dir(path: &std::path::Path) -> Result<(), String> {
+    pub(crate) fn private_dir(path: &std::path::Path) -> Result<(), String> {
         std::fs::create_dir_all(path)
             .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
         #[cfg(unix)]
@@ -3085,11 +3092,16 @@ impl ManagedConsole {
                 .map(|_| ())
                 .map_err(|e| unusable(&e));
         }
-        Self::private_dir(&dir)?;
+        // Both files appear at once: a server that stops in between must not leave half an
+        // authority, which every later start would refuse.
+        let new = self.dir.join("tunnel-ca.new");
+        let _ = std::fs::remove_dir_all(&new);
+        Self::private_dir(&new)?;
         let now = wrapt_core::time::Clock::now(&wrapt_core::time::SystemClock).as_jiff();
         wrapt_tunnel_api::TunnelCa::generate(now)
-            .and_then(|ca| ca.write_dir(&dir))
-            .map_err(|e| unusable(&e))
+            .and_then(|ca| ca.write_dir(&new))
+            .map_err(|e| unusable(&e))?;
+        std::fs::rename(&new, &dir).map_err(|e| unusable(&e))
     }
 
     /// The gateway's `default.toml`: every `[gateway]` key but the token.
@@ -3132,9 +3144,9 @@ impl ConsoleLaunch for ManagedConsole {
             .locator
             .gateway()
             .ok_or_else(|| "wrapt-gateway is not installed beside the server".to_owned())?;
-        Self::private_dir(&self.dir())?;
+        Self::private_dir(&self.dir)?;
         self.ensure_ca()?;
-        let config_dir = self.dir().join("config");
+        let config_dir = self.dir.join("config");
         Self::private_dir(&config_dir)?;
         let file = config_dir.join("default.toml");
         std::fs::write(&file, self.config_text(core_url))
@@ -3260,12 +3272,14 @@ impl StatusStore for SettingsStatus {
 pub(crate) struct IdentityTokens {
     pub(crate) identity: wrapt_identity::Identity,
     pub(crate) clock: Arc<dyn wrapt_core::time::Clock>,
+    /// Who the audit says did it.
+    pub(crate) actor: &'static str,
 }
 
 #[async_trait]
 impl TokenIssuer for IdentityTokens {
     async fn issue(&self, account: Uuid) -> Result<String, String> {
-        let cx = wrapt_core::Ctx::system("local_runner", self.clock.clone());
+        let cx = wrapt_core::Ctx::system(self.actor, self.clock.clone());
         self.identity
             .service_accounts()
             .issue_replacing(&cx, account)
@@ -3274,7 +3288,7 @@ impl TokenIssuer for IdentityTokens {
             .map_err(|e| e.to_string())
     }
     async fn revoke(&self, account: Uuid) -> Result<(), String> {
-        let cx = wrapt_core::Ctx::system("local_runner", self.clock.clone());
+        let cx = wrapt_core::Ctx::system(self.actor, self.clock.clone());
         match self
             .identity
             .service_accounts()
@@ -3349,7 +3363,7 @@ pub fn build_supervisor(app: &crate::App, listener: Arc<ManagedListener>) -> Arc
     let mut flavor = Flavor::local();
     if let Some((console_listen, tunnel_listen)) = platform.threads.runners.managed.console() {
         flavor = flavor.with_console(Arc::new(ManagedConsole {
-            run_root: seam.run_root(),
+            dir: seam.run_root().join("console"),
             console_listen,
             tunnel_listen,
             app_origin: platform.http.app_origin.clone(),
@@ -3368,6 +3382,7 @@ pub fn build_supervisor(app: &crate::App, listener: Arc<ManagedListener>) -> Arc
             tokens: Arc::new(IdentityTokens {
                 identity: platform.identity.clone(),
                 clock: platform.clock.clone(),
+                actor: "local_runner",
             }),
             probe: Arc::new(ThreadsProbe(threads)),
             lock: Arc::new(PgLock::new(platform.db.pool().clone())),

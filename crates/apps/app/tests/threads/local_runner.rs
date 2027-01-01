@@ -3235,7 +3235,7 @@ async fn a_disable_stops_the_controller_then_the_gateway() {
 
 fn managed_console(root: &Path, exe_dir: Option<&Path>) -> ManagedConsole {
     ManagedConsole {
-        run_root: root.to_path_buf(),
+        dir: root.join("console"),
         console_listen: "127.0.0.1:7305".parse().unwrap(),
         tunnel_listen: "127.0.0.1:7306".parse().unwrap(),
         app_origin: "http://127.0.0.1:7300".into(),
@@ -3267,8 +3267,12 @@ async fn the_managed_console_makes_its_ca_once_and_writes_the_gateway_configurat
     assert!(!root.path().join("console").exists());
 
     std::fs::write(bin.path().join("wrapt-gateway"), "#!/bin/sh\n").unwrap();
-    let plan = console.prepare("http://127.0.0.1:7302").await.unwrap();
     let dir = root.path().join("console");
+    // What a start that was cut off left behind is thrown away, not taken for the authority.
+    std::fs::create_dir_all(dir.join("tunnel-ca.new")).unwrap();
+    std::fs::write(dir.join("tunnel-ca.new/ca.key"), "half").unwrap();
+    let plan = console.prepare("http://127.0.0.1:7302").await.unwrap();
+    assert!(!dir.join("tunnel-ca.new").exists());
     let ca = dir.join("tunnel-ca");
     let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&dir), 0o700);

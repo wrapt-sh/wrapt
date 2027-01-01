@@ -64,7 +64,10 @@ fn routes_deps(
             vault: p.integrations.key_configured(),
             sandbox_listener: crate::setup_env::sandbox_listener(p.server.sandbox_listen),
             host_runner_file_enabled: p.threads.runners.host.enabled,
-            console: if p.console.gateway_url.is_some() || p.console.local_gateway_url.is_some() {
+            console: if p.console.gateway_url.is_some()
+                || p.console.local_gateway_url.is_some()
+                || p.terminal.is_some()
+            {
                 wrapt_shell::ConsoleState::Available
             } else {
                 wrapt_shell::ConsoleState::Unavailable

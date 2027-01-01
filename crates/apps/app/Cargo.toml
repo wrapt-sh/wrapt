@@ -114,6 +114,9 @@ wrapt-threads = { path = "../../modules/threads/impl" }
 wrapt-threads-api = { path = "../../modules/threads/api" }
 # LC1: the tunnel CA of the console gateway the server runs beside the managed local runner.
 wrapt-tunnel-api = { path = "../../services/tunnel/api" }
+# The terminal's WebSockets are passed on to the gateway the server runs (ADR-0053).
+hyper.workspace = true
+hyper-util.workspace = true
 wrapt-host-toolchain = { path = "../../sandbox/host-toolchain" }
 # The Lima VM setup steps and checks (OV4i): the pre-start of the Lima runner and the setup job.
 wrapt-lima = { path = "../../sandbox/lima" }
@@ -248,6 +251,9 @@ wrapt-egress = { path = "../../sandbox/egress" }
 wrapt-egress-api = { path = "../../services/egress/api", features = ["testing"] }
 # OV4b: the paired-runner test signs `Wrapt-Runner-Proof` headers with a machine key.
 wrapt-runner-pairing = { path = "../../sandbox/pairing" }
+# The terminal tests run the gateway in process and talk to it as a machine does.
+wrapt-gateway = { path = "../../sandbox/gateway" }
+tonic.workspace = true
 # OV4c: the loopback link test builds the machine's end of the link.
 wrapt-runner-link = { path = "../../sandbox/link" }
 

@@ -17,6 +17,7 @@ use crate::{Gate, SCHEMA, SettingKind, SettingSpec, Settings, SettingsError, mer
 pub const GUARDED_WRITE_KEYS: &[&str] = &[
     "projects.isolation",
     "system.mail_delivery",
+    "system.terminal",
     "threads.local_runner",
     "threads.local_runner_status",
     "threads.lima_runner",

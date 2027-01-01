@@ -18,6 +18,7 @@ mod loops_sandbox;
 mod runner_admin;
 mod runner_cloud_app;
 mod runner_proxy;
+mod terminal;
 mod threads_e2e;
 mod threads_github;
 mod threads_inbox;
