@@ -21,7 +21,7 @@ use uuid::Uuid;
 use wrapt_config::Secret;
 use wrapt_core::Ctx;
 use wrapt_core::id::UserId;
-use wrapt_db::migrate::MigrationPlan;
+use wrapt_db::migrate::{MigrationPlan, MigratorSpec};
 use wrapt_relocation::RelocationError;
 use wrapt_relocation::client::{
     ClientError, HelloParams, ProtocolClient, Reply, Retry, connect_checked, is_home_network_host,
@@ -119,11 +119,13 @@ impl MoveEnv {
     /// The environment of `plan` and the migrator credentials.
     #[must_use]
     pub fn of(plan: &MigrationPlan, migrator_url: &Secret) -> Self {
+        let filled = plan.specs().iter().map(MigratorSpec::schema);
+        // Their migrations stand in the schema that fills them, and do not run again there.
+        let functions = plan.api_schemas().map(|(schema, _)| schema);
         Self {
-            plan_schemas: plan
-                .specs()
-                .iter()
-                .map(|s| s.schema().name().to_owned())
+            plan_schemas: filled
+                .chain(functions)
+                .map(|schema| schema.name().to_owned())
                 .collect(),
             embedded_max: super::target::embedded_max(plan),
             migrator_url: Secret::new(migrator_url.expose().to_owned()),

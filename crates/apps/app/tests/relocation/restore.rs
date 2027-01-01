@@ -158,6 +158,40 @@ async fn empty_stores_pass_on_their_check_value_and_a_key_the_source_never_set_i
     assert_eq!(state, "ready", "{reason:?} {detail:?}");
 }
 
+/// Every schema and every function of a database, each with its owner and who may use it.
+async fn functions(pool: &sqlx::PgPool) -> Vec<String> {
+    sqlx::query_scalar(
+        "WITH own AS (SELECT oid, nspname, nspowner, nspacl FROM pg_namespace \
+           WHERE nspname NOT LIKE 'pg\\_%' \
+             AND nspname NOT IN ('information_schema', 'public', 'relocation')), \
+         listed AS ( \
+           SELECT nspname::text AS name, nspowner AS owner, nspacl AS acl FROM own \
+           UNION ALL \
+           SELECT p.oid::regprocedure::text, p.proowner, p.proacl FROM pg_proc p \
+             JOIN own ON own.oid = p.pronamespace) \
+         SELECT name || ' of ' || pg_get_userbyid(owner) || ' for ' || coalesce( \
+             (SELECT string_agg(a::text, ', ' ORDER BY a::text) FROM unnest(acl) a), 'all') \
+         FROM listed ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn the_new_server_has_every_function_of_the_database() {
+    let Some(bin) = pg_bin() else { return };
+    let (w, attempt) = source(&bin, &[]).await;
+    let before = functions(w.t.test.admin()).await;
+    let dst = Dst::new(&bin, &[]).await;
+    let (state, reason, detail) = restore_with(&w, &dst, attempt, Upload::default()).await;
+    assert_eq!(state, "ready", "{reason:?} {detail:?}");
+    let after = functions(dst.t.test.admin()).await;
+    let lost: Vec<&String> = before.iter().filter(|f| !after.contains(f)).collect();
+    assert_eq!(lost, Vec::<&String>::new());
+    assert_eq!(after.len(), before.len());
+}
+
 #[tokio::test]
 async fn an_unfinished_erasure_that_no_worker_can_finish_keeps_the_receive_failed() {
     let Some(bin) = pg_bin() else { return };
