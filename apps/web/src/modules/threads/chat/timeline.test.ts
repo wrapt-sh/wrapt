@@ -39,6 +39,42 @@ describe('buildTimeline', () => {
     expect(plain[0]).not.toHaveProperty('textRef');
   });
 
+  it('says at the message that it may not have arrived, and that it was sent again', () => {
+    reset();
+    const lost = ev('message.user', { text: 'Push it', by: 'u1' });
+    const note = ev('system', {
+      code: 'message.undelivered',
+      text: 'This message may not have reached the agent.',
+      message: lost.seq,
+    });
+    const rows = rowsOf([lost, note]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: 'user', undelivered: 'open', queued: false });
+
+    const again = ev('message.user', { text: 'Push it', by: 'u1', resend_of: lost.seq });
+    const after = rowsOf([lost, note, again]);
+    expect(after).toHaveLength(2);
+    expect(after[0]).toMatchObject({ kind: 'user', undelivered: 'resent' });
+    expect(after[1]).not.toHaveProperty('undelivered');
+  });
+
+  it('a message posted during a turn that may not have arrived is not queued any more', () => {
+    reset();
+    const turn = ev('turn.started', {});
+    const lost = ev('message.user', { text: 'And then', by: 'u1' });
+    const note = ev('system', { code: 'message.undelivered', text: 'x', message: lost.seq });
+    expect(rowsOf([turn, lost])[0]).toMatchObject({ queued: true });
+    expect(rowsOf([turn, lost, note])[0]).toMatchObject({ queued: false, undelivered: 'open' });
+  });
+
+  it('keeps the note when its message is not loaded', () => {
+    reset();
+    const rows = rowsOf([
+      ev('system', { code: 'message.undelivered', text: 'A message got lost.', message: 900 }),
+    ]);
+    expect(rows[0]).toMatchObject({ kind: 'system', card: 'note', text: 'A message got lost.' });
+  });
+
   it('maps every v1 kind to its row', () => {
     reset();
     const events = [

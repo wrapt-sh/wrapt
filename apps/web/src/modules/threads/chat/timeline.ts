@@ -42,6 +42,11 @@ export interface UserRow extends RowBase {
   queued: boolean;
   /** The console has the agent; the message goes out when it is idle (THR-FR-52). */
   waitingForConsole: boolean;
+  /**
+   * The container stopped while the message was on its way (`message.undelivered`), so it may not
+   * have reached the agent: `open` offers to send it again, `resent` says that somebody did.
+   */
+  undelivered?: 'open' | 'resent';
 }
 export interface AgentRow extends RowBase {
   kind: 'agent';
@@ -332,6 +337,9 @@ export function buildTimeline(
     };
   };
 
+  const userRow = (seq: number | undefined): UserRow | undefined =>
+    rows.find((r): r is UserRow => r.kind === 'user' && r.seq === seq);
+
   const approvalRow = (event: ThreadEventV1 & { kind: 'approval.requested' }): ApprovalRow => {
     const details = event.data.details;
     return {
@@ -438,6 +446,8 @@ export function buildTimeline(
           planWaiting = undefined;
         }
         if (row.queued) pending.push({ row, turn: event.turn });
+        const repeated = userRow(event.data.resend_of);
+        if (repeated) repeated.undelivered = 'resent';
         if (event.data.by !== undefined && event.origin !== 'console') asked.push(row);
         rows.push(row);
         break;
@@ -576,6 +586,16 @@ export function buildTimeline(
         const d = event.data;
         // Previews belong to AG4's route, not to system events (AG6a declined `preview.opened`).
         if (d.code === 'preview.opened' || HIDDEN_SYSTEM_CODES.has(d.code)) break;
+        if (d.code === 'message.undelivered') {
+          // Said at the message itself; a message that is not loaded leaves the note.
+          const row = userRow(d.message);
+          if (row) {
+            row.undelivered = 'open';
+            row.queued = false;
+            pending = pending.filter((item) => item.row !== row);
+            break;
+          }
+        }
         rows.push({
           ...base(event),
           kind: 'system',

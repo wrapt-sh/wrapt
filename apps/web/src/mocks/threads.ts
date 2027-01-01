@@ -3626,6 +3626,41 @@ export const threadHandlers: HttpHandler[] = [
     }),
   ),
 
+  http.post('/api/v1/threads/:key/messages/:seq\\:resend', ({ params, request }) =>
+    write(request, {}, ({ auth }) => {
+      const rec = find(String(params['key']), auth);
+      if (rec instanceof Response) return rec;
+      if (!talks(rec, auth)) return forbidden('You are a viewer of this thread.');
+      const seq = Number(params['seq']);
+      const message = rec.events.find((e) => e.kind === 'message.user' && e.seq === seq);
+      if (message?.kind !== 'message.user') return notFound('Message');
+      const lost = rec.events.some(
+        (e) =>
+          e.kind === 'system' && e.data.code === 'message.undelivered' && e.data.message === seq,
+      );
+      const resent = rec.events.some((e) => e.kind === 'message.user' && e.data.resend_of === seq);
+      if (!lost || resent || !['idle', 'running', 'suspended'].includes(rec.thread.status))
+        return conflict('invalid_state', 'This message was already sent again.');
+      const event = append(rec, 'message.user', {
+        ...message.data,
+        by: auth.session.userId,
+        resend_of: seq,
+      });
+      if (rec.turnOpen) rec.queuedMessages.push(event.seq);
+      else {
+        rec.thread.status = 'running';
+        rec.turn += 1;
+        rec.turnOpen = true;
+        append(rec, 'turn.started', { by: auth.session.userId });
+      }
+      touch(rec);
+      changed(rec, 'updated', 'updated', request);
+      if (mockThreads.autoplay) playMockTurn(rec.thread.key, { delayed: true });
+      const posted: MessagePosted = { seq: event.seq, queued: false };
+      return HttpResponse.json(posted, { status: 201 });
+    }),
+  ),
+
   // The held first message of a new thread with files (TC6), released with the uploaded files.
   http.post('/api/v1/threads/:key/first-input', ({ params, request }) =>
     write(request, { body: 'required' }, ({ auth, body }) => {
