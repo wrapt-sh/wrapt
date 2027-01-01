@@ -10,9 +10,9 @@
 //! the other side does not take yet is not read, so a terminal that prints without end waits for
 //! its reader. The gateway limits the size of a message.
 //!
-//! A terminal ends with the session it was opened with, when either side goes, and when the
-//! browser was silent for [`SILENCE`] although the gateway pings it every 30 seconds. Nothing in
-//! an answer says where the gateway is.
+//! A terminal ends with the session it was opened with, when either side goes, when the browser was
+//! silent for [`SILENCE`] although the gateway pings it every 30 seconds, and when the gateway took
+//! nothing from the browser for as long. Nothing in an answer says where the gateway is.
 
 use std::future::Future;
 use std::sync::Arc;
@@ -230,8 +230,8 @@ async fn session_ended(
     }
 }
 
-/// Passes the bytes between `browser` and `gateway` until `ended`, until either is gone, or until
-/// the browser was silent for `silence`.
+/// Passes the bytes between `browser` and `gateway` until `ended`, until either is gone, until the
+/// browser was silent for `silence`, or until the gateway took nothing from it for as long.
 pub async fn pass<B, G>(browser: B, gateway: G, ended: impl Future<Output = ()>, silence: Duration)
 where
     B: AsyncRead + AsyncWrite + Unpin,
@@ -243,6 +243,7 @@ where
         biased;
         () = ended => return,
         () = copy(&mut from_browser, &mut to_gateway, Some(silence)) => return,
+        // No limit here: a browser that takes nothing gets no ping either, and so falls silent.
         () = copy(&mut from_gateway, &mut to_browser, None) => {}
     }
     // The gateway has said its last word. The browser gets it, and hangs up itself.
@@ -254,30 +255,34 @@ where
     .await;
 }
 
-/// Copies until the end, an error, or `silence` without a byte.
+/// Copies until the end, an error, or a read or a write that takes longer than `limit`.
 async fn copy(
     from: &mut (impl AsyncRead + Unpin),
     to: &mut (impl AsyncWrite + Unpin),
-    silence: Option<Duration>,
+    limit: Option<Duration>,
 ) {
     let mut buffer = vec![0_u8; BUFFER];
-    loop {
-        let read = from.read(&mut buffer);
-        let read = match silence {
-            Some(silence) => match tokio::time::timeout(silence, read).await {
-                Ok(read) => read,
-                Err(_) => return,
-            },
-            None => read.await,
+    while let Some(n) = within(limit, from.read(&mut buffer)).await
+        && n > 0
+    {
+        let write = async {
+            to.write_all(&buffer[..n]).await?;
+            to.flush().await
         };
-        match read {
-            Ok(n) if n > 0 => {
-                if to.write_all(&buffer[..n]).await.is_err() || to.flush().await.is_err() {
-                    return;
-                }
-            }
-            _ => return,
+        if within(limit, write).await.is_none() {
+            return;
         }
+    }
+}
+
+/// What `step` gave, unless it failed or took longer than `limit`.
+async fn within<T>(
+    limit: Option<Duration>,
+    step: impl Future<Output = std::io::Result<T>>,
+) -> Option<T> {
+    match limit {
+        Some(limit) => tokio::time::timeout(limit, step).await.ok()?.ok(),
+        None => step.await.ok(),
     }
 }
 
@@ -286,6 +291,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use tokio::io::duplex;
+    use wrapt_console::{NoRoom, TerminalLimits};
+    use wrapt_core::id::UserId;
 
     /// The size of the pipes that stand in for the network.
     const PIPE: usize = 64 * 1024;
@@ -318,14 +325,31 @@ mod tests {
         page.read_exact(&mut read).await.unwrap();
     }
 
-    /// The same the other way round.
+    /// The same the other way round. A gateway that takes nothing any more ends the terminal, and
+    /// the person's place is free again.
     #[tokio::test(start_paused = true)]
     async fn what_the_gateway_does_not_take_is_not_read() {
+        let person = UserId::from_uuid(Uuid::from_u128(7));
+        let one = TerminalLimits {
+            per_person: 1,
+            total: 1,
+        };
+        let places = ManagedGateway::new("wss://wrapt.example", one);
+        let place = places.enter(person).unwrap();
         let (browser, mut page) = duplex(PIPE);
         let (gateway, _program) = duplex(PIPE);
-        tokio::spawn(pass(browser, gateway, std::future::pending(), SILENCE));
+        let passing = tokio::spawn(async move {
+            let _place = place;
+            pass(browser, gateway, std::future::pending(), SILENCE).await;
+        });
         let taken = flood(&mut page).await;
         assert!(taken <= 2 * PIPE + BUFFER, "{taken} bytes are on their way");
+        assert_eq!(places.room(person), Err(NoRoom::Person(1)));
+        tokio::time::timeout(SILENCE + Duration::from_secs(1), passing)
+            .await
+            .expect("the terminal ends")
+            .unwrap();
+        assert_eq!(places.room(person), Ok(()));
     }
 
     #[tokio::test(start_paused = true)]
