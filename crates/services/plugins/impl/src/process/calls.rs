@@ -573,7 +573,8 @@ impl ProcessPrivacy {
             plugin: offer.id.clone(),
             module,
         }));
-        for used in &held.categories {
+        // Names that Wrapt does not know are not repeated here: this log can leave the server.
+        for (place, used) in held.categories.iter().enumerate() {
             let basis = [
                 LegalBasis::Contract,
                 LegalBasis::LegitimateInterest,
@@ -583,7 +584,11 @@ impl ProcessPrivacy {
             .into_iter()
             .find(|b| b.as_str() == used.legal_basis);
             let (Some(category), Some(basis)) = (category(&used.category), basis) else {
-                tracing::error!(plugin = offer.id, category = used.category, "unknown data");
+                tracing::error!(
+                    plugin = offer.id,
+                    place,
+                    "a use of personal data is left out: its category or its legal basis is unknown"
+                );
                 continue;
             };
             let stores: Vec<&'static str> = used.stores.iter().map(|s| lasting(s)).collect();
@@ -597,9 +602,13 @@ impl ProcessPrivacy {
         let not_personal: Vec<&'static str> =
             held.not_personal.iter().map(|s| lasting(s)).collect();
         entry = entry.not_personal(&not_personal);
-        for rule in &held.retention {
+        for (place, rule) in held.retention.iter().enumerate() {
             let Some(category) = category(&rule.category) else {
-                tracing::error!(plugin = offer.id, category = rule.category, "unknown data");
+                tracing::error!(
+                    plugin = offer.id,
+                    place,
+                    "a retention rule is left out: its category is unknown"
+                );
                 continue;
             };
             let (default, enforcement) = match rule.after {
@@ -639,7 +648,7 @@ impl ProcessPrivacy {
             .programs
             .care(&self.plugin)
             .await
-            .map_err(PrivacyError::Unavailable)?;
+            .map_err(|e| PrivacyError::Unavailable(e.to_string()))?;
         let sealed = self.programs.seal(&care.live, &Caller::of(&cx.ctx));
         let path = format!("{PLUGIN}/{}", operation.path());
         let input = PrivacyCall {
@@ -661,7 +670,11 @@ impl ProcessPrivacy {
                     status: 422,
                     detail,
                     ..
-                } => PrivacyError::Invalid(detail),
+                } => {
+                    let about = "a privacy request cannot be done";
+                    self.programs.keep_words(&self.plugin, about, &detail);
+                    PrivacyError::Invalid("the plugin cannot do it; its log has the reason".into())
+                }
                 other => PrivacyError::Unavailable(other.to_string()),
             })
     }

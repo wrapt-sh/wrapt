@@ -100,16 +100,11 @@ impl PluginCarrier {
         let asked = programs.ask(&plugin.id, Some(caller), &request).await;
         let answer = asked.map_err(lost).and_then(|(answer, _)| read(&answer));
         answer.inspect_err(|error| {
-            // What the plugin says may name people, and this log can leave the server.
-            let why = match error {
-                Lost::Refused { code, .. } => format!("it refused: {code}"),
-                lost => lost.to_string(),
-            };
             tracing::warn!(
                 plugin = plugin.id,
                 contract,
                 method,
-                why,
+                %error,
                 "a contract gave no answer"
             );
         })
@@ -139,7 +134,7 @@ pub(super) fn read(answer: &Answer) -> Result<Vec<u8>, Lost> {
 const BEING_UPDATED: &str = "the plugin is being updated";
 const SWITCHED_OFF: &str = "the plugin is switched off";
 
-/// Only a refusal has the plugin's words: they are for the one who asked.
+/// Only a refusal has the plugin's words: they are for the one who asked, and no part of its text.
 pub(super) fn lost(error: CallError) -> Lost {
     match error {
         CallError::Link(LinkError::Refused {

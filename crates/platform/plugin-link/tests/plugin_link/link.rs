@@ -125,6 +125,7 @@ fn an_error_says_nothing_that_the_other_side_wrote() {
     ] {
         let error = answer.json::<Count>().unwrap_err();
         assert_eq!(error.to_string(), text);
+        assert_eq!(format!("{error:?}"), format!("LinkError({text})"));
     }
 }
 

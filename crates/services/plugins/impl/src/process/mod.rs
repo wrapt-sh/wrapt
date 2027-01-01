@@ -18,6 +18,7 @@ mod check;
 mod contracts;
 mod data;
 mod keeper;
+mod problem;
 mod program;
 pub(crate) mod repo;
 mod shell;
@@ -412,10 +413,9 @@ impl Programs {
                 return None;
             }
         };
+        // The problem quotes the file. Whoever installed the plugin has read it there.
         WebFile::parse(&text)
-            .inspect_err(|problem| {
-                tracing::error!(plugin = id, problem, "a plugin's screens cannot be used");
-            })
+            .inspect_err(|_| tracing::error!(plugin = id, "a plugin's screens cannot be used"))
             .ok()
     }
 

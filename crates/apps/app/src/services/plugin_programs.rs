@@ -496,7 +496,10 @@ pub(crate) fn build(
             Ok(registry) => privacy_service.bind_registry(Arc::new(registry)),
             // The register keeps what it had: a plugin with a broken entry must not take the
             // others out of it.
-            Err(problems) => tracing::error!(?problems, "the privacy register is not updated"),
+            Err(problems) => tracing::error!(
+                problems = problems.len(),
+                "the privacy register is not updated: names in it are wrong or there twice"
+            ),
         }
     }));
     platform.plugins.bind_programs(programs.clone());
@@ -544,13 +547,13 @@ fn settings_of(offers: &[Offer]) -> SettingsRegistry {
                 let module = offer.manifest.namespace();
                 usable.extend(specs.into_iter().map(|spec| (module.clone(), spec)));
             }
-            Err(problem) => {
-                tracing::error!(plugin = offer.id, problem, "its settings are left out");
-            }
+            // The problem has the plugin's words, and the installation has checked them.
+            Err(_) => tracing::error!(plugin = offer.id, "its settings are left out"),
         }
     }
     SettingsRegistry::build(usable).unwrap_or_else(|problems| {
-        tracing::error!(?problems, "the settings of the plugins are left out");
+        let problems = problems.len();
+        tracing::error!(problems, "the settings of the plugins are left out");
         SettingsRegistry::default()
     })
 }
