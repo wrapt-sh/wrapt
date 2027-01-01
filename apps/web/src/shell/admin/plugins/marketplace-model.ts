@@ -120,6 +120,17 @@ export function permissionSections(plan: InstallPlan): PermissionSection[] {
   );
 }
 
+/**
+ * What a plugin that is a program of its own can do with its scopes that the list does not say: it
+ * may ask in the name of a person who did not ask for anything.
+ */
+export function readsInBackground(plan: InstallPlan): string | null {
+  const scopes = permissionLists(plan.permissions).scopes ?? [];
+  return plan.tier === 'process' && scopes.length > 0
+    ? 'While it works in the background, this plugin may read, in the modules listed here, also records that are shared with only one person.'
+    : null;
+}
+
 /** The signature line of the drawer. */
 export function signatureLine(plan: InstallPlan): { ok: boolean; text: string } {
   const { marketplace_signed: signed, tag, tag_signature_verified: verified } = plan.signature;
