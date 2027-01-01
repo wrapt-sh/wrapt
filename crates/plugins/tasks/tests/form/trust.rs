@@ -3,8 +3,7 @@
 use serde_json::json;
 
 use crate::loops_world::{Options, World, failed};
-use crate::packages::MARKET;
-use crate::tasks_form::{self, Tasks};
+use crate::tasks_form::{self, OFFICIAL, Tasks};
 
 #[tokio::test]
 async fn a_loop_does_not_get_the_tools_of_somebody_elses_plugin_unless_it_names_them() {
@@ -14,7 +13,7 @@ async fn a_loop_does_not_get_the_tools_of_somebody_elses_plugin_unless_it_names_
     let create = |key: &str| json!({"title": "Fix the login error", "idempotency_key": key});
     let trust = async |trust: &str| {
         sqlx::query("UPDATE plugins.marketplace SET trust = $2 WHERE id = $1")
-            .bind(MARKET)
+            .bind(OFFICIAL)
             .bind(trust)
             .execute(w.t.test.admin())
             .await

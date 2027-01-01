@@ -1,8 +1,9 @@
 //! The form in which these tests meet Tasks: here the server installs it from a package and runs
 //! its program. The same module in the tests of `wrapt-app` has Tasks compiled in.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
@@ -10,6 +11,7 @@ use axum::http::{Request, header};
 use serde_json::{Value, json};
 use sqlx::{Connection as _, PgConnection};
 use tokio_util::sync::CancellationToken;
+use wrapt_app::OfficialMarketplace;
 use wrapt_core::Ctx;
 use wrapt_core::remote::{Call, Carried, Carrier};
 use wrapt_db::Tx;
@@ -20,7 +22,7 @@ use wrapt_tasks_api::{RemoteTasksService, TasksService};
 use wrapt_testkit::TestDb;
 
 use crate::market::IndexOpts;
-use crate::packages::{MARKET, Packages, Version};
+use crate::packages::{Packages, Version};
 use crate::support::integrations::{Session, session};
 use crate::support::{self, MAYA, TestApp, body_json, send};
 use crate::{plugin, program};
@@ -29,6 +31,10 @@ use crate::{plugin, program};
 /// database server.
 const TURN: i64 = 0x0043_4f55_4e54;
 const PATIENCE: Duration = Duration::from_secs(60);
+/// The marketplace that Wrapt brings along. Only from there comes a plugin of ours.
+pub const OFFICIAL: &str = "wrapt-official";
+/// What these marketplaces offer, by the database of the server.
+static SHOPS: Mutex<BTreeMap<String, Packages>> = Mutex::new(BTreeMap::new());
 
 /// Whether the server has the plugin Notes.
 pub const HAS_NOTES: bool = false;
@@ -53,7 +59,8 @@ fn folder(test: &TestDb) -> PathBuf {
     Path::new(plugin::SCRATCH).join(test.name())
 }
 
-/// A database for a server without plugins, which may take packages from this computer.
+/// A database for a server without plugins, which may take packages from this computer and has the
+/// keys of the official marketplace, as a release has.
 pub async fn database() -> TestDb {
     let test = TestDb::new().await.unwrap();
     let room = "SELECT NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'tasks')";
@@ -77,6 +84,18 @@ pub async fn database() -> TestDb {
         .await
         .unwrap();
     }
+    let shop = Packages::new();
+    let (key, other) = (&shop.market.key, &shop.market.other_key);
+    let official = OfficialMarketplace {
+        id: OFFICIAL.to_owned(),
+        name: "Wrapt".to_owned(),
+        url: shop.market.market_url(),
+        keys: vec![key.public.clone(), other.public.clone()],
+        checkpoint: None,
+    };
+    let name = || test.name().to_owned();
+    support::OFFICIAL.lock().unwrap().insert(name(), official);
+    SHOPS.lock().unwrap().insert(name(), shop);
     test
 }
 
@@ -167,7 +186,8 @@ impl Tasks {
         }
 
         let script = program::script(clock.as_deref());
-        let mut shop = Packages::new();
+        let shop = SHOPS.lock().unwrap().remove(t.test.name());
+        let mut shop = shop.expect("a database of these tests");
         let entry = shop.pack(&Version {
             script: Some(&script),
             manifest: |m| {
@@ -176,7 +196,11 @@ impl Tasks {
             ..Version::default()
         });
         shop.entries.push(entry);
-        shop.publish_index(&IndexOpts::signed(MARKET, &shop.market.key));
+        // Its keys are in the server, so the index lists none.
+        shop.publish_index(&IndexOpts {
+            listed_keys: Vec::new(),
+            ..IndexOpts::signed(OFFICIAL, &shop.market.key)
+        });
 
         let stop = CancellationToken::new();
         tokio::spawn({
@@ -192,7 +216,7 @@ impl Tasks {
             .execute(&mut turn)
             .await
             .unwrap();
-        install(t, &shop).await;
+        install(t).await;
         turn.close().await.unwrap();
         tasks
     }
@@ -333,26 +357,15 @@ impl Tasks {
     }
 }
 
-/// As an administrator does it, except that only a release of Wrapt can bring a marketplace that
-/// may have our own plugins.
-async fn install(t: &TestApp, shop: &Packages) {
+/// As an administrator does it.
+async fn install(t: &TestApp) {
     let app = support::http_app(t);
     let session = session(t, &app, MAYA).await;
     let admin = Admin { t, app, session };
-    let market = json!({
-        "url": shop.market.market_url(),
-        "approved_fingerprints": [shop.market.key.fingerprint],
-    });
-    admin.post("/marketplaces", market).await;
-    sqlx::query("UPDATE plugins.marketplace SET trust = 'first-party' WHERE id = $1")
-        .bind(MARKET)
-        .execute(t.test.admin())
-        .await
-        .unwrap();
     admin
-        .post(&format!("/marketplaces/{MARKET}:refresh"), json!({}))
+        .post(&format!("/marketplaces/{OFFICIAL}:refresh"), json!({}))
         .await;
-    let mut wish = json!({"marketplace": MARKET, "id": plugin::ID, "version": plugin::VERSION});
+    let mut wish = json!({"marketplace": OFFICIAL, "id": plugin::ID, "version": plugin::VERSION});
     let plan = admin.post("/plugins:plan", wish.clone()).await;
     wish["approve"] = plan["plan_digest"].clone();
     admin.post("/plugins:install", wish).await;

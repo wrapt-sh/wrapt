@@ -23,15 +23,15 @@ pub mod settings;
 pub mod sources;
 pub mod spec;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::{AssertSqlSafe, Executor};
 use wrapt_app::config::AppConfig;
-use wrapt_app::{App, AppBuilder, Overrides, ProcessRole, build_with};
+use wrapt_app::{App, AppBuilder, OfficialMarketplace, Overrides, ProcessRole, build_with};
 use wrapt_config::Loader;
 use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind, Role};
@@ -44,6 +44,13 @@ use wrapt_graph::{ChildSpec, LinkKindSpec, ModuleGraph, NamespaceSpec, PrefixSpe
 use wrapt_http::ratelimit::RateQuota;
 use wrapt_identity::FIXTURE_PEOPLE;
 use wrapt_testkit::{TestDb, manual_clock};
+
+/// The official marketplaces of the servers that install a plugin of ours, by their database.
+pub static OFFICIAL: Mutex<BTreeMap<String, OfficialMarketplace>> = Mutex::new(BTreeMap::new());
+
+fn official(test: &TestDb) -> Option<OfficialMarketplace> {
+    OFFICIAL.lock().unwrap().get(test.name()).cloned()
+}
 
 pub const WIDGETS: Schema = Schema::new("fx_widgets");
 pub const GADGETS: Schema = Schema::new("fx_gadgets");
@@ -202,6 +209,7 @@ pub async fn build_on_with_db_and_join_port(
             clock: Some(dyn_clock),
             extra,
             pairing_join_port: join_port,
+            official_marketplace: official(&test),
             ..Overrides::default()
         },
     ))
@@ -244,6 +252,7 @@ pub async fn build_on_with_db_and_store(
             clock: Some(dyn_clock),
             files: Some((store, wrapt_files::FilesConfig::new("hns-test"))),
             extra,
+            official_marketplace: official(&test),
             ..Overrides::default()
         },
     ))
@@ -270,6 +279,7 @@ pub async fn build_with_files(
             // connections (realtime, jobs, settings) stay checked out of the 4-connection test pool.
             db: Some(app_pool(&test).await),
             files,
+            official_marketplace: official(&test),
             ..Overrides::default()
         },
     ))
@@ -300,6 +310,7 @@ pub async fn rebuild_with(
             db: Some(app_pool(&test).await),
             clock: Some(dyn_clock),
             extra,
+            official_marketplace: official(&test),
             ..Overrides::default()
         },
     ))
