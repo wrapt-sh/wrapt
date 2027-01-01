@@ -276,6 +276,9 @@ impl SharedData for Shared {
         wrapt_directory::dismiss_program(conn, plugin, owner)
             .await
             .map_err(text)?;
+        // Without the Directory nothing here belongs to the role.
+        #[cfg(not(feature = "bundled-plugins"))]
+        let _ = owner;
         rights::unregister(conn, plugin).await.map_err(text)?;
         self.jobs()?
             .sync_plugin(
