@@ -1,0 +1,17 @@
+{
+  "name": "rehearsal-again",
+  "marker": "[[scenario:rehearsal-again]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^(Bash|exec|exec_command)$",
+        "input_by_name": {
+          "Bash": { "command": "cat /data/workspace/note.txt", "description": "Read the note" },
+          "exec": "const r = await tools.exec_command({ cmd: \"cat /data/workspace/note.txt\" });\ntext(r);\n",
+          "exec_command": { "cmd": "cat /data/workspace/note.txt" }
+        }
+      }
+    },
+    { "text": "The rehearsal's agent has read the note." }
+  ]
+}

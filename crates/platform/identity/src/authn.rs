@@ -539,6 +539,22 @@ impl Identity {
         Ok(Some(resolved))
     }
 
+    /// What `user` may do now through a personal access token with these scopes; `None` when the
+    /// user cannot act.
+    pub(crate) async fn pat_principal(
+        &self,
+        user: UserId,
+        scopes: ScopeSet,
+    ) -> Result<Option<Principal>, IdentityError> {
+        let Some(held) = self.principal_for(user, PrincipalKind::Pat).await? else {
+            return Ok(None);
+        };
+        let classes = held.data_classes.intersection(scopes.data_classes());
+        self.narrow_to_token_projects(held.with_data_classes(classes).with_scopes(scopes))
+            .await
+            .map(Some)
+    }
+
     async fn resolve_pat(
         &self,
         token: &str,
@@ -572,18 +588,14 @@ impl Identity {
             .filter(|r| now < r.expires_at)
             .ok_or(IdentityError::Unauthenticated)?;
         let user = UserId::from_uuid(row.user_id);
-        let held = self
-            .principal_for(user, PrincipalKind::Pat)
-            .await?
-            .ok_or(IdentityError::Unauthenticated)?;
         let scopes: ScopeSet = parse_scopes(&row.scopes)?
             .into_iter()
             .chain(implicit_scopes())
             .collect();
-        let classes = held.data_classes.intersection(scopes.data_classes());
         let principal = self
-            .narrow_to_token_projects(held.with_data_classes(classes).with_scopes(scopes))
-            .await?;
+            .pat_principal(user, scopes)
+            .await?
+            .ok_or(IdentityError::Unauthenticated)?;
 
         if row
             .last_used_at

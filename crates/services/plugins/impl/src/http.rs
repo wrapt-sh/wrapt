@@ -21,10 +21,10 @@
 
 use std::sync::Arc;
 
-use axum::extract::{FromRequest, Path, Request, State};
+use axum::extract::{FromRequest, Path, Query, Request, State};
 use garde::Validate;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::routes;
 use wrapt_core::{ErrorCode, FieldError, Problem};
 use wrapt_http::idempotency::OmitStoredBody;
@@ -329,6 +329,46 @@ async fn content(
     svc.content(&ctx, &id).await.map(Json).map_err(problem)
 }
 
+/// `GET /plugins/{id}/log`.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub(crate) struct PluginLog {
+    /// The last lines, oldest first.
+    lines: Vec<String>,
+}
+
+/// How many lines `GET /plugins/{id}/log` gives.
+#[derive(Debug, Clone, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LogQuery {
+    /// How many lines: 200 when left out, at most 1,000.
+    lines: Option<usize>,
+}
+
+/// The most lines one answer has.
+const MAX_LOG_LINES: usize = 1_000;
+
+/// The last lines that the program of a process plugin wrote. A workspace admin; an agent is
+/// refused (`403`); a plugin without a program is `404`.
+#[utoipa::path(
+    get,
+    path = "/plugins/{id}/log",
+    operation_id = "plugins_log",
+    tag = "plugins",
+    params(("id" = String, Path, description = "The plugin id."), LogQuery),
+    responses((status = 200, description = "The end of the log", body = PluginLog))
+)]
+async fn log(
+    State(svc): State<Svc>,
+    ctx: Ctx,
+    Path(id): Path<String>,
+    Query(query): Query<LogQuery>,
+) -> Result<Json<PluginLog>, ApiError> {
+    let lines = query.lines.unwrap_or(200).min(MAX_LOG_LINES);
+    let lines = svc.program_log(&ctx, &id, lines).await.map_err(problem)?;
+    Ok(Json(PluginLog { lines }))
+}
+
 /// What purging a plugin would do to the Directory, for the purge dialog: the people and
 /// organizations deleted, and the ones that stay because another plugin still asserts them, with
 /// the plugins that keep them. `directory` is `null` for a plugin that does not require the
@@ -508,6 +548,7 @@ pub fn routes(
         .routes(routes!(get_one))
         .routes(routes!(content))
         .routes(routes!(purge_preview))
+        .routes(routes!(log))
         .routes(routes!(enable))
         .routes(routes!(rotate_credentials))
         .routes(routes!(disable))

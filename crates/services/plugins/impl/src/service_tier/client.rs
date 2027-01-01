@@ -263,7 +263,7 @@ fn map_error(e: &reqwest::Error) -> ServiceCallError {
 
 /// Installs the process-wide TLS provider once; harmless if one is already installed (the
 /// workspace reqwest has no crypto provider of its own).
-fn rustls_provider() {
+pub(crate) fn rustls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

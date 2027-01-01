@@ -103,6 +103,27 @@ async fn a_server_with_an_object_in_any_namespace_is_not_fresh() {
     assert_eq!(t.mode().await, "normal");
 }
 
+/// What comes with a move has no place for a plugin that is already here.
+#[tokio::test]
+async fn a_server_with_a_plugin_that_is_a_program_is_not_fresh() {
+    let t = Target::new().await;
+    sqlx::query(
+        "INSERT INTO plugins.plugin (id, marketplace_id, tier, kind, installed_version, state) \
+         VALUES ('counters', 'first-party', 'process', 'module', '1.0.0', 'enabled')",
+    )
+    .execute(t.t.test.admin())
+    .await
+    .unwrap();
+    let err = connect(&t.wire, &t.code, &t.params()).await.unwrap_err();
+    match err {
+        ClientError::Refused { error, detail, .. } => {
+            assert_eq!(error, "target_not_fresh");
+            assert!(detail.unwrap().contains("counters"));
+        }
+        other => panic!("{other}"),
+    }
+}
+
 #[tokio::test]
 async fn a_bucket_that_was_never_created_counts_as_empty() {
     // `llm-logs` is registered even when AI is off, and is then not provisioned (S3 answers

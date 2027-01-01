@@ -63,6 +63,8 @@ test('the core build takes the app and every program made of it, without the plu
     coreArgs(of(program('wrapt-worker'), program('wrapt-server'))),
     '-p wrapt-app -p wrapt-server -p wrapt-worker --no-default-features --lib --bins --tests',
   );
+  // A plugin that is tested in a server of the core.
+  assert.match(coreArgs(of(program('wrapt-plugin-x', { kind: 'dev' }, {}))), /-p wrapt-app -p wrapt-plugin-x --no-default/);
   // A new program that takes the app with every plugin would escape the core build.
   assert.throws(() => coreArgs(of(program('wrapt-new', { uses_default_features: true }))), /wrapt-new depends on wrapt-app/);
   assert.throws(() => coreArgs(of(program('wrapt-new', {}, {}))), /wrapt-new depends on wrapt-app/);

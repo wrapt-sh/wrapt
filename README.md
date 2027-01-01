@@ -32,7 +32,7 @@ Give a job to Claude Code, Codex or OpenCode in a thread. It works in its own co
 ## What you get
 
 <table>
-  <tr><td width="28%"><strong>Threads</strong></td><td>One piece of work with one agent. Chat with it or open its terminal, see the files it changed, and answer when it asks.</td></tr>
+  <tr><td width="28%"><strong>Threads</strong></td><td>One piece of work with one agent. Chat with it, see the files it changed, and answer when it asks.</td></tr>
   <tr><td width="28%"><strong>Loops</strong></td><td>An agent that runs on a schedule or on demand. Every run is recorded, and its results can wait for your approval.</td></tr>
   <tr><td width="28%"><strong>Projects</strong></td><td>Keep the work of teams or clients apart: repositories, people and accounts for each.</td></tr>
   <tr><td width="28%"><strong>One place to look</strong></td><td>Everything has a short key, such as <code>TH-12</code> or <code>L-5</code>. Mention one in another and they are linked. Search finds them all, and the Inbox shows what waits for you.</td></tr>
@@ -77,7 +77,7 @@ The first line installs the `wrapt` command line, and the last one starts the se
 
 ### Run it from source
 
-You also need Docker and [Rust](https://rustup.rs). Postgres, file storage and a mail catcher run in Docker; the server and the web app run on your machine.
+You also need Docker and [Rust](https://rustup.rs). On Debian and Ubuntu, also `build-essential` and `libclang-dev`; on a Mac, the Xcode command line tools. Postgres, file storage and a mail catcher run in Docker; the server and the web app run on your machine.
 
 **1. Make your settings.** This copies the example to `.env` and fills in random passwords and keys. Run it once: it replaces an existing `.env`.
 
@@ -121,7 +121,7 @@ A **thread** is one piece of work with one agent. You choose Claude Code, Codex 
 - **It starts with the context.** Type `[[` to bring in another thread or a loop. The agent can look up the rest itself.
 - **It works on a branch.** You see the changed files and the pull request at the top of the thread.
 - **You choose how freely Claude Code works:** full access inside its machine, a check on risky actions, or your approval for every command. Codex and OpenCode always have full access inside theirs.
-- **Chat or console.** Write to the agent, or open its real terminal and take over.
+- **Chat or console.** Write to the agent, or open its real terminal and take over. On a server installed from a release there is only the chat; the terminal is not there yet.
 - **It finds you.** When an agent waits for an answer or an approval, it lands in your Inbox.
 
 ### Where threads run

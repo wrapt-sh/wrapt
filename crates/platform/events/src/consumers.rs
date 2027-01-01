@@ -83,6 +83,25 @@ pub async fn replay_parked(
     Ok(outcome)
 }
 
+/// Hands one event that consumer `name` has set aside to its handler again. `Some(true)` when the
+/// handler accepted it; `None` when it was settled meanwhile. The caller audits it.
+///
+/// # Errors
+/// [`EventsError::UnknownConsumer`] when `events` has no consumer `name`; a database error.
+pub async fn retry_parked(
+    events: &Events,
+    db: &Db,
+    cx: &Ctx,
+    name: &str,
+    id: uuid::Uuid,
+) -> Result<Option<bool>, EventsError> {
+    let spec = events
+        .consumer_spec(name)
+        .ok_or_else(|| EventsError::UnknownConsumer(name.to_owned()))?;
+    let never = std::pin::pin!(std::future::pending::<()>());
+    retry_one(events, spec, db, cx, id, never, None, false).await
+}
+
 /// The shared replay: `reason` restricts it to dead letters of that reason. The flag says the
 /// shutdown arrived during a backoff sleep or between two events.
 pub(crate) async fn replay<S: Future<Output = ()>>(

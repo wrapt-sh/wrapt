@@ -18,10 +18,12 @@ ARG NODE_IMAGE=node:24.22.2-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12
 # Same base and ffmpeg pin as images/media; move both together.
 ARG RUNTIME_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
+# libclang-dev: pg_query, which checks the migrations of a plugin's package, generates bindings.
 FROM ${RUST_IMAGE} AS chef
 ENV SQLX_OFFLINE=true CARGO_TERM_COLOR=never
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends pkg-config libssl-dev build-essential \
+    libclang-dev \
  && rm -rf /var/lib/apt/lists/* \
  && cargo install --locked cargo-chef --version 0.1.78
 WORKDIR /src

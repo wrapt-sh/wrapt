@@ -31,6 +31,15 @@ impl IdentityActorGuard {
         Self { identity }
     }
 
+    /// What a caller who was let in earlier may do now ([`Identity::current`]).
+    pub(crate) async fn current(
+        &self,
+        held: &Principal,
+        credential: Option<uuid::Uuid>,
+    ) -> Result<Option<Principal>, wrapt_identity::IdentityError> {
+        self.identity.current(held, credential).await
+    }
+
     async fn principal(&self, actor: &Actor) -> Result<Principal, ActorRejection> {
         match actor {
             Actor::System { .. } | Actor::Integration { .. } => Ok(Principal::system()),

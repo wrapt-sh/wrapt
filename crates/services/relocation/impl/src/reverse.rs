@@ -16,7 +16,8 @@
 //!   rendezvous in constant time, and hands the upgraded connection to the hub. The hub is the
 //!   [`Transport`] of the move: every request goes over the current connection; with none, it
 //!   waits for the next dial and then fails as unreachable, which the source's retry and resume
-//!   already handle.
+//!   already handle. The computer of a cancelled move never gets to the hub: each of its dials is
+//!   only used to tell it to let go, whatever other computer is awaited or connected by then.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,6 +32,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
+use hyper::upgrade::Upgraded;
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
 use sqlx::Row;
@@ -46,6 +48,7 @@ use crate::client::{
     ClientError, Transport, TransportFactory, USER_AGENT, WireRequest, WireResponse,
 };
 use crate::crypto::{Sealed, Sealer, SetupCode, b64_decode, b64_encode, ct_eq, sha256};
+use crate::source::Attempts;
 use crate::{RelocationError, SCHEMA};
 
 /// How long a server waits for the computer's first dial after the administrator pasted the code.
@@ -139,6 +142,8 @@ pub struct Matched {
     pub id: Uuid,
     /// It has not been claimed yet: this dial starts the move.
     pub first: bool,
+    /// The cancelled attempt whose computer this is and that it has to be told about.
+    pub cancelled: Option<Uuid>,
 }
 
 /// What the claim of a wait needs.
@@ -272,7 +277,8 @@ impl Waits {
     }
 
     /// What `rendezvous` (the 32 bytes a computer sent) matches. Every live row is compared, in
-    /// constant time, whatever the first one says; nothing is written.
+    /// constant time, whatever the first one says; nothing is written. The computer of a cancelled
+    /// move is still let in while it has to be told.
     ///
     /// # Errors
     /// A database failure.
@@ -281,6 +287,8 @@ impl Waits {
         let mut tx = self.tx().await?;
         let rows = sqlx::query(
             "SELECT w.id, w.rendezvous_hash, w.state, w.expires_at, \
+                    CASE WHEN a.state = 'cancelled' AND a.target_release_pending \
+                         THEN a.id END AS cancelled, \
                     (w.state = 'attached' AND a.id IS NOT NULL AND a.state <> 'cancelled' \
                      AND NOT EXISTS (SELECT 1 FROM relocation.attempt_event e \
                                      WHERE e.attempt_id = a.id AND e.kind = 'settled') \
@@ -303,13 +311,21 @@ impl Waits {
             }
             let state: String = row.try_get("state")?;
             let expires: Timestamp = row.try_get("expires_at")?;
+            let cancelled: Option<Uuid> = row.try_get("cancelled")?;
             let id: Uuid = row.try_get("id")?;
+            let live = |first| {
+                Lookup::Live(Matched {
+                    id,
+                    first,
+                    cancelled,
+                })
+            };
             found = match state.as_str() {
                 "waiting" if expires <= now => Lookup::Expired,
-                "waiting" => Lookup::Live(Matched { id, first: true }),
-                "claiming" => Lookup::Live(Matched { id, first: false }),
-                "attached" if row.try_get::<bool, _>("attached_live")? => {
-                    Lookup::Live(Matched { id, first: false })
+                "waiting" => live(true),
+                "claiming" => live(false),
+                "attached" if cancelled.is_some() || row.try_get::<bool, _>("attached_live")? => {
+                    live(false)
                 }
                 _ => Lookup::Unknown,
             };
@@ -621,7 +637,8 @@ impl ReverseHub {
             .is_some_and(|conn| conn.alive())
     }
 
-    /// Forgets the connection (the move is over).
+    /// Forgets the connection (the move is over): it ends, and a computer that is not done dials
+    /// again.
     pub fn detach(&self) {
         self.current.send_replace(None);
     }
@@ -733,6 +750,13 @@ impl Transport for ReverseTransport {
     }
 }
 
+/// Every address is the one computer at the other end.
+impl TransportFactory for ReverseTransport {
+    fn transport(&self, _address: &str) -> Result<Arc<dyn Transport>, ClientError> {
+        Ok(Arc::new(self.clone()))
+    }
+}
+
 /// A [`TransportFactory`] that sends `Via::Reverse` over the hub and everything else over `inner`.
 pub struct ReverseTransports {
     inner: Arc<dyn TransportFactory>,
@@ -792,6 +816,26 @@ impl ReverseRoute {
     #[must_use]
     pub fn hub(&self) -> &Arc<ReverseHub> {
         &self.hub
+    }
+
+    /// Tells the computer of the cancelled `attempt` to let go, over its own connection `io`, which
+    /// then ends. A computer that did not hear it dials again.
+    async fn release_computer(&self, attempt: Uuid, io: Upgraded) {
+        let own = Arc::new(ReverseHub::new(HubTuning {
+            no_connection_wait: Duration::ZERO,
+            ..self.hub.tuning
+        }));
+        let told = async {
+            own.attach(io).await.map_err(|e| e.to_string())?;
+            let waits = &self.waits;
+            let attempts =
+                Attempts::new(waits.db.clone(), waits.clock.clone(), waits.sealer.clone());
+            let row = attempts.get(attempt).await.map_err(|e| e.to_string())?;
+            crate::release::tell(&attempts, &own.transport(), &row.ok_or("no such attempt")?).await
+        };
+        if let Err(reason) = told.await {
+            tracing::info!(%reason, "move: the computer has not confirmed the release yet");
+        }
     }
 }
 
@@ -882,6 +926,10 @@ async fn dial(State(route): State<Arc<ReverseRoute>>, mut request: Request) -> R
                 return;
             }
         };
+        if let Some(attempt) = matched.cancelled {
+            task.release_computer(attempt, io).await;
+            return;
+        }
         if let Err(error) = task.hub.attach(io).await {
             tracing::debug!(%error, "a reverse connection could not be used");
             if let Some(claimed) = claimed {
@@ -892,6 +940,12 @@ async fn dial(State(route): State<Arc<ReverseRoute>>, mut request: Request) -> R
                 let _ = task.waits.release(claimed.id, &failure).await;
             }
             return;
+        }
+        // A cancel drops the connection it finds; this one may have come just after that.
+        if let Ok(Lookup::Live(now)) = task.waits.find(&rendezvous).await
+            && now.cancelled.is_some()
+        {
+            task.hub.detach();
         }
         if let (Some(claimed), Some(claimer)) = (claimed, task.claimer.clone()) {
             let id = claimed.id;

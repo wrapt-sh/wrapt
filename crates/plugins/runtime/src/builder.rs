@@ -1,0 +1,203 @@
+//! What a plugin registers.
+
+use std::sync::Arc;
+
+use wrapt_core::time::Clock;
+use wrapt_db::{Db, Schema};
+use wrapt_events::{ConsumerSpec, Events, ModuleEvents};
+use wrapt_graph::{Graph, ModuleGraph};
+use wrapt_http::ApiRouter;
+use wrapt_jobs::{JobHandler, JobSpec, LateJobs, QueueSpec, StaticSchedule};
+use wrapt_mcp_api::ToolSpec;
+use wrapt_plugin_link::wire::Purged;
+use wrapt_privacy_api::PrivacyEntry;
+use wrapt_realtime::CollectionSpec;
+use wrapt_settings::{SettingSpec, Settings};
+
+use crate::core::Core;
+
+/// What a plugin's code gets to work with, like the platform handles of a module in the server.
+#[derive(Clone)]
+pub struct Host {
+    /// The database, with the plugin's own login.
+    pub db: Db,
+    /// The plugin's schema.
+    pub schema: Schema,
+    /// The clock.
+    pub clock: Arc<dyn Clock>,
+    /// The plugin's event types: publish with [`Events::emit`] in the transaction of the change.
+    pub events: Events,
+    /// The records and links all of Wrapt shares: a record gets its key here.
+    pub graph: Graph,
+    /// The job queue: enqueue in the transaction of the change. Bound once every kind is
+    /// registered, so keep the handle and call `get` when the work happens.
+    pub jobs: LateJobs,
+    /// The settings: the plugin's own and those of others that its manifest lists. Wrapt delivers
+    /// the values before the plugin begins its work and whenever one changes. Reading a key that
+    /// was not registered ends the request.
+    pub settings: Settings,
+    /// What Wrapt answers.
+    pub core: Core,
+    /// The address people open, such as `https://wrapt.example`.
+    pub origin: String,
+}
+
+impl std::fmt::Debug for Host {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("schema", &self.schema)
+            .field("origin", &self.origin)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What a purge does besides deleting the plugin's schema, which Wrapt does itself. Each call does
+/// one part within a few seconds; Wrapt calls again while the answer is [`Purged::More`].
+pub type PurgeHandler = Arc<
+    dyn Fn(wrapt_core::Ctx) -> futures_util::future::BoxFuture<'static, Result<Purged, String>>
+        + Send
+        + Sync,
+>;
+
+type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
+
+/// Collects what a plugin registers. The calls are the ones a module of the server has.
+#[derive(Default)]
+pub struct PluginBuilder {
+    pub(crate) routes: Vec<Factory<ApiRouter>>,
+    pub(crate) tools: Vec<Factory<ToolSpec>>,
+    pub(crate) queues: Vec<QueueSpec>,
+    pub(crate) jobs: Vec<Factory<(JobSpec, Arc<dyn JobHandler>)>>,
+    pub(crate) schedules: Vec<StaticSchedule>,
+    pub(crate) events: Vec<ModuleEvents>,
+    pub(crate) graph: Vec<ModuleGraph>,
+    pub(crate) consumers: Vec<Factory<ConsumerSpec>>,
+    pub(crate) privacy: Option<Factory<PrivacyEntry>>,
+    pub(crate) purge: Option<Factory<PurgeHandler>>,
+    pub(crate) settings: Vec<SettingSpec>,
+    pub(crate) uses_settings: Vec<SettingSpec>,
+    pub(crate) collections: Vec<CollectionSpec>,
+}
+
+impl std::fmt::Debug for PluginBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginBuilder").finish_non_exhaustive()
+    }
+}
+
+impl PluginBuilder {
+    /// Registers public routes. Their paths carry the `/api/v1` prefix and lie below the paths in
+    /// the manifest (`process.paths`).
+    pub fn routes_with(&mut self, factory: impl FnOnce(&Host) -> ApiRouter + 'static) -> &mut Self {
+        self.routes.push(Box::new(factory));
+        self
+    }
+
+    /// Registers an agent tool. Its name is listed in the manifest (`permissions.mcp_tools`),
+    /// which also says whether it writes.
+    pub fn mcp_tool_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> ToolSpec + 'static,
+    ) -> &mut Self {
+        self.tools.push(Box::new(factory));
+        self
+    }
+
+    /// Registers a setting of the plugin. Its key is in the manifest (`permissions.settings`);
+    /// administrators change it where they change Wrapt's own. Wrapt checks a value against the
+    /// JSON Schema of its type, so say there what is allowed.
+    pub fn setting(&mut self, spec: SettingSpec) -> &mut Self {
+        self.settings.push(spec);
+        self
+    }
+
+    /// Registers a setting of Wrapt or of another plugin that this one reads. Its key is in the
+    /// manifest (`uses.settings`).
+    pub fn uses_setting(&mut self, spec: SettingSpec) -> &mut Self {
+        self.uses_settings.push(spec);
+        self
+    }
+
+    /// Registers a collection that browsers can watch, `collection:<name>`.
+    pub fn collection(&mut self, spec: CollectionSpec) -> &mut Self {
+        self.collections.push(spec);
+        self
+    }
+
+    /// Registers a queue of the plugin.
+    pub fn queue(&mut self, queue: QueueSpec) -> &mut Self {
+        self.queues.push(queue);
+        self
+    }
+
+    /// Registers a job kind with its handler.
+    pub fn job_kind(&mut self, spec: JobSpec, handler: Arc<dyn JobHandler>) -> &mut Self {
+        self.job_kind_with(move |_| (spec, handler))
+    }
+
+    /// Registers a job kind whose handler needs the [`Host`].
+    pub fn job_kind_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> (JobSpec, Arc<dyn JobHandler>) + 'static,
+    ) -> &mut Self {
+        self.jobs.push(Box::new(factory));
+        self
+    }
+
+    /// Registers a schedule. Wrapt fires it; the job runs here.
+    pub fn schedule(&mut self, schedule: StaticSchedule) -> &mut Self {
+        self.schedules.push(schedule);
+        self
+    }
+
+    /// Registers the event types the plugin publishes. With a `describer`, the types marked
+    /// `activity` get their lines in the history of the record.
+    pub fn events(&mut self, events: ModuleEvents) -> &mut Self {
+        self.events.push(events);
+        self
+    }
+
+    /// Registers the plugin's key prefixes (they are in the manifest too, `database.key_prefixes`)
+    /// and its own kinds of link.
+    pub fn graph(&mut self, graph: ModuleGraph) -> &mut Self {
+        self.graph.push(graph);
+        self
+    }
+
+    /// Registers an event consumer. Types of others must be in the manifest
+    /// (`permissions.events_consume`); a consumer that names one gets every event as it was
+    /// stored, with its `schema_version`.
+    pub fn consumer(&mut self, consumer: ConsumerSpec) -> &mut Self {
+        self.consumer_with(move |_| consumer)
+    }
+
+    /// Registers an event consumer whose handler needs the [`Host`].
+    pub fn consumer_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> ConsumerSpec + 'static,
+    ) -> &mut Self {
+        self.consumers.push(Box::new(factory));
+        self
+    }
+
+    /// Registers what the plugin holds about people and the handler that finds, exports, erases
+    /// and expires it. Its `maintenance_jobs` also run while the plugin is off or removed.
+    pub fn privacy_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> PrivacyEntry + 'static,
+    ) -> &mut Self {
+        self.privacy = Some(Box::new(factory));
+        self
+    }
+
+    /// Registers what a purge must do outside the database, such as telling another service.
+    /// Wrapt deletes the schema and everything in the shared tables itself. The handler does one
+    /// part for each call, and may run again after a failure or a restart.
+    pub fn purge_with(
+        &mut self,
+        factory: impl FnOnce(&Host) -> PurgeHandler + 'static,
+    ) -> &mut Self {
+        self.purge = Some(Box::new(factory));
+        self
+    }
+}

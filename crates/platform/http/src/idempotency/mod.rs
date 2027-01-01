@@ -121,6 +121,14 @@ impl ClaimAdmission {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct NotAdmitted;
 
+/// A response extension: this is the answer to an earlier request with the same key, which the
+/// handler's side has kept.
+///
+/// The key was free here, because the first answer never arrived. The layer stores the answer and
+/// gives it to the caller by the rules of a replay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KeptAnswer;
+
 /// The storage and the optional guard a context was given.
 #[derive(Clone)]
 pub(crate) struct IdempotencyState {

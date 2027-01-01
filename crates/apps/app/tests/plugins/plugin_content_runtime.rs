@@ -159,8 +159,9 @@ async fn an_installed_template_pack_lists_its_loop_template_until_it_is_disabled
     install(&t, store.path(), pack("acme-pack"), "acme-pack").await;
     let listed = templates().await;
     assert!(ids(&listed, "id").iter().any(|i| i == want), "{listed}");
-    // The shipped list is still all there, once each.
-    for id in &before {
+    // The shipped list is still all there, once each. The plugins' templates are one list for the
+    // whole process, so those of other tests come and go.
+    for id in before.iter().filter(|i| !i.starts_with("plugin:")) {
         assert_eq!(ids(&listed, "id").iter().filter(|i| *i == id).count(), 1);
     }
 

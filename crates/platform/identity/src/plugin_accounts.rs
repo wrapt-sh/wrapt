@@ -434,7 +434,15 @@ impl Identity {
         if !plugin_token_is_well_formed(token) {
             return Err(IdentityError::Unauthenticated);
         }
-        let hash = pat_hash(token);
+        self.load_plugin_account(Some(pat_hash(token)), None).await
+    }
+
+    /// The account of a live token, found by the token's hash or by its id.
+    pub(crate) async fn load_plugin_account(
+        &self,
+        hash: Option<[u8; 32]>,
+        token: Option<Uuid>,
+    ) -> Result<crate::cache::Resolved, IdentityError> {
         let cx = self.system_cx();
         let now = cx.now();
         let mut tx = Tx::begin(self.db(), SCHEMA, &cx).await?;
@@ -453,10 +461,11 @@ impl Identity {
             "SELECT t.id, t.expires_at, a.id, a.plugin_id, a.scopes, a.data_classes, a.project_ids
                FROM identity.service_account_token t
                JOIN identity.service_account a ON a.id = t.account_id
-              WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND a.revoked_at IS NULL
-                AND a.plugin_id IS NOT NULL",
+              WHERE (t.token_hash = $1 OR t.id = $2) AND t.revoked_at IS NULL
+                AND a.revoked_at IS NULL AND a.plugin_id IS NOT NULL",
         )
-        .bind(hash.as_slice())
+        .bind(hash.as_ref().map(<[u8; 32]>::as_slice))
+        .bind(token)
         .fetch_optional(&mut *tx)
         .await?
         .map(

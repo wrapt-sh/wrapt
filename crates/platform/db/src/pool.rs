@@ -28,6 +28,8 @@ pub struct Db {
     listener_pool: PgPool,
     statement_timeout: Duration,
     plugin_pools: Arc<PluginPools>,
+    /// The role of every transaction, whatever schema it names (see [`Db::only_as`]).
+    only_role: Option<Schema>,
 }
 
 /// The pools of plugins that have an entry in `[db.plugin_pools]`. Empty by default.
@@ -101,6 +103,24 @@ impl Db {
     /// be reached.
     pub async fn connect(cfg: &DbConfig, kind: ProcessKind) -> Result<Db, DbError> {
         Self::connect_inner(cfg.connect_options()?, cfg, kind, None).await
+    }
+
+    /// Like [`Db::connect`], but the first query opens the first connection, so a server that
+    /// cannot be reached is an error of that query and not of the start. Without plugin pools.
+    /// Must be called within a Tokio runtime.
+    ///
+    /// # Errors
+    /// [`DbError::Config`] for an unusable URL.
+    pub fn connect_lazily(cfg: &DbConfig, kind: ProcessKind) -> Result<Db, DbError> {
+        cfg.check_budget(kind)?;
+        let options = cfg.with_startup_parameters(cfg.connect_options()?);
+        let pool = |size| {
+            Self::pool_options(size, cfg.acquire_timeout()).connect_lazy_with(options.clone())
+        };
+        let main = pool(cfg.max_connections_for(kind));
+        let mut db = Self::from_pool(main, cfg.statement_timeout_for(kind));
+        db.listener_pool = pool(cfg.listener_max_connections);
+        Ok(db)
     }
 
     /// Like [`Db::connect`], but with connection options the caller built (tests, tools that get
@@ -232,6 +252,7 @@ impl Db {
             pool,
             statement_timeout,
             plugin_pools: Arc::new(PluginPools::default()),
+            only_role: None,
         }
     }
 
@@ -300,6 +321,28 @@ impl Db {
             listener_pool: self.listener_pool.clone(),
             statement_timeout,
             plugin_pools: Arc::clone(&self.plugin_pools),
+            only_role: self.only_role.clone(),
         }
+    }
+
+    /// A copy whose transactions all run as the role of `schema`, also those that name another
+    /// schema. For the program of a plugin: its login has one role, and it reaches the tables of
+    /// the platform through database functions that look at the login.
+    #[must_use]
+    pub fn only_as(&self, schema: Schema) -> Db {
+        Db {
+            only_role: Some(schema),
+            ..self.clone()
+        }
+    }
+
+    /// Whether this is such a copy, which reads no table of the platform itself.
+    #[must_use]
+    pub const fn has_one_role(&self) -> bool {
+        self.only_role.is_some()
+    }
+
+    pub(crate) fn role_for<'a>(&'a self, schema: &'a Schema) -> &'a Schema {
+        self.only_role.as_ref().unwrap_or(schema)
     }
 }

@@ -78,6 +78,7 @@ pub(crate) struct Inner {
     /// Foundation plugins' module ids: on in every project, never listed or switched, and their
     /// `module_state` rows are ignored (ADR-0126 "Per project").
     foundations: RwLock<Vec<String>>,
+    plugin_addresses: RwLock<Vec<String>>,
 }
 
 /// The registry handle: cheap to clone.
@@ -166,6 +167,7 @@ impl Projects {
                 roles: RwLock::new(None),
                 binding_guards: wrapt_projects_api::BindingGuards::default(),
                 foundations: RwLock::new(Vec::new()),
+                plugin_addresses: RwLock::new(Vec::new()),
             }),
         }
     }
@@ -255,6 +257,36 @@ impl Projects {
             .foundations
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = ids;
+    }
+
+    /// Declares the first parts of the installed plugins' paths (the composition root, whenever
+    /// they change): no project may take one of them as its slug, as with the reserved words.
+    pub fn set_plugin_addresses(&self, addresses: Vec<String>) {
+        *self
+            .inner
+            .plugin_addresses
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = addresses;
+    }
+
+    /// [`check_slug`], and the slug is not the address of an installed plugin.
+    fn check_new_slug(&self, slug: &str) -> Result<(), FieldError> {
+        check_slug(slug, "/slug")?;
+        let taken = self
+            .inner
+            .plugin_addresses
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .any(|address| address == slug);
+        if taken {
+            return Err(FieldError::new(
+                "/slug",
+                "reserved_slug",
+                "an installed plugin has its pages at this address",
+            ));
+        }
+        Ok(())
     }
 
     pub(crate) fn is_foundation(&self, module: &str) -> bool {
@@ -607,7 +639,7 @@ impl ProjectsService for Projects {
             return Err(ProjectsError::Forbidden);
         }
         let mut problems = Vec::new();
-        if let Err(e) = check_slug(&req.slug, "/slug") {
+        if let Err(e) = self.check_new_slug(&req.slug) {
             problems.push(e);
         }
         if let Err(e) = check_name(&req.name, "/name") {
@@ -738,7 +770,7 @@ impl ProjectsService for Projects {
         let mut changed = Vec::new();
         let slug = match &patch.slug {
             Some(s) if *s != row.slug => {
-                if let Err(e) = check_slug(s, "/slug") {
+                if let Err(e) = self.check_new_slug(s) {
                     problems.push(e);
                 }
                 changed.push("slug".to_owned());

@@ -131,7 +131,7 @@ impl Tx {
             .max(1);
         let batch = format!(
             "BEGIN; SET LOCAL ROLE \"{}\"; SET LOCAL statement_timeout = '{millis}ms'",
-            schema.role()
+            db.role_for(&schema).role()
         );
         // A failed batch leaves the connection inside an aborted transaction; the pool's
         // `after_release` hook (plan D15, `Db::pool_options`) closes it instead of reusing it.

@@ -171,6 +171,8 @@ pub(crate) struct Registry {
     pub(crate) workflows: HashMap<&'static str, Arc<WorkflowEntry>>,
     /// Whether a kind may be dispatched and scheduled (the plugin runtime gate); `None` allows all.
     pub(crate) kind_gate: Option<KindGate>,
+    /// The kinds of plugins that run their own workers; they come and go while the server runs.
+    pub(crate) plugin_kinds: std::sync::RwLock<BTreeMap<String, crate::PluginKind>>,
 }
 
 /// Decides per job kind whether it runs: `false` leaves its jobs waiting and its schedules idle.
@@ -522,6 +524,7 @@ impl JobsBuilder {
                 schedules,
                 workflows,
                 kind_gate: self.kind_gate,
+                plugin_kinds: std::sync::RwLock::default(),
             }),
             clock: self.clock,
             metrics: Arc::new(Metrics::default()),

@@ -30,8 +30,10 @@ use wrapt_threads_api::{
 use crate::realtime::LateStreams;
 use crate::{App, AppBuilder, Platform};
 
-/// The company modules that are installed (Tasks, Notes, Boards, Campaigns and Outreach today);
-/// every thread grant carries the scopes of each of them (plan threads-ux-v2 D4).
+/// The company modules a thread may use (Tasks, Notes, Boards, Campaigns and Outreach today); every
+/// thread grant carries the scopes of each of them that is on (plan threads-ux-v2 D4), also when a
+/// package of it was installed in a build without it. Campaigns brings a skill of ours, which only
+/// a build with Campaigns has.
 pub(crate) fn company_modules() -> Vec<DataSource> {
     let mut modules = vec![
         DataSource::Tasks,
@@ -40,7 +42,7 @@ pub(crate) fn company_modules() -> Vec<DataSource> {
         DataSource::Campaigns,
         DataSource::Outreach,
     ];
-    modules.retain(|m| !crate::absent::is_module(m.as_str()));
+    modules.retain(|m| *m != DataSource::Campaigns || !crate::absent::is_module(m.as_str()));
     modules
 }
 

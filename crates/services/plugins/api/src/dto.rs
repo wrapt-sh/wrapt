@@ -60,7 +60,7 @@ pub struct PluginView {
     pub name: String,
     /// The installed version.
     pub version: String,
-    /// `native`, `service` or `content`.
+    /// `native`, `service`, `content` or `process`.
     pub tier: String,
     /// `module`, `skin`, `harness`, ...
     pub kind: String,
@@ -91,6 +91,27 @@ pub struct PluginView {
     /// and rotate answers that minted them (shown once, never stored in an idempotency record).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credentials: Option<crate::service_tier::ServiceCredentials>,
+    /// The program of a plugin that is a program of its own (`process`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<Box<PluginProgram>>,
+}
+
+/// What is known about the program of a process plugin.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PluginProgram {
+    /// `running`, `starting`, `stopped`, `failed` (it starts again after a pause), `paused` (an
+    /// update is under way), `maintenance` (the plugin is off and the program works on its
+    /// data: a privacy request, retention) or `purging` (its data is being deleted).
+    pub state: String,
+    /// The version that runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The version of an installation or update that is under way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changing_to: Option<String>,
+    /// Why it does not run, or why the last update was taken back. Only for administrators.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
 }
 
 // serde's `skip_serializing_if` takes a function over a reference.

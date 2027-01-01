@@ -649,7 +649,7 @@ fn create_input(body: CreateMoveServer) -> CreateInput {
         (status = 201, description = "The server", body = MoveServerCreated),
         (status = 401, description = "Sign-in required", body = Problem, content_type = "application/problem+json"),
         (status = 403, description = "Admin access or recent sign-in required, or cloud_connection_not_yours", body = Problem, content_type = "application/problem+json"),
-        (status = 409, description = "A retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "plugins_installed; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again", body = Problem, content_type = "application/problem+json"),
         (status = 422, description = "move_address_invalid, an invalid field, or cloud_refused", body = Problem, content_type = "application/problem+json"),
         (status = 503, description = "move_server_unavailable, or the provider could not be reached", body = Problem, content_type = "application/problem+json")))]
 async fn admin_move_server_create(
