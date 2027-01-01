@@ -337,19 +337,15 @@ export default function Palette({ onClose, container }: PaletteProps) {
       .sort((a, b) => rank(a.id) - rank(b.id))
       .map((m) => ({ kinds: (m.refs ?? []).map((r) => r.kind) }));
   }, [entityModules, nav]);
-  const moduleOfKind = useMemo(() => {
+  // By the prefix, which one module has: two plugins may use the same word for their records.
+  const moduleOfPrefix = useMemo(() => {
     const map = new Map<string, { icon: string; Row?: SlotComponent<SearchRowProps> }>();
     for (const m of entityModules) {
       for (const spec of m.refs ?? []) {
         const Row = m.search?.[spec.kind];
-        map.set(spec.kind, { icon: m.icon, ...(Row ? { Row } : {}) });
+        map.set(spec.prefix, { icon: m.icon, ...(Row ? { Row } : {}) });
       }
     }
-    return map;
-  }, [entityModules]);
-  const moduleOfPrefix = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of entityModules) for (const spec of m.refs ?? []) map.set(spec.prefix, m.icon);
     return map;
   }, [entityModules]);
 
@@ -594,20 +590,19 @@ export default function Palette({ onClose, container }: PaletteProps) {
   // --- rendering ---------------------------------------------------------------------------
   const renderItem = (item: PaletteItem) => {
     const prefix = item.ref ? /^[A-Za-z]+/.exec(item.ref)?.[0]?.toUpperCase() : undefined;
-    const kindModule = item.search ? moduleOfKind.get(item.search.kind) : undefined;
-    const icon = kindModule?.icon ?? (prefix ? moduleOfPrefix.get(prefix) : undefined);
+    const refModule = prefix ? moduleOfPrefix.get(prefix) : undefined;
     // Rows of the all-projects scope say which project they are in (PRD-14 5.5).
     const chip =
       scope === 'all' && item.projectId ? <ProjectIdChip projectId={item.projectId} /> : undefined;
     const fallback = (
       <PaletteRow
         item={item}
-        moduleIcon={icon}
+        moduleIcon={refModule?.icon}
         chip={chip}
         shortcut={item.shortcut ? formatKeys(item.shortcut, platform) : undefined}
       />
     );
-    const Row = kindModule?.Row;
+    const Row = refModule?.Row;
     if (item.search && Row) {
       return (
         <>
