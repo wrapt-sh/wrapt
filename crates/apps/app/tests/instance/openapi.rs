@@ -800,6 +800,7 @@ async fn the_document_lists_every_platform_path_and_no_fixture_path() {
         "/api/v1/threads/{key}/members",
         "/api/v1/threads/{key}/members/{user_id}",
         "/api/v1/threads/{key}/messages",
+        "/api/v1/threads/{key}/messages/{seq}:resend",
         "/api/v1/threads/{key}/prs",
         "/api/v1/threads/{key}:continueOnRunner",
         "/api/v1/threads/{key}:finish",

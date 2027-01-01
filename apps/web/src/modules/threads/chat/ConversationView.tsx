@@ -18,7 +18,7 @@ const ESTIMATE_PX = 72;
 function Row({ row, thread, canAnswer }: { row: TimelineRow; thread: Thread; canAnswer: boolean }) {
   switch (row.kind) {
     case 'user':
-      return <UserMessage row={row} threadKey={thread.key} />;
+      return <UserMessage row={row} thread={thread} canTalk={canAnswer} />;
     case 'agent':
       return <AgentMessage row={row} agent={thread.agent} />;
     case 'reasoning':

@@ -165,6 +165,7 @@ When it stops at a vulnerability, move the pin in `images/thread/versions.toml` 
 - `release-dry-run.yml` runs on pull requests that touch the release files. It builds `wrapt` for the runner, runs `cargo xtask dist` and `cargo xtask dist-check`, and lints the workflows. It uploads nothing.
 - It also runs the installers' offline tests, renders the cask from fixture checksums and bundles the shell as a `.deb` and an NSIS installer.
 - `dev/release-rehearsal.sh` installs and upgrades a server the way a stranger does, on a machine that knows only a local copy of the release (see its header).
+- `dev/threads-rehearsal.sh` does the same for the agents: Wrapt, then a runner with the command that Wrapt shows, then a thread and a loop with Claude Code and with Codex. It runs in virtual machines, on one computer or on two, with a stand-in for the AI vendors (see its header). So far it has run on Arm only. Run it before a release that changes the runner, its installer or the thread image.
 - `dev/image-check.sh wrapt <image>` looks for parts of plugins in an image (also `wrapt-web` and `wrapt-thread`); `PULL=0` takes one you built.
 - Locally: `cargo xtask dist wrapt --bin-path target/release/wrapt --target <triple> --version 0.0.0-test --out /tmp/release-out`, then `cargo xtask dist-check /tmp/release-out/wrapt-0.0.0-test-<triple>.tar.gz --kind wrapt`.
 

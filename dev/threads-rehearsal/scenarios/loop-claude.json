@@ -1,0 +1,22 @@
+{
+  "name": "rehearsal-loop-claude",
+  "marker": "[[scenario:rehearsal-loop-claude]]",
+  "steps": [
+    {
+      "tool": {
+        "match": "^ToolSearch$",
+        "input": { "query": "+report_run loops", "max_results": 1 }
+      }
+    },
+    {
+      "tool": {
+        "match": "loops_report_run$",
+        "input": {
+          "summary": "The rehearsal's claude ran the loop.",
+          "idempotency_key": "rehearsal-claude"
+        }
+      }
+    },
+    { "text": "The loop is done." }
+  ]
+}

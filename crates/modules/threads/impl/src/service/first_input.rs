@@ -169,10 +169,11 @@ impl Service {
                 .fetch_one(&mut **tx)
                 .await?;
         if started {
-            self.enqueue_body(
+            self.enqueue_message(
                 tx,
                 cx,
                 row.id,
+                stored.seq,
                 &DriverCommandBody::Send {
                     text: draft.to_owned(),
                     refs,

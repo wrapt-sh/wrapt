@@ -298,6 +298,10 @@ pub struct MessageUserData {
     /// plan mode. Omitted when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub plan: bool,
+    /// The `seq` of the message this one repeats: it may not have reached the agent
+    /// (`message.undelivered`), and a person sent it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resend_of: Option<u64>,
 }
 
 /// `message.agent.delta` (not persisted).
@@ -511,6 +515,8 @@ pub struct ContextReportData {
 /// * `resumed {seconds, image?}`: the Wrapt posts it when a resumed thread reaches `ready`;
 /// * `capacity.waiting {resumes_at}`: the Wrapt posts it when the thread starts waiting for
 ///   capacity; `resumes_at` is a timestamp and the text carries the UTC `HH:MM`;
+/// * `message.undelivered {message}`: the container stopped while the `message.user` with that
+///   `seq` was on its way, so it may not have reached the agent. A person can send it again;
 /// * `session.started {session_id}`: the Codex driver reports the session it created. From the
 ///   live generation it sets the thread's agent session id when that is still empty (never
 ///   overwritten); a `session_id` that is not a UUID is ignored and the event is still stored.
