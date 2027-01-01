@@ -286,6 +286,19 @@ missing_or_older() {
     done
 }
 
+# When Ubuntu's docker.io is removed, it leaves a script in Docker's folder, and purging the package later runs
+# it: it deletes everything there, also the volumes of the Docker that is in use by then, such as Wrapt's database.
+# Without the script the purge still works and deletes nothing. While that package is installed, or when the new
+# Docker does not answer, the script stays.
+keep_docker_data() {
+    local script=/var/lib/docker/nuke-graph-directory.sh
+    [ -f "$R$script" ] || return 0
+    [ "$(dpkg-query -W -f='${db:Status-Status}' docker.io 2>/dev/null || true)" = config-files ] || return 0
+    docker version >/dev/null 2>&1 || return 0
+    rm -f "$R$script"
+    say "removed $script, which Ubuntu's Docker left behind: purging its old package would have run it and deleted all your volumes. If you purge that package, run \"sudo systemctl enable docker\" afterwards: the purge also stops Docker from starting with the machine"
+}
+
 install_docker() {
     local wanted changed=false v c b url distro
     v="5:29.10.2-1~$DOCKER_V_SUFFIX"
@@ -328,6 +341,7 @@ install_docker() {
     else
         systemctl is-active --quiet docker.service || restart_docker
     fi
+    keep_docker_data
 }
 
 # DAEMON_JSON merged over every top-level key of an existing file (a Sysbox "runtimes", a mirror,

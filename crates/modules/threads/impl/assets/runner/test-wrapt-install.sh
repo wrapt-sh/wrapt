@@ -36,7 +36,7 @@ fake() {
 }
 fake apt-get
 # FAKE_LAYERS: what the image's own step to add the agents does (`ok`, `fail`); empty: it has none.
-fake docker 'case "$1 $2" in "network inspect") exit 1 ;; esac
+fake docker 'case "$1 $2" in "network inspect") exit 1 ;; "version "*) [ -z "${FAKE_DOCKER_SILENT:-}" ] || exit 1 ;; esac
 case "$*" in *"--entrypoint cat"*)
   [ -n "${FAKE_LAYERS:-}" ] || { echo "cat: no such file" >&2; exit 1; }
   echo "printf \"%s\\n\" \"\$*\" >> \"\$FAKE_LOGS/add-layers.log\""
@@ -51,8 +51,9 @@ fake shred 'rm -f "${@: -1}"'
 fake systemd-tmpfiles
 fake ufw 'if [ "$1" = status ]; then if [ "${FAKE_UFW:-}" = active ]; then echo "Status: active"; else echo "Status: inactive"; fi; fi'
 fake id 'exit 1'
-# FAKE_PACKAGES: what is installed, as `name` or `name=version`.
-fake dpkg-query 'for p in ${FAKE_PACKAGES:-}; do
+# FAKE_PACKAGES: what is installed, as `name` or `name=version`. FAKE_REMOVED: one that was removed and not purged.
+fake dpkg-query 'if [ -n "${FAKE_REMOVED:-}" ] && [ "${@: -1}" = "$FAKE_REMOVED" ]; then echo config-files; exit 0; fi
+for p in ${FAKE_PACKAGES:-}; do
   if [ "${@: -1}" = "${p%%=*}" ]; then case "$*" in *Version*) echo "installed ${p#*=}" ;; *) echo installed ;; esac; exit 0; fi
 done; exit 1'
 fake dpkg '[ "$1 $3" = "--compare-versions ge" ] && [ "$(printf "%s\n" "$2" "$4" | sort -V | tail -1)" = "$2" ]'
@@ -125,7 +126,7 @@ run_installer() {
     set +e
     ( cd "$TMP/$name" && env -i HOME="$TMP/$name" PATH="$FAKES:/usr/bin:/bin:/usr/sbin:/sbin" \
         FAKE_LOGS="$LOGS" FAKE_STATUS="$TMP/data/status.txt" FAKE_UFW="${FAKE_UFW:-}" WRAPT_INSTALL_TEST_ROOT="$ROOT" \
-        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
+        FAKE_LAYERS="${FAKE_LAYERS:-}" FAKE_DOCKER_BROKEN="${FAKE_DOCKER_BROKEN:-}" FAKE_PACKAGES="${FAKE_PACKAGES:-}" FAKE_REMOVED="${FAKE_REMOVED:-}" FAKE_DOCKER_SILENT="${FAKE_DOCKER_SILENT:-}" FAKE_MACHINE="${FAKE_MACHINE:-}" FAKE_RELEASES="${FAKE_RELEASES:-$RELEASES}" FAKE_RELEASE_FILES="$RELEASE_FILES" \
         ${BASE_URL:+WRAPT_INSTALL_BASE_URL="$BASE_URL"} \
         bash "$INSTALLER" "$@" ) > "$OUT" 2>&1 < /dev/null
     RC=$?
@@ -300,6 +301,35 @@ docker_run docker-newer "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S con
 ok 'the current Docker and a newer one stay as they are'
 docker_run docker-part "docker-ce=5:99.1.0-1~$S docker-ce-cli=5:99.1.0-1~$S containerd.io=$C" "docker-buildx-plugin=$B"
 ok 'a newer Docker without a builder gets only the builder'
+
+# --- what Ubuntu's docker.io leaves behind: a script that deletes all data of Docker when the package is purged ---
+ubuntu_left() {
+    mkdir -p "$ROOT/var/lib/docker/volumes/postgres-data"
+    echo 'written before the change' > "$ROOT/var/lib/docker/volumes/postgres-data/row"
+    printf '#!/bin/sh\nrm -rf "$1"/*\n' > "$ROOT/var/lib/docker/nuke-graph-directory.sh"
+    chmod +x "$ROOT/var/lib/docker/nuke-graph-directory.sh"
+}
+# The last lines of that package's own postrm, and whether the volume is there afterwards.
+purge_keeps_data() {
+    if [ -x "$ROOT/var/lib/docker/nuke-graph-directory.sh" ]; then "$ROOT/var/lib/docker/nuke-graph-directory.sh" "$ROOT/var/lib/docker"; fi
+    [ -f "$ROOT/var/lib/docker/volumes/postgres-data/row" ]
+}
+PRE_HOOK=ubuntu_left
+NEWEST="docker-ce=$V docker-ce-cli=$V containerd.io=$C docker-buildx-plugin=$B"
+FAKE_REMOVED=docker.io docker_run ubuntu-removed '' "$NEWEST"
+contains "$OUT" "removed /var/lib/docker/nuke-graph-directory.sh" 'the person is told'
+contains "$OUT" "sudo systemctl enable docker" 'and what the purge switches off'
+purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes"
+FAKE_REMOVED=docker.io docker_run ubuntu-removed-before "$NEWEST" ''
+purge_keeps_data || fail "purging Ubuntu's docker.io deleted the volumes of a Docker that was there before the command"
+ok "purging Ubuntu's old docker.io no longer deletes the data of the new Docker"
+FAKE_DOCKER_SILENT=1 FAKE_REMOVED=docker.io docker_run ubuntu-silent "$NEWEST" ''
+if purge_keeps_data; then fail 'the script is taken away although the new Docker does not answer'; fi
+docker_run ubuntu-there "docker.io $NEWEST" ''
+lacks "$OUT" nuke-graph-directory 'nothing is said about a package that is there'
+if purge_keeps_data; then fail "the script of an installed docker.io is that package's own business"; fi
+ok "the script stays while Ubuntu's Docker is installed, or the new one does not answer"
+PRE_HOOK=''
 
 # --- loopback http is allowed ---
 run_installer loop "${BASE[@]}" --server http://127.0.0.1:8080 --pairing-token-file "$TMP/loop/token"
