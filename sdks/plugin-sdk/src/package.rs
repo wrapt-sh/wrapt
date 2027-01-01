@@ -176,6 +176,18 @@ pub fn unpack(archive: &Path, into: &Path) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// How many bytes the files of an archive have once they are unpacked, as the archive says.
+///
+/// # Errors
+/// [`Refusal::PackageInvalid`] for something that is no archive.
+pub fn unpacked_bytes(archive: &Path) -> Result<u64, Refusal> {
+    let mut zip = open(archive)?;
+    (0..zip.len()).try_fold(0_u64, |sum, index| {
+        let entry = zip.by_index_raw(index).map_err(invalid)?;
+        Ok(sum.saturating_add(entry.size()))
+    })
+}
+
 #[cfg(unix)]
 fn make_mode(path: &Path, program: bool) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;

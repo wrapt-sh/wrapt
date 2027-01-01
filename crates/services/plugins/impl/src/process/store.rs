@@ -17,6 +17,18 @@ use wrapt_plugin_sdk::web;
 /// How the name of a package's archive ends.
 const ARCHIVE: &str = "zip";
 
+/// The folder of the process plugins in the plugin store.
+pub const PROGRAMS: &str = "programs";
+
+/// [`Folder::archive`] as a path in the plugin store.
+pub(crate) fn archive_in_store(id: &str, version: &str, platform: &str) -> String {
+    format!("{PROGRAMS}/{id}/{}", archive_name(version, platform))
+}
+
+fn archive_name(version: &str, platform: &str) -> String {
+    format!("{version}-{platform}.{ARCHIVE}")
+}
+
 /// The folder of one plugin.
 #[derive(Debug, Clone)]
 pub(crate) struct Folder(PathBuf);
@@ -63,13 +75,13 @@ impl Folder {
     /// relative path (the default is), and a program starts in a folder of its own, from where that
     /// path leads somewhere else.
     pub(crate) fn of(store: &Path, id: &str) -> Self {
-        let folder = store.join("programs").join(id);
+        let folder = store.join(PROGRAMS).join(id);
         Self(std::path::absolute(&folder).unwrap_or(folder))
     }
 
     /// Where a download waits until it is checked: the same disk, so the package is not copied.
     pub(crate) fn staging(store: &Path) -> io::Result<tempfile::TempDir> {
-        let dir = store.join("programs");
+        let dir = store.join(PROGRAMS);
         private_folder(&dir)?;
         tempfile::Builder::new()
             .prefix(".download-")
@@ -107,7 +119,7 @@ impl Folder {
 
     /// The archive of a version for a platform.
     pub(crate) fn archive(&self, version: &str, platform: &str) -> PathBuf {
-        self.0.join(format!("{version}-{platform}.{ARCHIVE}"))
+        self.0.join(archive_name(version, platform))
     }
 
     /// Moves a checked archive to its place beside the packages. A download is on the same disk.
@@ -145,19 +157,11 @@ impl Folder {
     /// Of `version` only the archive for this server stays.
     pub(crate) fn keep_only(&self, version: &str, before: Option<&str>) {
         let delete = |path: &Path| {
-            let done = if path.is_dir() {
-                std::fs::remove_dir_all(path)
-            } else {
-                std::fs::remove_file(path)
-            };
-            if let Err(error) = done {
+            if let Err(error) = std::fs::remove_dir_all(path) {
                 tracing::warn!(path = %path.display(), %error, "an old package stays");
             }
         };
-        let kept = platform().map(|platform| self.archive(version, platform));
-        for archive in archives(&self.0).filter(|path| Some(path) != kept.as_ref()) {
-            delete(&archive);
-        }
+        self.keep_archive_of(version);
         for package in folders(&self.0) {
             let name = package.file_name().unwrap_or_default();
             if name == version {
@@ -171,6 +175,16 @@ impl Folder {
                 }
             } else {
                 delete(&package);
+            }
+        }
+    }
+
+    /// Deletes every archive but the one of `version` for this server.
+    pub(crate) fn keep_archive_of(&self, version: &str) {
+        let kept = platform().map(|platform| self.archive(version, platform));
+        for archive in archives(&self.0).filter(|path| Some(path) != kept.as_ref()) {
+            if let Err(error) = std::fs::remove_file(&archive) {
+                tracing::warn!(path = %archive.display(), %error, "an old archive stays");
             }
         }
     }

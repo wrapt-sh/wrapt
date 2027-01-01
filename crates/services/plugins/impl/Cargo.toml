@@ -30,6 +30,7 @@ jsonschema.workspace = true
 futures-core.workspace = true
 getrandom.workspace = true
 reqwest.workspace = true
+rustix.workspace = true
 rustls.workspace = true
 url.workspace = true
 serde.workspace = true

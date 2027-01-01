@@ -88,7 +88,7 @@ fn stored_keys(row: &MarketRow) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
+pub(crate) fn stored_entry(row: &MarketRow, id: &str) -> Option<PluginEntry> {
     serde_json::from_value::<idx::Marketplace>(row.index.clone())
         .ok()
         .and_then(|i| i.plugins.into_iter().find(|p| p.id == id))

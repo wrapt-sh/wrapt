@@ -192,8 +192,7 @@ impl Programs {
         }
         let slot = Arc::new(Slot::new(id));
         slots.insert(id.to_owned(), slot.clone());
-        drop(slots);
-        if self.0.running.load(Ordering::SeqCst) {
+        if *self.0.running.borrow() {
             self.keep(slot.clone());
         }
         slot
@@ -210,17 +209,16 @@ impl Programs {
 
     /// Runs the programs of this instance until `stop`. Call it from the process that serves.
     pub async fn run(&self, stop: tokio_util::sync::CancellationToken) {
-        while !self.0.running.load(Ordering::SeqCst) {
+        while !*self.0.running.borrow() {
             match self.known_programs().await {
                 Ok(ids) => {
                     if let Err(problem) = self.load_offers().await {
                         tracing::error!(problem, "the installed plugins cannot be read");
                     }
-                    self.0.running.store(true, Ordering::SeqCst);
-                    // The first look at a slot starts its keeper.
                     for id in &ids {
                         self.slot(id);
                     }
+                    self.keep_all();
                     self.follow_the_instance();
                 }
                 Err(problem) => {
@@ -285,6 +283,26 @@ impl Programs {
                 }
             }
         });
+    }
+
+    /// Starts the keepers of the slots there are. From now on each new slot starts its own.
+    fn keep_all(&self) {
+        let slots = self
+            .0
+            .slots
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for slot in slots.values() {
+            self.keep(slot.clone());
+        }
+        self.0.running.send_replace(true);
+    }
+
+    /// Waits until [`run`](Self::run) knows the installed plugins. What asks for a program
+    /// before that gets none.
+    pub async fn know_all(&self) {
+        let mut running = self.0.running.subscribe();
+        let _ = running.wait_for(|running| *running).await;
     }
 
     fn keep(&self, slot: Arc<Slot>) {

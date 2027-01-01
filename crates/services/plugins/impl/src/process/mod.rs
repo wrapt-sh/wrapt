@@ -6,6 +6,7 @@
 //! * [`program`]: one run of the program;
 //! * [`keeper`]: which program must run now, and starting it again when it stops;
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
+//! * [`moving`]: taking the plugins along when the instance moves to another server;
 //! * [`check`]: whether a program offers what its approved manifest says;
 //! * [`calls`]: what the rest of the server asks of a running plugin.
 
@@ -14,6 +15,7 @@ mod calls;
 mod change;
 mod check;
 mod keeper;
+mod moving;
 mod program;
 pub(crate) mod repo;
 mod store;
@@ -37,6 +39,11 @@ pub use calls::{CallError, PluginCall, ProcessPrivacy, ProcessTools, forward_rou
 pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
 use keeper::Slot;
+pub use moving::{
+    Destination, MoveProblem, Mover, Place, arriving_folder, delete_packages, drop_places,
+    enough_space, free_space, places_in, this_server,
+};
+pub use store::PROGRAMS;
 
 use crate::PluginsPolicy;
 
@@ -264,7 +271,7 @@ pub(crate) struct Inner {
     /// Runs until the server stops; every keeper hangs on it.
     keepers: tokio_util::task::TaskTracker,
     stop: tokio_util::sync::CancellationToken,
-    running: std::sync::atomic::AtomicBool,
+    running: tokio::sync::watch::Sender<bool>,
 }
 
 /// The programs of the installed process plugins. Cheap to clone.
@@ -313,7 +320,7 @@ impl Programs {
             on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
-            running: std::sync::atomic::AtomicBool::new(false),
+            running: tokio::sync::watch::Sender::new(false),
         }))
     }
 
