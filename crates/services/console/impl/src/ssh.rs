@@ -48,6 +48,15 @@ pub fn generate_ssh_ca() -> Result<GeneratedSshCa, ConsoleError> {
     })
 }
 
+/// SSH is not set up. `wrapt thread ssh` shows this to the person who asked for it.
+pub(crate) fn unavailable() -> ConsoleError {
+    ConsoleError::new(
+        503,
+        "ssh_unavailable",
+        "SSH to threads is not set up on this Wrapt: it needs a console gateway of your own. The Console view of the thread works without one.",
+    )
+}
+
 impl ConsoleService {
     /// Signs a 15-minute user certificate for principal `dev`, after interactive authorization.
     /// # Errors
@@ -74,13 +83,7 @@ impl ConsoleService {
                 "An OpenSSH Ed25519 public key is required.",
             ));
         }
-        let ca = self.ca.as_ref().ok_or_else(|| {
-            ConsoleError::new(
-                503,
-                "ssh_unavailable",
-                "The SSH certificate authority is unavailable.",
-            )
-        })?;
+        let ca = self.ca.as_ref().ok_or_else(unavailable)?;
         let now = cx.now().as_jiff();
         let after = now
             .checked_sub(jiff::SignedDuration::from_secs(60))

@@ -63,6 +63,9 @@ pub struct ThreadConsole {
     /// console is behind the gateway the server supervises there, and it has no SSH. Additive.
     #[serde(default)]
     pub local: bool,
+    /// Since when the current machine runs; absent when none does. Additive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_since: Option<jiff::Timestamp>,
 }
 
 /// Mirror of the event ACL visibility enum without linking wrapt-events from an API crate.

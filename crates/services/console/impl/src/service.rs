@@ -1,5 +1,8 @@
 //! User authorization, access rechecks, tunnel fencing and preview discovery.
-use crate::{ConsoleConfig, ConsoleError, RecordingStore, SCHEMA, audit, events};
+use crate::{
+    ConsoleConfig, ConsoleError, LiveGateway, ManagedGateway, NoRoom, RecordingStore, SCHEMA,
+    audit, events,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Arc;
@@ -20,6 +23,10 @@ use wrapt_core::{
 use wrapt_db::{Db, Tx};
 use wrapt_events::Events;
 use wrapt_identity::{DirectoryLookupKey, Identity};
+
+/// How long a machine and the gateway this server runs get to find each other after either has
+/// started: well above the longest pause between two attempts of a machine (5 s).
+const TIME_TO_CONNECT: jiff::SignedDuration = jiff::SignedDuration::from_secs(60);
 
 /// Dependencies provided by the composition root.
 #[derive(Clone)]
@@ -63,6 +70,7 @@ pub struct PreviewTouch {
 pub struct ConsoleService {
     pub(crate) deps: ConsoleDeps,
     pub(crate) ca: Option<Arc<ssh_key::PrivateKey>>,
+    managed: Option<Arc<ManagedGateway>>,
     pub(crate) timing: crate::RecordingTiming,
 }
 
@@ -101,8 +109,16 @@ impl ConsoleService {
         Ok(Self {
             deps,
             ca,
+            managed: None,
             timing: crate::RecordingTiming::default(),
         })
+    }
+
+    /// This service, with the gateway the server runs itself (`[console] managed`).
+    #[must_use]
+    pub fn with_managed(mut self, managed: Option<Arc<ManagedGateway>>) -> Self {
+        self.managed = managed;
+        self
     }
 
     /// Creates a gateway context after the app's shared G2 gate resolved the account id.
@@ -116,11 +132,13 @@ impl ConsoleService {
         self.require_gateway(&gate)?;
         Ok(gate)
     }
-    /// Whether `account` is a console gateway: listed in `[console] gateway_accounts`, or named
-    /// by the access seam (the managed local console's account while that runner is on, LC1).
+    /// Whether `account` is a console gateway: listed in `[console] gateway_accounts`, the one of
+    /// the gateway this server runs, or named by the access seam (the managed local console's
+    /// account while that runner is on, LC1).
     #[must_use]
     pub fn is_gateway_account(&self, account: Uuid) -> bool {
         self.deps.config.gateway_accounts.contains(&account)
+            || self.managed.as_ref().is_some_and(|m| m.is_account(account))
             || self.deps.access.accepts_gateway(account)
     }
     pub(crate) fn require_gateway(&self, gate: &GatewayCtx) -> Result<(), ConsoleError> {
@@ -300,9 +318,13 @@ impl ConsoleService {
             .await?;
         // A thread on this computer's managed runner is behind the local gateway (LC1).
         let gateway = if thread.local {
-            self.deps.config.local_gateway_url.as_ref()
+            self.deps.config.local_gateway_url.as_deref()
+        } else if let Some(managed) = &self.managed {
+            self.managed_ticket(cx, managed, &thread, request.kind)
+                .await?;
+            Some(managed.url())
         } else {
-            self.deps.config.gateway_url.as_ref()
+            self.deps.config.gateway_url.as_deref()
         }
         .ok_or_else(|| ConsoleError::config("Console gateway is unavailable."))?;
         let ticket = self
@@ -330,6 +352,79 @@ impl ConsoleService {
             mode,
         })
     }
+    /// Whether the gateway this server runs can open `kind` of `thread` for the caller now. The
+    /// answers that say no for a reason a person can act on are `409`: the page shows them and
+    /// stops trying.
+    async fn managed_ticket(
+        &self,
+        cx: &Ctx,
+        managed: &ManagedGateway,
+        thread: &ThreadConsole,
+        kind: TicketKind,
+    ) -> Result<(), ConsoleError> {
+        if kind != TicketKind::Console {
+            return Err(crate::ssh::unavailable());
+        }
+        let live = managed.live().ok_or_else(|| {
+            ConsoleError::config("The terminal is starting. Try again in a moment.")
+        })?;
+        managed.room(cx.principal().user_id).map_err(|full| {
+            ConsoleError::new(
+                409,
+                "too_many_terminals",
+                match full {
+                    NoRoom::Person(limit) => format!(
+                        "You have {limit} terminals open, the most one person can have. Close one and try again."
+                    ),
+                    NoRoom::Server => {
+                        "This Wrapt has as many terminals open as it allows. Try again later."
+                            .to_owned()
+                    }
+                },
+            )
+        })?;
+        if self.never_connected(cx, thread, live).await? {
+            return Err(ConsoleError::new(
+                409,
+                "terminal_after_restart",
+                "The terminal opens after the next start of this thread's machine. Suspend the thread and resume it to have it now.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether the machine had the time to connect to this gateway and never did. A machine gets
+    /// its certificate when it starts, so one that started before there was an authority, or with
+    /// the authority of another server, cannot connect until its next start.
+    async fn never_connected(
+        &self,
+        cx: &Ctx,
+        thread: &ThreadConsole,
+        live: LiveGateway,
+    ) -> Result<bool, ConsoleError> {
+        let Some(sandbox) = &thread.sandbox else {
+            return Ok(false);
+        };
+        let now = cx.now().as_jiff();
+        let since = live.since.as_jiff();
+        let young = |start: jiff::Timestamp| now.duration_since(start) <= TIME_TO_CONNECT;
+        if young(since) || thread.running_since.is_none_or(young) {
+            return Ok(false);
+        }
+        let mut tx = Tx::begin(&self.deps.db, SCHEMA, cx).await?;
+        let connected: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM console.tunnel \
+             WHERE sandbox_id = $1 AND machine_id = $2 AND last_seen_at >= $3)",
+        )
+        .bind(&sandbox.sandbox_id)
+        .bind(&sandbox.machine_id)
+        .bind(live.since)
+        .fetch_one(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(!connected)
+    }
+
     /// Lists a visible thread's current-machine previews regardless of freeze or sandbox state.
     /// # Errors
     /// Non-user caller, missing read scope, invisible thread, or an access/database failure.
@@ -595,6 +690,10 @@ impl ConsoleService {
         report: PortsReport,
     ) -> Result<(), ConsoleError> {
         self.require_gateway(gate)?;
+        // Without a preview domain there is nothing to open: the report is taken, nothing is kept.
+        if self.deps.config.preview_domain.is_none() {
+            return Ok(());
+        }
         let state = self
             .deps
             .access

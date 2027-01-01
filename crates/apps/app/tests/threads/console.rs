@@ -45,6 +45,7 @@ impl ConsoleAccess for Access {
                     state: SandboxRunState::Ready,
                 }),
                 local: false,
+                running_since: None,
             }),
         )
     }

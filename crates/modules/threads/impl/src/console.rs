@@ -19,7 +19,7 @@ use wrapt_console_api::access::{
     ThreadAcl, ThreadConsole, ThreadRole,
 };
 use wrapt_core::principal::PrincipalKind;
-use wrapt_core::{Ctx, id::UserId};
+use wrapt_core::{Ctx, Timestamp, id::UserId};
 use wrapt_db::Tx;
 use wrapt_threads_api::internal::MachineInfo;
 use wrapt_threads_api::{MemberRole, ThreadsError};
@@ -117,19 +117,21 @@ fn thread_acl(row: &ThreadRow) -> Result<ThreadAcl, ThreadsError> {
     })
 }
 
-/// The thread's sandbox: id, state, desired state, machine, and its runner's name and kind.
-type SandboxRow = (
-    String,
-    String,
-    String,
-    Option<Value>,
-    String,
-    Option<String>,
-);
+/// The thread's sandbox.
+struct SandboxRow {
+    id: String,
+    state: SandboxRunState,
+    machine: Option<Value>,
+    /// Its runner's name and kind.
+    runner: String,
+    kind: Option<String>,
+    /// Since when the machine runs.
+    running_since: Option<Timestamp>,
+}
 
 async fn sandbox_row(tx: &mut Tx, thread: Uuid) -> Result<Option<SandboxRow>, ConsoleAccessError> {
     let Some(row) = sqlx::query(
-        "SELECT s.id, s.state, s.desired_state, s.machine, s.runner, p.kind \
+        "SELECT s.id, s.state, s.desired_state, s.machine, s.runner, p.kind, s.running_since \
          FROM threads.sandbox s LEFT JOIN threads.runner_profile p ON p.name = s.runner \
          WHERE s.thread_id = $1",
     )
@@ -140,14 +142,17 @@ async fn sandbox_row(tx: &mut Tx, thread: Uuid) -> Result<Option<SandboxRow>, Co
     else {
         return Ok(None);
     };
-    Ok(Some((
-        row.try_get("id").map_err(db_failed)?,
-        row.try_get("state").map_err(db_failed)?,
-        row.try_get("desired_state").map_err(db_failed)?,
-        row.try_get("machine").map_err(db_failed)?,
-        row.try_get("runner").map_err(db_failed)?,
-        row.try_get("kind").map_err(db_failed)?,
-    )))
+    Ok(Some(SandboxRow {
+        id: row.try_get("id").map_err(db_failed)?,
+        state: run_state(
+            row.try_get("state").map_err(db_failed)?,
+            row.try_get("desired_state").map_err(db_failed)?,
+        ),
+        machine: row.try_get("machine").map_err(db_failed)?,
+        runner: row.try_get("runner").map_err(db_failed)?,
+        kind: row.try_get("kind").map_err(db_failed)?,
+        running_since: row.try_get("running_since").map_err(db_failed)?,
+    }))
 }
 
 #[async_trait]
@@ -211,13 +216,17 @@ impl ConsoleAccess for Access {
         let _ = tx.rollback().await;
         // A sandbox on this computer's managed runner: its console is behind the gateway the
         // supervisor runs beside it, and it has no SSH (ADR-0117, LC1).
-        let local = found.as_ref().is_some_and(|(_, _, _, _, runner, kind)| {
-            crate::runner::local::is_managed_local(deps, runner, kind.as_deref().unwrap_or(""))
+        let local = found.as_ref().is_some_and(|s| {
+            crate::runner::local::is_managed_local(deps, &s.runner, s.kind.as_deref().unwrap_or(""))
         });
-        let sandbox = found.map(|(sandbox_id, state, desired, machine, _, _)| SandboxRef {
-            sandbox_id,
-            machine_id: machine_id(machine).unwrap_or_default(),
-            state: run_state(&state, &desired),
+        let running_since = found
+            .as_ref()
+            .and_then(|s| s.running_since)
+            .map(Timestamp::as_jiff);
+        let sandbox = found.map(|s| SandboxRef {
+            sandbox_id: s.id,
+            machine_id: machine_id(s.machine).unwrap_or_default(),
+            state: s.state,
         });
         Ok(Some(ThreadConsole {
             thread_id: row.id,
@@ -226,6 +235,7 @@ impl ConsoleAccess for Access {
             sandbox,
             frozen,
             local,
+            running_since,
         }))
     }
 
@@ -244,17 +254,17 @@ impl ConsoleAccess for Access {
             Err(ThreadsError::NotFound) => return Ok(None),
             Err(error) => return Err(failed(&error)),
         };
-        let Some((id, state, desired, machine, _, _)) = sandbox_row(&mut tx, row.id).await? else {
+        let Some(found) = sandbox_row(&mut tx, row.id).await? else {
             return Ok(None);
         };
         let acl = thread_acl(&row).map_err(|e| failed(&e))?;
         let _ = tx.rollback().await;
         Ok(Some(SandboxState {
-            sandbox_id: id,
+            sandbox_id: found.id,
             thread_id: row.id,
             thread_key: row.key(),
-            machine_id: machine_id(machine),
-            state: run_state(&state, &desired),
+            machine_id: machine_id(found.machine),
+            state: found.state,
             acl,
         }))
     }
