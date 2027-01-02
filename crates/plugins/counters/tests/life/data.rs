@@ -560,12 +560,10 @@ async fn a_program_says_who_may_comment_and_who_hears_of_it() {
     let (status, made) = comment("CNT-901").await;
     assert_eq!(status, 201, "{made}\n{}", world.log());
     assert_eq!(said.read::<UserId>("comments"), Some(tom));
-    let told = format!(
-        "SELECT count(*) FROM shell.inbox_item WHERE recipient_id = '{}'",
-        maya.as_uuid()
-    );
-    let heard = async || (world.one::<i64>(&told).await == 1).then_some(());
-    world.until("Maya hears of the comment", heard).await;
+    // The event names who hears of it, for the plugin that makes the item.
+    let told = "SELECT payload -> 'subject_recipient_ids' FROM events.outbox \
+                WHERE type = 'comments.comment.created'";
+    assert_eq!(world.one::<Value>(told).await, json!([maya]));
 
     said.write("may comment", &"no");
     assert_eq!(comment("CNT-901").await.0, 403);
