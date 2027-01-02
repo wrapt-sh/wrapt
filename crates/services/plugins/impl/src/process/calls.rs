@@ -342,14 +342,13 @@ async fn forward(programs: &Programs, id: &str, request: Request) -> Result<Resp
 
 fn unreachable(id: &str, error: &CallError) -> ApiError {
     tracing::warn!(plugin = id, %error, "a call to a plugin failed");
-    let mut answer = ApiError::from_code(match error {
-        CallError::Link(LinkError::TooLarge) => ErrorCode::PayloadTooLarge,
-        _ => ErrorCode::ServiceUnavailable,
-    });
-    if matches!(error, CallError::NotRunning) {
-        answer = answer.with_detail("The plugin is not running. Try again in a moment.");
+    match error {
+        CallError::Link(LinkError::TooLarge) => ApiError::from_code(ErrorCode::PayloadTooLarge)
+            .with_detail("This is larger than 10 MB, so Wrapt cannot show it."),
+        CallError::NotRunning => ApiError::from_code(ErrorCode::ServiceUnavailable)
+            .with_detail("The plugin is not running. Try again in a moment."),
+        _ => ApiError::from_code(ErrorCode::ServiceUnavailable),
     }
-    answer
 }
 
 /// The toolset of a plugin's tools: the one its module has had (`tasks`, `tasks-write`) for a plugin

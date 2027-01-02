@@ -77,24 +77,31 @@ async fn sticky(page: &mut Peer, text: &str) {
     sticky_of(page, Who::Maya, text).await;
 }
 
-/// Puts a sticky note of `who` on the board, as the editor in a browser does.
+/// Puts a sticky note of `who` on the board.
 async fn sticky_of(page: &mut Peer, who: Who, text: &str) {
+    stickies_of(page, who, &[text]).await;
+}
+
+/// Puts sticky notes of `who` on the board with one change, as the editor in a browser does.
+async fn stickies_of(page: &mut Peer, who: Who, texts: &[&str]) {
     let by = wrapt_identity::FIXTURE_PEOPLE[who as usize].id;
     let items = page.doc.get_or_insert_map("items");
-    let id: String = Uuid::new_v4().simple().to_string()[..12].to_owned();
     page.edit(|txn| {
-        let note = MapPrelim::from([
-            ("t", Any::from("sticky")),
-            ("z", Any::from("a0")),
-            ("by", Any::from(format!("user:{by}"))),
-        ]);
-        let note = items.insert(txn, id, note);
-        let place = Any::from_json("[10.0, 20.0, 160.0, 160.0, 0.0, null]").unwrap();
-        note.insert(txn, "g", place);
-        note.insert(txn, "s", MapPrelim::from([("c", Any::from("yellow"))]));
-        let words = note.insert(txn, "tx", XmlFragmentPrelim::default());
-        let paragraph = yrs::XmlElementPrelim::new("paragraph", [XmlTextPrelim::new(text).into()]);
-        words.push_back(txn, paragraph);
+        for text in texts {
+            let id: String = Uuid::new_v4().simple().to_string()[..12].to_owned();
+            let note = MapPrelim::from([
+                ("t", Any::from("sticky")),
+                ("z", Any::from("a0")),
+                ("by", Any::from(format!("user:{by}"))),
+            ]);
+            let note = items.insert(txn, id, note);
+            let place = Any::from_json("[10.0, 20.0, 160.0, 160.0, 0.0, null]").unwrap();
+            note.insert(txn, "g", place);
+            note.insert(txn, "s", MapPrelim::from([("c", Any::from("yellow"))]));
+            let words = note.insert(txn, "tx", XmlFragmentPrelim::default());
+            let words_in = [XmlTextPrelim::new(*text).into()];
+            words.push_back(txn, yrs::XmlElementPrelim::new("paragraph", words_in));
+        }
     })
     .await;
 }
