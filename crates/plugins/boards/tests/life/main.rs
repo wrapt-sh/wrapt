@@ -46,7 +46,9 @@ use crate::world::{Who, World};
 impl World {
     /// Makes a board and gives its key and its id.
     async fn board(&self, who: Who, title: &str) -> (String, Uuid) {
-        let wish = json!({"title": title});
+        // Somebody with all projects has to name one as soon as Wrapt keeps projects apart, and it
+        // may start to do that at any restart.
+        let wish = json!({"title": title, "project": "default"});
         let (status, board) = self.call_as(who, Method::POST, "/boards", wish).await;
         assert_eq!(status, 201, "{board}\n{}", self.log());
         let id = board["id"].as_str().unwrap().parse().unwrap();

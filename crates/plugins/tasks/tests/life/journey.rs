@@ -37,7 +37,9 @@ async fn tasks_move_to_another_server_with_their_files_and_what_waits() {
 
     let tom = FIXTURE_PEOPLE[1].id.as_uuid();
     let key = world.task(Who::Maya, "Fix the login page").await;
-    let part = json!({"title": "Draw the button", "parent": key, "assignee_id": tom});
+    let part = json!({
+        "title": "Draw the button", "parent": key, "assignee_id": tom, "project": "default",
+    });
     let (status, part) = world.call(Method::POST, "/tasks", part).await;
     assert_eq!(status, 201, "{part}");
     assert_eq!(part["key"], "T-2");
@@ -106,14 +108,17 @@ async fn tasks_move_to_another_server_with_their_files_and_what_waits() {
 
     // What a loop does when it makes a task.
     let carrier = world.app().platform.plugins.carrier(CONTRACT_VERSION);
-    let wish = json!({"title": "Look at the error rate", "mode": "create"});
+    let wish = json!({
+        "title": "Look at the error rate", "mode": "create", "project": "default",
+    });
     let wish: CreateTask = serde_json::from_value(wish).unwrap();
     let made = RemoteTasksService::new(Arc::new(carrier))
         .create(&world.maya(), wish)
         .await
         .unwrap();
     assert_eq!(made.key, "T-3");
-    let searched = world.tool(&world.token(None).await, "tasks_search").await;
+    let (token, all) = (world.token(None).await, json!({"project": "all"}));
+    let searched = world.tool_with(&token, "tasks_search", all).await;
     assert!(searched.to_string().contains("T-3"), "{searched}");
 
     // The next version comes from where this one came from.

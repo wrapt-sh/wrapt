@@ -39,7 +39,9 @@ use crate::world::{Who, World};
 impl World {
     /// Makes a task and gives its key.
     async fn task(&self, who: Who, title: &str) -> String {
-        let wish = json!({"title": title});
+        // Somebody with all projects has to name one as soon as Wrapt keeps projects apart, and it
+        // may start to do that at any restart.
+        let wish = json!({"title": title, "project": "default"});
         let (status, task) = self.call_as(who, Method::POST, "/tasks", wish).await;
         assert_eq!(status, 201, "{task}\n{}", self.log());
         task["key"].as_str().unwrap().to_owned()
