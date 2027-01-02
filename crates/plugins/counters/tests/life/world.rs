@@ -599,10 +599,16 @@ impl World {
 
     /// Asks for what is stored about Tom, or for its erasure, waits for the end and gives the path
     /// of the request.
-    pub(crate) async fn privacy(&self, mut request: Value) -> String {
+    pub(crate) async fn privacy(&self, request: Value) -> String {
         let tom = &FIXTURE_PEOPLE[1];
+        let identifiers = json!({"user_ids": [tom.id], "emails": [tom.email]});
+        self.privacy_of(identifiers, request).await
+    }
+
+    /// As [`privacy`](Self::privacy), about the person with these identifiers.
+    pub(crate) async fn privacy_of(&self, identifiers: Value, mut request: Value) -> String {
         request["subject_kind"] = json!("staff");
-        request["identifiers"] = json!({"user_ids": [tom.id], "emails": [tom.email]});
+        request["identifiers"] = identifiers;
         let made = self.post(REQUESTS, request).await;
         let path = format!("{REQUESTS}/{}", made["id"].as_str().unwrap());
         self.post(&format!("{path}:verify"), json!({})).await;

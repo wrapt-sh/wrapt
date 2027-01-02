@@ -1363,6 +1363,76 @@ async fn a_board_above_the_size_limit_is_erased_live_in_the_trash_and_in_its_ver
     real.stop().await;
 }
 
+/// The database takes at most 20 MB in one row of changes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_erasure_that_changes_more_than_one_row_takes_is_still_one_step() {
+    let real = Real::new().await;
+    let fx = &real.fx;
+    let cx = fx.cx_of(MAYA).await;
+    let board = fx.board(MAYA, "Names").await;
+    let id = board.id.as_uuid();
+    // Far more characters come than go: 600 long texts that are full of a short name.
+    let text = "Ada ".repeat(wrapt_boards_api::MAX_TEXT_CHARS / 4);
+    let notes: Vec<ItemOp> = (0..600)
+        .map(|n| {
+            ItemOp::Add(Box::new(item(
+                &format!("note{n:08}"),
+                text.trim_end(),
+                None,
+            )))
+        })
+        .collect();
+    for some in notes.chunks(100) {
+        real.docs
+            .apply_ops(id, some.to_vec(), cx.actor())
+            .await
+            .unwrap();
+    }
+    let rows = "SELECT count(*), coalesce(max(octet_length(update)), 0)::bigint, \
+                       coalesce(sum(octet_length(update)), 0)::bigint, count(DISTINCT xmin::text) \
+                FROM boards.doc_update WHERE doc_id = $1 AND seq > $2";
+    let before: i64 = sqlx::query_scalar("SELECT max(seq) FROM boards.doc_update")
+        .fetch_one(fx.test.admin())
+        .await
+        .unwrap();
+    let mut s = SubjectIdentifiers::new(SubjectKind::Staff);
+    s.names = vec!["Ada".to_owned()];
+    let system = wrapt_core::actor::Actor::System {
+        user_id: wrapt_core::principal::SYSTEM_USER_ID,
+        component: "boards.tests".to_owned(),
+    };
+    real.docs.redact(id, &s, &system).await.unwrap();
+
+    let (count, largest, all, transactions): (i64, i64, i64, i64) = sqlx::query_as(rows)
+        .bind(id)
+        .bind(before)
+        .fetch_one(fx.test.admin())
+        .await
+        .unwrap();
+    assert!(all > 20 * 1024 * 1024, "{all} bytes");
+    assert!(largest < 2 * 1024 * 1024, "{largest} bytes");
+    assert!(count < 100, "{count} rows");
+    assert_eq!(transactions, 1);
+    // What is stored is the document that is open.
+    let open = real.docs.load_items(id).await.unwrap();
+    assert_eq!(open.len(), 600);
+    assert!(
+        open.iter()
+            .all(|i| !i.text.as_deref().unwrap().contains("Ada"))
+    );
+    let stored: Vec<Vec<u8>> =
+        sqlx::query_scalar("SELECT update FROM boards.doc_update WHERE doc_id = $1 ORDER BY seq")
+            .bind(id)
+            .fetch_all(fx.test.admin())
+            .await
+            .unwrap();
+    let merged = yrs::merge_updates_v1(&stored).unwrap();
+    let doc = wrapt_doc_format::yjs::doc_from_update(&merged).unwrap();
+    let state = wrapt_doc_format::yjs::encode_state(&doc);
+    assert!(!state.windows(3).any(|w| w == b"Ada"));
+    real.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_text_that_outgrows_its_limit_by_the_replacement_is_erased() {
     let real = Real::new().await;

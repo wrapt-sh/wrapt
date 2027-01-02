@@ -3,15 +3,16 @@
 use reqwest::Method;
 use serde_json::{Value, json};
 use uuid::Uuid;
-use wrapt_boards_api::MAX_DOC_BYTES;
+use wrapt_boards_api::{MAX_DOC_BYTES, MAX_TEXT_CHARS};
+use wrapt_collab::contract::socket::Peer;
 use wrapt_identity::FIXTURE_PEOPLE;
 use yrs::updates::encoder::Encode as _;
 use yrs::{Map as _, MapPrelim, MapRef, ReadTxn as _, Transact as _};
 
-use crate::pages::{back, page};
+use crate::pages::{SOON, back, page};
 use crate::plugin::ID;
 use crate::world::{Who, World};
-use crate::{stickies, sticky, sticky_of};
+use crate::{stickies, stickies_of, sticky, sticky_of};
 
 async fn switched(world: &World, how: &str) {
     world.post(&format!("/plugins/{ID}:{how}"), json!({})).await;
@@ -73,7 +74,7 @@ async fn while_boards_is_off_it_answers_for_people_and_its_keys_say_that_it_is_n
     sticky_of(&mut by_tom, Who::Tom, "Ask the printer").await;
     by_tom.await_saved().await;
     switched(&world, "disable").await;
-    by_tom.until(crate::pages::SOON, |p| p.end.is_some()).await;
+    by_tom.until(SOON, |p| p.end.is_some()).await;
     for path in ["/boards", "/board-folders"] {
         let (status, off) = world.call(Method::GET, path, Value::Null).await;
         assert_eq!(status, 404, "{off}");
@@ -94,6 +95,55 @@ async fn while_boards_is_off_it_answers_for_people_and_its_keys_say_that_it_is_n
     assert_eq!(world.state_of(&key).await, "active");
     back(&world, Who::Tom, &mut by_tom).await;
     assert_eq!(stickies(&by_tom).len(), 1);
+}
+
+/// Fills the board with 600 long texts that are full of `name`.
+async fn is_full_of(page: &mut Peer, name: &str) {
+    let text = format!("{name} ").repeat(MAX_TEXT_CHARS / (name.len() + 1));
+    for _ in 0..10 {
+        stickies_of(page, Who::Maya, &[text.trim_end(); 60]).await;
+    }
+    page.await_saved().await;
+}
+
+/// A short name becomes a longer word, so an erasure can write more than one row of the database
+/// takes. It works all the same, also when Boards was removed, and the board still opens.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_that_fills_a_large_board_is_erased() {
+    let world = World::with_plugin().await;
+    let mut boards = Vec::new();
+    for name in ["Ada", "Bob"] {
+        let (_, board) = world.board(Who::Maya, "Who was there").await;
+        let mut open = page(&world, Who::Maya, board).await;
+        is_full_of(&mut open, name).await;
+        boards.push((name, board, open));
+    }
+    let gone = |said: &[String], name: &str| {
+        said.len() == 600
+            && said
+                .iter()
+                .all(|s| s.contains("[erased]") && !s.contains(name))
+    };
+    for (at, (name, board, mut open)) in boards.into_iter().enumerate() {
+        if at == 1 {
+            switched(&world, "remove").await;
+        }
+        let erasure = json!({"request_type": "erasure", "erase_mode": "pseudonymize"});
+        world.privacy_of(json!({"names": [name]}), erasure).await;
+        if at == 0 {
+            open.until(SOON, |p| gone(&stickies(p), name)).await;
+            assert!(open.end.is_none(), "{:?}", open.end);
+            let anew = page(&world, Who::Tom, board).await;
+            assert!(gone(&stickies(&anew), name));
+        }
+        let left = format!(
+            "SELECT count(*) FROM boards.doc_update \
+             WHERE doc_id = '{board}' AND position('{name}'::bytea IN update) > 0"
+        );
+        assert_eq!(world.count(&left).await, 0, "{name}");
+        assert!(!says(&world, board, name).await, "{name}");
+        assert!(says(&world, board, "[erased]").await, "{name}");
+    }
 }
 
 /// Removed, it forgets a person with its own document engine: in a live board of somebody else,

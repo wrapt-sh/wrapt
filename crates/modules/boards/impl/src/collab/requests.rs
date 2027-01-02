@@ -2,6 +2,8 @@
 //! full state, apply item operations. They run in the document actor on the leader, so they are
 //! exactly-once and ordered against live edits; [`YrsDocs`] is the `BoardDocs` the module uses.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use crate::agent::{
     AgentApplied, AgentCall, HandlerApplyCall, HandlerRevertCall, RevertApplied, RevertCall,
     SeedCall, Seeded,
@@ -177,7 +179,29 @@ impl RequestHandler for BoardRequests {
     }
 }
 
-/// Applies `ops` to the live document as one update attributed to `by`.
+/// How large a row of changes becomes before the next one begins. The database takes ten times as
+/// much, and one operation never changes that much.
+const ROW_BYTES: usize = 2 * 1024 * 1024;
+
+/// Puts the changes `updates` together to rows of about [`ROW_BYTES`] at most.
+fn rows_of(updates: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, yrs::error::Error> {
+    let mut rows = Vec::new();
+    let (mut from, mut size) = (0, 0);
+    for (at, update) in updates.iter().enumerate() {
+        if at > from && size + update.len() > ROW_BYTES {
+            rows.push(yrs::merge_updates_v1(&updates[from..at])?);
+            (from, size) = (at, 0);
+        }
+        size += update.len();
+    }
+    if from < updates.len() {
+        rows.push(yrs::merge_updates_v1(&updates[from..])?);
+    }
+    Ok(rows)
+}
+
+/// Applies `ops` to the live document as one change attributed to `by`. An erasure can write more
+/// than one row takes, so the change is stored in as many rows as it needs, all in `tx`.
 async fn write(
     tx: &mut Tx,
     cx: &RequestCx<'_>,
@@ -189,27 +213,40 @@ async fn write(
     }
     let fork = yjs::fork(cx.live, Some(client_id())).map_err(|e| refused(&e))?;
     let before = fork.transact().state_vector();
-    model::apply_ops(&fork, ops).map_err(|e| match e {
+    let written = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&written);
+    fork.observe_update_v1("rows", move |_, event| {
+        sink.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(event.update.clone());
+    })
+    .map_err(|e| refused(&e))?;
+    model::apply_ops_one_by_one(&fork, ops).map_err(|e| match e {
         DocsError::Limit(m) => rejected_limit(&m),
         other => refused(&other),
     })?;
-    // The repairs the operation implies travel in the same update.
+    // The repairs the operation implies travel in the same change.
     model::normalize(&fork);
-    let update = fork.transact().encode_diff_v1(&before);
+    let written = std::mem::take(&mut *written.lock().unwrap_or_else(PoisonError::into_inner));
+    if written.is_empty() {
+        return Ok(HandledRequest::result(json!({"doc_seq": cx.doc_seq})));
+    }
+    let rows: Vec<AppendRow> = rows_of(&written)
+        .map_err(|e| refused(&e))?
+        .into_iter()
+        .map(|bytes| AppendRow {
+            bytes,
+            actor_ids: vec![by.user_id().as_uuid()],
+            agent_edit_id: None,
+        })
+        .collect();
     let seq = cx
         .store
-        .append_updates(
-            tx,
-            cx.doc,
-            &[AppendRow {
-                bytes: update.clone(),
-                actor_ids: vec![by.user_id().as_uuid()],
-                agent_edit_id: None,
-            }],
-            cx.now,
-        )
+        .append_updates(tx, cx.doc, &rows, cx.now)
         .await
         .map_err(OpError::from)?;
+    // Open pages get the change in one piece, and never see half of it.
+    let update = fork.transact().encode_diff_v1(&before);
     Ok(HandledRequest {
         result: json!({"doc_seq": seq}),
         update: Some(update),
