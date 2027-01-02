@@ -31,7 +31,7 @@ use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use uuid::Uuid;
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use yrs::{Doc, GetString, ReadTxn, StateVector, Text, TextRef, Transact, Update};
+use yrs::{Doc, GetString, ReadTxn, StateVector, Text, TextRef, Transact, TransactionMut, Update};
 
 use super::support::{Collab, fast};
 use super::{Rights, Wrapt};
@@ -353,10 +353,13 @@ impl Peer {
     }
 
     pub async fn insert(&mut self, at: u32, text: &str) {
-        {
-            let mut txn = self.doc.transact_mut();
-            self.text.insert(&mut txn, at, text);
-        }
+        let here = self.text.clone();
+        self.edit(|txn| here.insert(txn, at, text)).await;
+    }
+
+    /// Changes the document as a module does whose documents have another shape.
+    pub async fn edit(&mut self, change: impl FnOnce(&mut TransactionMut<'_>)) {
+        change(&mut self.doc.transact_mut());
         let updates: Vec<Vec<u8>> = std::mem::take(&mut *self.local.lock().unwrap());
         assert_eq!(updates.len(), 1, "one local update per edit");
         let update = updates.into_iter().next().unwrap();

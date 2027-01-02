@@ -10438,7 +10438,9 @@ dependencies = [
  "wrapt-boards",
  "wrapt-boards-api",
  "wrapt-clickhouse",
+ "wrapt-collab",
  "wrapt-config",
+ "wrapt-core",
  "wrapt-db",
  "wrapt-events",
  "wrapt-files",
@@ -10461,11 +10463,14 @@ dependencies = [
  "wrapt-relocation",
  "wrapt-search",
  "wrapt-search-api",
+ "wrapt-settings",
  "wrapt-shell",
  "wrapt-testkit",
  "wrapt-threads",
  "wrapt-threads-api",
+ "yrs",
  "zip",
+ "zstd",
 ]
 
 [[package]]

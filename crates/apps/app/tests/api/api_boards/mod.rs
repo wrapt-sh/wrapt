@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod client;
+pub(crate) mod client;
 mod comments;
 mod folders;
 mod journey;

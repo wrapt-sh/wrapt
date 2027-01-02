@@ -647,8 +647,7 @@ async fn read_items_counts_comments_anchored_on_each_item() {
         )
         .await;
     assert_eq!(ok_content(&read)["comments"], json!({ first: 2 }), "{read}");
-    stop.cancel();
-    let _ = run.await;
+    engine.stop().await;
 }
 
 #[tokio::test]

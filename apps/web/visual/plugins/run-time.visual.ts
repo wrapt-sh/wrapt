@@ -11,7 +11,7 @@ import { signInAs, signInButton } from '../mock-sign-in.ts';
 
 /*
  * Plugins that the page loads (`visual/plugins/build.ts`), with the security headers of the build.
- * Tasks has to look the same as when it is a part of the build: both are drawn here and compared
+ * Tasks and Boards have to look the same as in the build: both are drawn here and compared
  * with each other, so there are no saved pictures. 1440x900, light and dark, the clock is frozen.
  */
 interface Installed {
@@ -21,7 +21,7 @@ interface Installed {
 const installed = JSON.parse(
   readFileSync(resolve(import.meta.dirname, '../../dist-visual-plugins/installed.json'), 'utf8'),
 ) as Installed[];
-const [tasks, counters] = installed as [Installed, Installed];
+const [tasks, boards, counters] = installed as [Installed, Installed, Installed];
 const builtInURL = `http://127.0.0.1:${String(Number(process.env.WRAPT_VISUAL_PORT ?? '4710') + 3)}`;
 
 type Theme = 'light' | 'dark';
@@ -84,31 +84,91 @@ async function taskIsThere(page: Page) {
   await expect(task.getByRole('button', { name: 'Start thread' })).toBeVisible();
 }
 
-const SCREENS: readonly { name: string; path: string; ready: (page: Page) => Promise<void> }[] = [
+/** The notes of the board are drawn, and it is saved. */
+async function boardIsThere(page: Page) {
+  await expect(page.locator('[data-slot="board-canvas"]')).toBeVisible();
+  await expect(page.locator('[data-bi][data-type="sticky"]').first()).toBeVisible();
+  await expect(page.locator('[data-slot="save-indicator"]')).toHaveAttribute('data-state', 'saved');
+}
+
+async function boardMenu(page: Page, item: RegExp) {
+  await boardIsThere(page);
+  await page.getByRole('button', { name: 'Board menu', exact: true }).click();
+  await page.getByRole('menuitem', { name: item }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+interface Screen {
+  /** The plugin whose screen it is. */
+  of: Installed;
+  name: string;
+  path: string;
+  ready: (page: Page) => Promise<void>;
+}
+
+const SCREENS: readonly Screen[] = [
   {
-    name: 'board',
+    of: tasks,
+    name: 'Tasks, board',
     path: '/tasks',
     ready: (page) => expect(page.getByRole('listitem').first()).toBeVisible(),
   },
   {
-    name: 'list',
+    of: tasks,
+    name: 'Tasks, list',
     path: '/tasks?view=list',
     ready: (page) => expect(page.getByRole('row').nth(3)).toBeVisible(),
   },
   {
-    name: 'drawer',
+    of: tasks,
+    name: 'Tasks, drawer',
     path: '/tasks?peek=T-301',
     ready: taskIsThere,
   },
   {
-    name: 'page',
+    of: tasks,
+    name: 'Tasks, page',
     path: '/tasks/T-301',
     ready: taskIsThere,
   },
   {
-    name: 'new-task',
+    of: tasks,
+    name: 'Tasks, new task',
     path: '/tasks?new=1',
     ready: (page) => expect(page.getByRole('dialog')).toBeVisible(),
+  },
+  {
+    of: boards,
+    name: 'Boards, list',
+    path: '/boards',
+    ready: async (page) => {
+      await expect(page.getByText('Sprint 41 retro', { exact: true })).toBeVisible();
+      const folders = page.getByRole('group', { name: 'Folders', exact: true });
+      await expect(folders.getByRole('button', { name: /^Retros/ })).toBeVisible();
+    },
+  },
+  {
+    of: boards,
+    name: 'Boards, new board',
+    path: '/boards?new=1',
+    ready: (page) => expect(page.getByRole('dialog')).toBeVisible(),
+  },
+  { of: boards, name: 'Boards, canvas', path: '/boards/B-7', ready: boardIsThere },
+  {
+    of: boards,
+    name: 'Boards, selected note',
+    path: '/boards/B-7',
+    ready: async (page) => {
+      await boardIsThere(page);
+      await page.locator('[data-bi][data-type="sticky"]').first().click();
+      await expect(page.locator('[data-slot="style-toolbar"]')).toBeVisible();
+    },
+  },
+  {
+    of: boards,
+    name: 'Boards, export',
+    path: '/boards/B-7',
+    ready: (page) => boardMenu(page, /^Export/),
   },
 ];
 
@@ -116,8 +176,8 @@ for (const theme of ['light', 'dark'] as const) {
   test.describe(theme, () => {
     test.use({ colorScheme: theme });
 
-    for (const { name, path, ready } of SCREENS) {
-      test(`Tasks loaded by the page looks like Tasks in the build: ${name}`, async ({
+    for (const { of, name, path, ready } of SCREENS) {
+      test(`loaded by the page it looks as in the build: ${name}`, async ({
         page,
         browser,
         viewport,
@@ -125,14 +185,14 @@ for (const theme of ['light', 'dark'] as const) {
         timezoneId,
       }, info) => {
         const settings = { viewport, locale, timezoneId };
-        const problems = await open(page, path, theme, [tasks]);
+        const problems = await open(page, path, theme, [of]);
         await ready(page);
         const runTime = await picture(page);
         expect(problems).toEqual([]);
 
         const other = await another(browser, theme, settings);
         // No `web`: its screens are in this build.
-        await open(other, `${builtInURL}${path}`, theme, [{ ...tasks, web: undefined }]);
+        await open(other, `${builtInURL}${path}`, theme, [{ ...of, web: undefined }]);
         await ready(other);
         const builtIn = await picture(other);
         await other.close();

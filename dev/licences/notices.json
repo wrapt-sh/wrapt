@@ -11,6 +11,7 @@
     { "id": "wrapt-threadd", "ecosystem": "rust", "package": "wrapt-threadd", "output": "crates/sandbox/threadd/THIRD_PARTY_NOTICES.md", "vendored": [] },
     { "id": "wrapt-gateway", "ecosystem": "rust", "package": "wrapt-gateway", "output": "crates/sandbox/gateway/THIRD_PARTY_NOTICES.md", "vendored": [] },
     { "id": "wrapt-plugin-tasks", "ecosystem": "rust", "package": "wrapt-plugin-tasks", "output": "crates/plugins/tasks/package/THIRD_PARTY_NOTICES.md", "vendored": [] },
+    { "id": "wrapt-plugin-boards", "ecosystem": "rust", "package": "wrapt-plugin-boards", "output": "crates/plugins/boards/package/THIRD_PARTY_NOTICES.md", "vendored": [] },
     { "id": "desktop", "ecosystem": "rust", "package": "wrapt-desktop", "manifest": "apps/desktop/src-tauri/Cargo.toml", "output": "apps/desktop/THIRD_PARTY_NOTICES.md", "vendored": [] },
     {
       "id": "toolchain",

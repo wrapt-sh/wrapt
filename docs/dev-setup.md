@@ -894,7 +894,7 @@ The last three are not part of `cargo xtask check`: run them yourself when you c
 
 ```sh
 cargo run -p wrapt-server --no-default-features -- serve
-WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker -p wrapt-plugin-counters -p wrapt-plugin-tasks --no-default-features
+WRAPT_TEST_CORE_ONLY=1 cargo nextest run -p wrapt-app -p wrapt-server -p wrapt-worker -p wrapt-plugin-counters -p wrapt-plugin-tasks -p wrapt-plugin-boards --no-default-features
 ```
 
 `WRAPT_TEST_CORE_ONLY=1` makes `wrapt_testkit::TestDb` build databases with the core's schemas only; tests of the core build need it. A test that needs a plugin has `#[cfg(feature = "bundled-plugins")]`. The tests of Tasks' API, agent tools and GitHub events run twice from the same files: in `wrapt-app` with the module that is compiled in, and in `wrapt-plugin-tasks` with the program (`crates/apps/app/tests/support/tasks_form.rs` is the difference). A test that compares a list of the whole app keeps one list and takes the absent plugins' names out with `crates/apps/app/tests/support/build.rs`. `xtask`'s test `core_build` fails when a crate of a plugin gets into the core build, and `crates/apps/app/tests/plugins/core_build.rs` holds the lists of the core's schemas and roles.

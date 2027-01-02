@@ -14,6 +14,8 @@ pub(crate) const BASELINE: &str = "20261231120000_baseline.sql";
 /// The name of the program in the package, and the program itself.
 pub(crate) const PROGRAM: &str = "wrapt-plugin-counters";
 pub(crate) const EXECUTABLE: &str = env!("CARGO_BIN_EXE_wrapt-plugin-counters");
+/// Where the plugin takes the sockets of pages.
+pub(crate) const LIVE: &str = "/counters/live";
 pub(crate) const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
 /// The screens, as `plugin-web.json` lists them.

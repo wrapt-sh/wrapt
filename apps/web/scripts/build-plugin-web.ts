@@ -4,7 +4,8 @@
  *   pnpm --filter web build:plugin tasks <folder>
  *
  * Its files import `@/shell/sdk` and the packages of this repository; the plugin gets the same
- * parts from `@wrapt/plugin-web-sdk`. A plugin with a folder of its own uses `wrapt-plugin-web`.
+ * parts from `@wrapt/plugin-web-sdk`, and a copy of its own of a document engine. A plugin with a
+ * folder of its own uses `wrapt-plugin-web`.
  */
 import { resolve } from 'node:path';
 import { buildPluginWeb, PluginBuildError } from '@wrapt/plugin-web-sdk/build';
@@ -20,13 +21,19 @@ const IN_APP = {
   '@wrapt/api-client/files': `${SDK}/api`,
   '@wrapt/api-client/refs': `${SDK}/api`,
 };
+const TAKES = [
+  '@wrapt/board-engine',
+  '@wrapt/board-engine/palette',
+  '@wrapt/editor/provider',
+  '@wrapt/api-client/platform',
+];
 
 const appRoot = resolve(import.meta.dirname, '..');
 
 export function buildAppPlugin(id: string, outDir: string): Promise<PluginWebFile> {
   const root = moduleWebDir(appRoot, id);
   if (root === undefined) throw new PluginBuildError(`There is no web code of "${id}".`);
-  return buildPluginWeb({ root, outDir, plugin: id, inApp: IN_APP });
+  return buildPluginWeb({ root, outDir, plugin: id, inApp: IN_APP, takes: TAKES });
 }
 
 if (import.meta.main) {

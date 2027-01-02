@@ -28,6 +28,7 @@ export interface PluginBuildOptions {
   /** The plugin's id; by default the one in \`wrapt-plugin.json\` next to or above the web folder. */
   plugin?: string | undefined;
   inApp?: PluginFilesOptions['inApp'];
+  takes?: PluginFilesOptions['takes'];
 }
 
 export const WEB_FILE = 'plugin-web.json';
@@ -106,14 +107,14 @@ export async function checkTypes(root: string): Promise<void> {
   if (code !== 0) throw new PluginBuildError(out.trimEnd());
 }
 
-function config({ outDir, inApp }: PluginBuildOptions, root: string, plugin: string): InlineConfig {
+function config({ outDir, inApp, takes }: PluginBuildOptions, root: string, plugin: string): InlineConfig {
   return {
     configFile: false,
     root,
     base: './',
     publicDir: false,
     logLevel: 'warn',
-    plugins: [pluginFiles({ root, mark: markOf(plugin), inApp })],
+    plugins: [pluginFiles({ root, mark: markOf(plugin), inApp, takes })],
     // The parts of a module that serve only the build with every plugin, or only the one without.
     ...(inApp ? { define: { __WRAPT_CORE__: 'false' } } : {}),
     oxc: { jsx: { runtime: 'automatic', importSource: JSX_SOURCE, development: false } },

@@ -14,6 +14,8 @@ pub(crate) const BASELINE: &str = "20270102090000_baseline.sql";
 /// The name of the program in the package, and the program itself.
 pub(crate) const PROGRAM: &str = "wrapt-plugin-boards";
 pub(crate) const EXECUTABLE: &str = env!("CARGO_BIN_EXE_wrapt-plugin-boards");
+/// Where the plugin takes the sockets of pages.
+pub(crate) const LIVE: &str = "/boards/collab";
 pub(crate) const SCRATCH: &str = env!("CARGO_TARGET_TMPDIR");
 
 /// The screens, as `plugin-web.json` lists them.
@@ -23,7 +25,7 @@ pub(crate) fn screens() -> Value {
         "label": "Boards",
         "icon": "boards",
         "basePath": "/boards",
-        "nav": {"placement": "top", "order": 20},
+        "nav": {"placement": "top", "order": 55},
         "prefixes": PREFIXES,
     }])
 }

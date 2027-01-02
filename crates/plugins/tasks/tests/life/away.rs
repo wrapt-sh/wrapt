@@ -12,27 +12,6 @@ use wrapt_jobs::JobDraft;
 use crate::plugin::{ID, VERSION};
 use crate::world::{Who, World};
 
-const REQUESTS: &str = "/admin/privacy/requests";
-
-/// Asks for what is stored about Tom, or for its erasure, and waits for the end.
-async fn privacy(world: &World, mut request: Value) -> String {
-    let tom = &FIXTURE_PEOPLE[1];
-    request["subject_kind"] = json!("staff");
-    request["identifiers"] = json!({"user_ids": [tom.id], "emails": [tom.email]});
-    let made = world.post(REQUESTS, request).await;
-    let path = format!("{REQUESTS}/{}", made["id"].as_str().unwrap());
-    world.post(&format!("{path}:verify"), json!({})).await;
-    world
-        .until("the request is complete", async || {
-            let detail = world.get(&path).await;
-            let status = detail["request"]["status"].as_str()?;
-            assert_ne!(status, "failed", "{detail}\n{}", world.log());
-            (status == "completed").then_some(())
-        })
-        .await;
-    path
-}
-
 /// Asks for a picture to be attached to a task.
 async fn attach(world: &World, key: &str) -> (u16, Value) {
     let wish = json!({
@@ -96,7 +75,7 @@ async fn while_tasks_is_off_it_answers_for_people_and_its_keys_say_that_it_is_no
     assert_eq!(off["module_code"], "plugin_unavailable", "{off}");
     assert_eq!(world.state_of(&key).await, "unavailable");
 
-    let request = privacy(&world, json!({"request_type": "access"})).await;
+    let request = world.privacy(json!({"request_type": "access"})).await;
     let export = world.get(&format!("{request}/export")).await.to_string();
     assert!(export.contains("Tom's plan for the release"), "{export}");
 
@@ -132,11 +111,9 @@ async fn a_removed_tasks_forgets_a_person_and_a_purge_leaves_nothing() {
               + (SELECT count(*) FROM graph.entity WHERE title LIKE '%{email}%')"
     );
     assert_eq!(world.count(&named).await, 2);
-    privacy(
-        &world,
-        json!({"request_type": "erasure", "erase_mode": "pseudonymize"}),
-    )
-    .await;
+    world
+        .privacy(json!({"request_type": "erasure", "erase_mode": "pseudonymize"}))
+        .await;
     assert_eq!(world.count(&named).await, 0);
     let kept = "SELECT count(*) FROM tasks.task WHERE title LIKE 'Ask % about the release'";
     assert_eq!(world.count(kept).await, 1);

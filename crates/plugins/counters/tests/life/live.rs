@@ -5,88 +5,25 @@ use std::time::Duration;
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use tokio_tungstenite::tungstenite::Error;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use uuid::Uuid;
-use wrapt_collab::contract::socket::{Msg, Peer, Ws};
+use wrapt_collab::contract::socket::{Msg, Peer};
 use wrapt_identity::FIXTURE_PEOPLE;
 
 use crate::between::{Between, Fate};
-use crate::remove::{REQUESTS, privacy};
+use crate::pages::{
+    SOON, an_attempt, back, connect, handshake, listen, open, page, write_until_it_ends,
+};
 use crate::target::{Target, start, switch};
 use crate::world::{ID, ORIGIN, Version, Who, World};
-
-const SOON: Duration = Duration::from_secs(20);
-
-/// A browser's handshake: the socket, or the status of the refusal.
-async fn handshake(world: &World, path: &str, cookie: &str, origin: &str) -> Result<Ws, u16> {
-    let address = world.server().base.replacen("http://", "ws://", 1);
-    let mut request = format!("{address}{path}").into_client_request().unwrap();
-    let headers = request.headers_mut();
-    if !cookie.is_empty() {
-        headers.insert("Cookie", cookie.parse().unwrap());
-    }
-    headers.insert("Origin", origin.parse().unwrap());
-    // A browser takes a frame of any size.
-    let any = WebSocketConfig::default()
-        .max_frame_size(None)
-        .max_message_size(None);
-    match tokio_tungstenite::connect_async_with_config(request, Some(any), false).await {
-        Ok((stream, _)) => Ok(Ws {
-            stream,
-            ended: None,
-        }),
-        Err(Error::Http(answer)) => Err(answer.status().as_u16()),
-        Err(other) => panic!("{other}"),
-    }
-}
-
-async fn open(world: &World, who: Who) -> Result<Ws, u16> {
-    let cookie = world.server().cookie(who).to_owned();
-    handshake(world, "/counters/live", &cookie, ORIGIN).await
-}
-
-/// A socket as soon as the plugin works: a browser tries again after a 503.
-async fn connect(world: &World, who: Who) -> Ws {
-    world
-        .until("the plugin takes sockets", async || {
-            match open(world, who).await {
-                Ok(socket) => Some(socket),
-                Err(status) => {
-                    assert_eq!(status, 503);
-                    None
-                }
-            }
-        })
-        .await
-}
-
-/// A page with the note open.
-async fn page(world: &World, who: Who, note: Uuid) -> Peer {
-    let mut page = Peer::new(connect(world, who).await, note);
-    page.join().await;
-    assert!(page.joined.is_some(), "{:?}", page.controls);
-    page
-}
-
-/// The page connects again and sends what it does not know to be saved.
-async fn back(world: &World, who: Who, page: &mut Peer) {
-    page.ws = connect(world, who).await;
-    page.end = None;
-    page.join().await;
-    assert!(page.joined.is_some(), "{:?}", page.controls);
-    page.await_saved().await;
-}
 
 /// What a page shows that is opened now.
 async fn shown(world: &World, note: Uuid) -> String {
     page(world, Who::Maya, note).await.text()
 }
 
-/// Takes what comes until nothing does for `quiet`, or the socket ends.
-async fn listen(page: &mut Peer, quiet: Duration) {
-    while page.end.is_none() && page.step(quiet).await {}
+/// Writes a word at the beginning.
+async fn word(page: &mut Peer, word: &str) {
+    page.insert(0, word).await;
 }
 
 async fn same(one: &mut Peer, other: &mut Peer) {
@@ -111,21 +48,6 @@ async fn id_of(world: &World, key: &str) -> Uuid {
     world.one(&id).await
 }
 
-/// Writes words until the socket ends, and answers those that the page was told are saved.
-async fn write_until_it_ends(page: &mut Peer, name: &str) -> Vec<String> {
-    let already = page.sent;
-    let mut words = Vec::new();
-    while page.end.is_none() {
-        let word = format!("{name}{} ", words.len());
-        page.insert(0, &word).await;
-        words.push(word);
-        listen(page, Duration::from_millis(5)).await;
-        assert!(words.len() < 5000, "the socket does not end");
-    }
-    words.truncate(usize::try_from(page.persisted.saturating_sub(already)).unwrap());
-    words
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn two_people_write_one_note_and_a_crash_loses_nothing() {
     let world = World::with_plugin().await;
@@ -139,8 +61,8 @@ async fn two_people_write_one_note_and_a_crash_loses_nothing() {
 
     // The program ends in the middle of their writing.
     let (by_maya, by_tom, ()) = tokio::join!(
-        write_until_it_ends(&mut maya, "m"),
-        write_until_it_ends(&mut tom, "t"),
+        write_until_it_ends(&mut maya, "m", word),
+        write_until_it_ends(&mut tom, "t", word),
         async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             world.kill();
@@ -175,8 +97,8 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
     let id = an_attempt(&world).await;
     let freezer = world.app().freezer();
     let (by_maya, by_tom, ()) = tokio::join!(
-        write_until_it_ends(&mut maya, "m"),
-        write_until_it_ends(&mut tom, "t"),
+        write_until_it_ends(&mut maya, "m", word),
+        write_until_it_ends(&mut tom, "t", word),
         async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             freezer.freeze(id).await.unwrap();
@@ -217,8 +139,8 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
         }])
         .await;
     let (by_maya, by_tom, ()) = tokio::join!(
-        write_until_it_ends(&mut maya, "n"),
-        write_until_it_ends(&mut tom, "u"),
+        write_until_it_ends(&mut maya, "n", word),
+        write_until_it_ends(&mut tom, "u", word),
         async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             let (status, answer) = world.update("1.1.0").await;
@@ -238,20 +160,6 @@ async fn a_pause_and_an_update_keep_every_word_that_a_page_saw_as_saved() {
     same(&mut maya, &mut tom).await;
     assert!(maya.text().contains("honey "));
     assert_eq!(between.seen(Fate::Lost), 0);
-}
-
-/// A move that begins as soon as somebody freezes the instance for it.
-async fn an_attempt(world: &World) -> Uuid {
-    let id = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO relocation.attempt (id, state, created_at, updated_at) \
-         VALUES ($1, 'draft', now(), now())",
-    )
-    .bind(id)
-    .execute(world.test.admin())
-    .await
-    .unwrap();
-    id
 }
 
 /// The database refuses what a page writes. Then the plugin does not become quiet: nobody gets a
@@ -324,8 +232,8 @@ async fn a_move_takes_along_every_word_that_a_page_saw_as_saved() {
     let mut tom = page(&world, Who::Tom, note).await;
     target.connect(&world).await;
     let (by_maya, by_tom, _) = tokio::join!(
-        write_until_it_ends(&mut maya, "m"),
-        write_until_it_ends(&mut tom, "t"),
+        write_until_it_ends(&mut maya, "m", word),
+        write_until_it_ends(&mut tom, "t", word),
         async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             start(&world, "ready").await
@@ -365,7 +273,7 @@ async fn an_update_that_fails_loses_no_word() {
             ..Version::default()
         }])
         .await;
-    let (words, ()) = tokio::join!(write_until_it_ends(&mut maya, "m"), async {
+    let (words, ()) = tokio::join!(write_until_it_ends(&mut maya, "m", word), async {
         tokio::time::sleep(Duration::from_secs(1)).await;
         let (status, answer) = world.update("1.1.0").await;
         assert!((400..600).contains(&status), "{answer}");
@@ -617,11 +525,11 @@ async fn a_removed_plugin_still_answers_for_people_in_its_notes() {
     by_tom.until(SOON, |p| p.end.is_some()).await;
     assert_eq!(open(&world, Who::Maya).await.err(), Some(404));
 
-    let id = privacy(&world, json!({"request_type": "access"})).await;
-    let export = world.get(&format!("{REQUESTS}/{id}/export")).await;
+    let request = world.privacy(json!({"request_type": "access"})).await;
+    let export = world.get(&format!("{request}/export")).await;
     assert!(export.to_string().contains("about the tea"), "{export}");
     let erasure = json!({"request_type": "erasure", "erase_mode": "pseudonymize"});
-    privacy(&world, erasure).await;
+    world.privacy(erasure).await;
     assert!(!world.is(&named).await);
     let hints = "SELECT EXISTS (SELECT 1 FROM counters.doc_client WHERE actor_id = '";
     assert!(!world.is(&format!("{hints}{}')", tom.id)).await);

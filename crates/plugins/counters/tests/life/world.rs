@@ -32,6 +32,7 @@ use crate::target::Target;
 /// The marketplace that is part of Wrapt.
 pub(crate) const OFFICIAL: &str = "wrapt-official";
 pub(crate) const ORIGIN: &str = "http://localhost:5173";
+pub(crate) const REQUESTS: &str = "/admin/privacy/requests";
 /// The page of the web app.
 pub(crate) const PAGE: &str = "<!doctype html><title>Wrapt</title>";
 /// The roles of a plugin belong to the whole database server, so these tests take turns.
@@ -594,6 +595,25 @@ impl World {
         let request = request["id"].as_str().unwrap();
         let verify = format!("/admin/privacy/requests/{request}:verify");
         self.post(&verify, json!({})).await;
+    }
+
+    /// Asks for what is stored about Tom, or for its erasure, waits for the end and gives the path
+    /// of the request.
+    pub(crate) async fn privacy(&self, mut request: Value) -> String {
+        let tom = &FIXTURE_PEOPLE[1];
+        request["subject_kind"] = json!("staff");
+        request["identifiers"] = json!({"user_ids": [tom.id], "emails": [tom.email]});
+        let made = self.post(REQUESTS, request).await;
+        let path = format!("{REQUESTS}/{}", made["id"].as_str().unwrap());
+        self.post(&format!("{path}:verify"), json!({})).await;
+        self.until("the request is complete", async || {
+            let detail = self.get(&path).await;
+            let status = detail["request"]["status"].as_str()?;
+            assert_ne!(status, "failed", "{detail}\n{}", self.log());
+            (status == "completed").then_some(())
+        })
+        .await;
+        path
     }
 
     /// Waits for something that happens a moment later.

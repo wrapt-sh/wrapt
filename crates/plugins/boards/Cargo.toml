@@ -25,7 +25,9 @@ wrapt-analytics-ingest = { path = "../../modules/analytics/ingest" }
 wrapt-app = { path = "../../apps/app", default-features = false }
 wrapt-authz = { path = "../../platform/authz" }
 wrapt-clickhouse = { path = "../../platform/clickhouse", features = ["testing"] }
+wrapt-collab = { path = "../../platform/collab", features = ["contract"] }
 wrapt-config = { path = "../../platform/config" }
+wrapt-core = { path = "../../platform/core" }
 wrapt-db = { path = "../../platform/db" }
 wrapt-events = { path = "../../platform/events" }
 wrapt-files = { path = "../../services/files/impl", features = ["testing"] }
@@ -44,6 +46,7 @@ wrapt-projects-api = { path = "../../services/projects/api" }
 wrapt-relocation = { path = "../../services/relocation/impl" }
 wrapt-search = { path = "../../services/search/impl" }
 wrapt-search-api = { path = "../../services/search/api" }
+wrapt-settings = { path = "../../platform/settings" }
 wrapt-shell = { path = "../../modules/shell/impl" }
 wrapt-threads = { path = "../../modules/threads/impl" }
 wrapt-threads-api = { path = "../../modules/threads/api" }
@@ -77,6 +80,8 @@ url.workspace = true
 utoipa.workspace = true
 uuid.workspace = true
 wiremock.workspace = true
+yrs.workspace = true
+zstd.workspace = true
 zip.workspace = true
 
 [features]

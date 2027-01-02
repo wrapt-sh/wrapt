@@ -14,7 +14,7 @@
   "process": {
     "program": "wrapt-plugin-boards",
     "protocol": 0,
-    "paths": ["/api/v1/board-folders", "/api/v1/boards"],
+    "paths": ["/api/v1/board-folders", "/api/v1/board-templates", "/api/v1/boards"],
     "websockets": ["/api/v1/boards/collab"]
   },
   "database": {

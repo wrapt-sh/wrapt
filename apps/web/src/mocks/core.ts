@@ -35,7 +35,7 @@ const PREFIXES: ReadonlySet<string> = new Set(FIRST_PARTY_PLUGINS.flatMap((p) =>
 
 /** Whether a word of `list` is of a plugin that is not here. */
 const isAway = (list: ReadonlySet<string>, word: string): boolean =>
-  list.has(word) && !isMockInstalled(word);
+  list.has(word) && !isMockInstalled(word.startsWith('board-') ? 'boards' : word);
 
 /** Whether `ref` names an entity of a plugin (`T-205`). */
 export function isPluginRef(ref: string): boolean {
