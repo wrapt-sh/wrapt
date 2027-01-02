@@ -16,8 +16,9 @@
 //!   the outcome unknown, so the actor retires (sessions close with 1013) and the next join loads
 //!   the truth from Postgres.
 //! * **Stop.** A drain does not wait for the mailbox. It saves what the document holds at that
-//!   moment, retries a failed write until its deadline and ends the actor. Frames that are still in the mailbox or arrive later are not acknowledged, so their
-//!   clients send them again.
+//!   moment, retries a failed write until its deadline and ends the actor. Frames that are still in
+//!   the mailbox or arrive later are not acknowledged, so their clients send them again. The handle
+//!   of an ended document knows whether everything was saved.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

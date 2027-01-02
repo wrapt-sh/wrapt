@@ -22,7 +22,7 @@ use wrapt_mcp_api::{
     changed_modules,
 };
 use wrapt_plugin_link::wire::{self, PLUGIN, Period, ToolAnswer};
-use wrapt_plugin_link::{Answer, Call, Caller, LinkError, MAX_BODY};
+use wrapt_plugin_link::{Answer, Call, Caller, LinkError, MAX_BODY, MAX_EXPORT};
 use wrapt_plugin_sdk::manifest::{McpToolEntry, Permissions, ToolAccess};
 use wrapt_privacy_api::wire::{Operation, PrivacyCall};
 use wrapt_privacy_api::{
@@ -650,6 +650,10 @@ impl ProcessPrivacy {
             .map_err(|e| PrivacyError::Unavailable(e.to_string()))?;
         let sealed = self.programs.seal(&care.live, &Caller::of(&cx.ctx));
         let path = format!("{PLUGIN}/{}", operation.path());
+        let max_answer = match operation {
+            Operation::Export(_) => MAX_EXPORT,
+            _ => MAX_BODY,
+        };
         let input = PrivacyCall {
             holds: cx.holds.clone(),
             request: cx.request,
@@ -660,7 +664,8 @@ impl ProcessPrivacy {
             .json(
                 Call::post(&path, &input)
                     .caller(Some(&sealed))
-                    .timeout(PRIVACY),
+                    .timeout(PRIVACY)
+                    .max_answer(max_answer),
             )
             .await
             .map_err(|e| match e {

@@ -97,6 +97,47 @@ async fn while_boards_is_off_it_answers_for_people_and_its_keys_say_that_it_is_n
     assert_eq!(stickies(&by_tom).len(), 1);
 }
 
+/// What Boards holds about Tom, as the administrator gets it: the titles of his boards, how many
+/// bytes the largest of them takes, and how many she may not see.
+async fn export_of_tom(world: &World) -> (Vec<String>, usize, Value) {
+    let request = world.privacy(json!({"request_type": "access"})).await;
+    let export = world.get(&format!("{request}/export")).await;
+    let modules = export["modules"].as_array().unwrap();
+    let boards = modules.iter().find(|m| m["module"] == "boards").unwrap();
+    let rows = boards["sections"][0]["rows"].as_array().unwrap();
+    let title = |row: &Value| row["data"]["title"].as_str().unwrap().to_owned();
+    let largest = rows.iter().map(|row| row.to_string().len()).max();
+    let titles = rows.iter().map(title).collect();
+    (titles, largest.unwrap(), export["withheld"].clone())
+}
+
+/// Everything of one person can be far more than another answer of a program may have, and already
+/// one board can. Who may see a board travels with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_export_arrives_whole_also_when_boards_was_removed() {
+    let world = World::with_plugin().await;
+    let (_, large) = world.board(Who::Tom, "Everything of last year").await;
+    let mut by_tom = page(&world, Who::Tom, large).await;
+    let long = "x".repeat(MAX_TEXT_CHARS);
+    for _ in 0..6 {
+        stickies_of(&mut by_tom, Who::Tom, &[long.as_str(); 100]).await;
+        by_tom.await_saved().await;
+    }
+    let his = json!({"title": "Only for me", "project": "default", "visibility": "restricted"});
+    let (status, answer) = world.call_as(Who::Tom, Method::POST, "/boards", his).await;
+    assert_eq!(status, 201, "{answer}");
+    for removed in [false, true] {
+        if removed {
+            switched(&world, "remove").await;
+        }
+        let (titles, largest, withheld) = export_of_tom(&world).await;
+        assert_eq!(titles, ["Everything of last year"], "removed: {removed}");
+        assert!(largest > 10 * 1024 * 1024, "{largest}");
+        assert_eq!(withheld[0]["store"], "boards.board", "{withheld}");
+        assert_eq!(withheld[0]["count"], 1, "{withheld}");
+    }
+}
+
 /// Fills the board with 600 long texts that are full of `name`.
 async fn is_full_of(page: &mut Peer, name: &str) {
     let text = format!("{name} ").repeat(MAX_TEXT_CHARS / (name.len() + 1));

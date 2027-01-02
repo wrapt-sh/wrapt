@@ -34,6 +34,8 @@ pub struct Call<'a> {
     pub body: Bytes,
     /// How long the answer may take.
     pub timeout: Duration,
+    /// How many bytes the body of the answer may have.
+    pub max_answer: usize,
 }
 
 impl<'a> Call<'a> {
@@ -48,6 +50,7 @@ impl<'a> Call<'a> {
             headers: HeaderMap::new(),
             body: Bytes::new(),
             timeout: CALL_TIMEOUT,
+            max_answer: MAX_BODY,
         }
     }
 
@@ -82,6 +85,13 @@ impl<'a> Call<'a> {
     #[must_use]
     pub const fn timeout(mut self, timeout: Duration) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Allows a larger answer than [`MAX_BODY`].
+    #[must_use]
+    pub const fn max_answer(mut self, bytes: usize) -> Self {
+        self.max_answer = bytes;
         self
     }
 }
@@ -134,7 +144,7 @@ pub enum LinkError {
     #[error("the answer is not signed with the key of this start")]
     NotSigned,
     /// The request or the answer is over the size limit.
-    #[error("the body is over {MAX_BODY} bytes")]
+    #[error("the body is over the size limit")]
     TooLarge,
     /// The other side refused.
     #[error("the other side answered {status}")]
@@ -212,6 +222,7 @@ impl Link {
     }
 
     async fn exchange(&self, call: Call<'_>) -> Result<Answer, LinkError> {
+        let max_answer = call.max_answer;
         let (signature, request) = self.signed(call)?;
         let (mut sender, connection) = self.connect().await?;
         let connection = AbortOnDrop(tokio::spawn(async move {
@@ -221,7 +232,7 @@ impl Link {
         }));
         let response = sender.send_request(request).await.map_err(broken)?;
         self.check(&signature, &response)?;
-        let answer = Answer::read(response).await;
+        let answer = Answer::read(response, max_answer).await;
         drop(connection);
         answer
     }
@@ -233,7 +244,7 @@ impl Link {
     /// # Errors
     /// As [`send`](Self::send). `timeout` counts until the other side has agreed.
     pub async fn open(&self, call: Call<'_>) -> Result<Opened, LinkError> {
-        let timeout = call.timeout;
+        let (timeout, max_answer) = (call.timeout, call.max_answer);
         let open = async {
             let (signature, request) = self.signed(call)?;
             let (mut sender, connection) = self.connect().await?;
@@ -245,7 +256,7 @@ impl Link {
             let mut response = sender.send_request(request).await.map_err(broken)?;
             self.check(&signature, &response)?;
             if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-                let answer = Answer::read(response).await?;
+                let answer = Answer::read(response, max_answer).await?;
                 drop(connection);
                 return Ok(Opened::Answered(answer));
             }
@@ -335,9 +346,9 @@ impl Link {
 }
 
 impl Answer {
-    async fn read(response: http::Response<Incoming>) -> Result<Self, LinkError> {
+    async fn read(response: http::Response<Incoming>, max: usize) -> Result<Self, LinkError> {
         let (mut head, body) = response.into_parts();
-        let body = Limited::new(body, MAX_BODY)
+        let body = Limited::new(body, max)
             .collect()
             .await
             .map_err(|e| {

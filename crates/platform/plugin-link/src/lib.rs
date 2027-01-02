@@ -25,8 +25,12 @@ pub use sign::{Side, StartKey};
 pub use socket::SocketDir;
 pub use start::{Mode, Start};
 
-/// The most bytes of a request's or an answer's body.
+/// The most bytes of a request's or an answer's body, unless a call allows its answer more.
 pub const MAX_BODY: usize = 10 * 1024 * 1024;
+
+/// The most bytes of the answer to `privacy/export`: everything a plugin holds about one person is
+/// one answer. The limit is only there for a program that never stops writing.
+pub const MAX_EXPORT: usize = 512 * 1024 * 1024;
 
 /// How long one call may take, unless its path says otherwise.
 pub const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);

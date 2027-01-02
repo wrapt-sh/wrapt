@@ -358,6 +358,10 @@ async fn size_and_time_are_limited() {
         link.send(Call::new(Method::GET, "/big")).await.unwrap_err(),
         LinkError::TooLarge
     );
+    // A call can allow its answer more, and that is a limit too.
+    let big = |most| link.send(Call::new(Method::GET, "/big").max_answer(most));
+    assert_eq!(big(MAX_BODY + 1).await.unwrap().body.len(), MAX_BODY + 1);
+    assert_eq!(big(MAX_BODY).await.unwrap_err(), LinkError::TooLarge);
     let short = std::time::Duration::from_millis(50);
     assert_eq!(
         link.send(Call::new(Method::GET, "/slow").timeout(short))
