@@ -14,6 +14,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
 use super::Wrapt;
+use super::hooks::Slow;
 use super::ops::{config_with, writer};
 use super::support::{Client, Collab, fast, person, stored_text, update_rows};
 use crate::authority::DocId;
@@ -168,6 +169,25 @@ pub async fn a_stop_waits_for_what_the_module_still_writes(h: &dyn Wrapt) {
     let mut long = Collab::leader(h, troubled(0, Duration::from_secs(60))).await;
     let stopped = long.stopped().await;
     assert!(stopped.unwrap_err().late_writes);
+}
+
+pub async fn a_stop_does_not_wait_for_what_people_still_send(h: &dyn Wrapt) {
+    let note = h.create_doc().await;
+    let mut config = fast();
+    config.document_hook = Some(Arc::new(Slow));
+    config.graceful_flush_timeout = Duration::from_secs(1);
+    let mut collab = Collab::leader(h, config).await;
+    let mut client = Client::new(note, person(1));
+    client.join(collab.registry(), true, false).await;
+    // More than the document takes in that second.
+    for _ in 0..600 {
+        client.insert(0, "x").await;
+    }
+    collab.stop().await;
+    client.pump();
+    assert!(client.persisted < client.sent);
+    assert!(stored_text(h, note).await.len() as u64 >= client.persisted);
+    assert_eq!(client.socket_closes, [1012]);
 }
 
 pub async fn a_document_that_is_being_opened_does_not_outlive_the_stop(h: &dyn Wrapt) {

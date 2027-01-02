@@ -15,9 +15,10 @@
 //!   backoff (after 30 s of failures the sockets close with 1013). A failure *of* `COMMIT` leaves
 //!   the outcome unknown, so the actor retires (sessions close with 1013) and the next join loads
 //!   the truth from Postgres.
-//! * **Stop.** A drain saves what the document holds at that moment, retries a failed write until
-//!   its deadline, says whether everything is saved and ends the actor. Frames that arrive later
-//!   are not acknowledged, so their clients send them again.
+//! * **Stop.** A drain does not wait for the mailbox. It saves what the document holds at that
+//!   moment, retries a failed write until its deadline, says whether everything is saved and ends
+//!   the actor. Frames that are still in the mailbox or arrive later are not acknowledged, so their
+//!   clients send them again.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -103,10 +104,12 @@ pub(crate) enum ActorMsg {
     UnloadIfIdle,
     State(oneshot::Sender<Vec<u8>>),
     Exec(Box<ExecJob>),
-    Drain {
-        until: Instant,
-        saved: oneshot::Sender<bool>,
-    },
+}
+
+/// The order to save what the document holds and to end.
+pub(crate) struct Drain {
+    until: Instant,
+    saved: oneshot::Sender<bool>,
 }
 
 /// A server operation for the actor (plan D10): the request, who asks, and the `doc_request` row
@@ -132,6 +135,9 @@ pub struct DocHandle {
     pub(crate) note: Uuid,
     pub(crate) generation: u64,
     pub(crate) tx: mpsc::Sender<ActorMsg>,
+    /// Apart from the mailbox, which may be full of changes: they are not saved yet, and their
+    /// clients send them again.
+    drains: mpsc::Sender<Drain>,
     pub(crate) stats: Arc<ActorStats>,
 }
 
@@ -253,10 +259,10 @@ impl DocHandle {
     /// commit's outcome is unknown or the actor broke; `true` when there was nothing to save.
     pub(crate) async fn drain(&self, until: Instant) -> bool {
         let (saved, answer) = oneshot::channel();
-        match timeout_at(until, self.send(ActorMsg::Drain { until, saved })).await {
+        match timeout_at(until, self.drains.send(Drain { until, saved })).await {
             Err(_) => return false,
             // It ended before, with nothing that waits to be saved.
-            Ok(Err(DocGone)) => return true,
+            Ok(Err(_)) => return true,
             Ok(Ok(())) => {}
         }
         // The actor looks at the time itself; this is for one that hangs.
@@ -356,6 +362,7 @@ pub(crate) fn spawn(
     on_exit: Box<dyn FnOnce() + Send>,
 ) -> DocHandle {
     let (tx, rx) = mpsc::channel(shared.config.mailbox.max(1));
+    let (drains, drain) = mpsc::channel(1);
     let stats = Arc::new(ActorStats::default());
     stats.bytes.store(loaded.state_bytes, Ordering::Relaxed);
     stats.doc_seq.store(loaded.doc_seq, Ordering::Relaxed);
@@ -405,9 +412,10 @@ pub(crate) fn spawn(
         note,
         generation,
         tx,
+        drains,
         stats,
     };
-    tokio::spawn(actor.run(rx, retire, on_exit));
+    tokio::spawn(actor.run(rx, drain, retire, on_exit));
     handle
 }
 
@@ -422,6 +430,7 @@ impl Actor {
     async fn run(
         mut self,
         mut rx: mpsc::Receiver<ActorMsg>,
+        mut drain: mpsc::Receiver<Drain>,
         mut retire: watch::Receiver<Option<Retire>>,
         on_exit: Box<dyn FnOnce() + Send>,
     ) {
@@ -444,6 +453,13 @@ impl Actor {
                 done = poll_inflight(&mut self.inflight), if self.inflight.is_some() => {
                     self.on_flush_done(done)
                 }
+                Some(Drain { until, saved }) = drain.recv() => {
+                    let all = timeout_at(until, self.drain()).await.unwrap_or(false);
+                    rx.close();
+                    self.retire(Retire::StepDown);
+                    let _ = saved.send(all);
+                    true
+                }
                 // Before the next message: the mailbox of a busy document is never empty.
                 () = std::future::ready(()), if flush_due => {
                     self.start_flush();
@@ -459,13 +475,6 @@ impl Actor {
                         }
                         let _ = reply.send(result);
                         ended
-                    }
-                    Some(ActorMsg::Drain { until, saved }) => {
-                        let all = timeout_at(until, self.drain()).await.unwrap_or(false);
-                        rx.close();
-                        self.retire(Retire::StepDown);
-                        let _ = saved.send(all);
-                        true
                     }
                     Some(msg) => self.on_msg(msg),
                     None => true,
@@ -682,9 +691,7 @@ impl Actor {
                 // Handled in `run`; an `Exec` cannot reach here.
                 let _ = job.reply.send(Err(OpError::Unavailable));
                 false
-            }
-            // Handled in `run` too.
-            ActorMsg::Drain { .. } => false,
+            } // Handled in `run` too.
         };
         self.publish_stats();
         ended

@@ -77,7 +77,7 @@ pub async fn the_document_hook_repairs_on_load_and_after_updates_and_the_repair_
 }
 
 /// Takes its time for every change, so the next one is there before it is done.
-struct Slow;
+pub(super) struct Slow;
 
 impl DocumentHook for Slow {
     fn on_load(&self, _: &mut Doc) {}

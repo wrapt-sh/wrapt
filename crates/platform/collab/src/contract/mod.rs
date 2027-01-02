@@ -147,6 +147,7 @@ macro_rules! contract_scenarios {
             shutdown::a_stop_saves_every_document_even_at_the_second_attempt
             shutdown::a_stop_that_cannot_save_a_document_says_so
             shutdown::a_stop_waits_for_what_the_module_still_writes
+            shutdown::a_stop_does_not_wait_for_what_people_still_send
             shutdown::a_document_that_is_being_opened_does_not_outlive_the_stop
             shutdown::a_run_ends_what_a_broken_one_left_open
             ops::a_local_call_saves_pending_changes_first_and_sees_the_live_document
