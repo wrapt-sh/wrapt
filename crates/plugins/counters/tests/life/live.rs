@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use wrapt_collab::contract::socket::{Msg, Peer};
 use wrapt_identity::FIXTURE_PEOPLE;
+use yrs::Text as _;
 
 use crate::between::{Between, Fate};
 use crate::pages::{
@@ -473,16 +474,22 @@ async fn a_page_that_stops_reading_holds_up_nobody() {
     let (_, note) = a_note(&world).await;
     let mut maya = page(&world, Who::Maya, note).await;
     let mut asleep = page(&world, Who::Tom, note).await;
-    // More than may wait for one page, and less than a page can fetch at once.
-    for _ in 0..36 {
-        maya.insert(0, &"tea ".repeat(128 * 1024)).await;
+    // 16 MB may wait for one page, and the system takes some on the way: on Linux 3 MB. The note
+    // itself stays small.
+    let all = "tea ".repeat(256 * 1024);
+    let note = maya.doc.get_or_insert_text("t");
+    for _ in 0..40 {
+        maya.insert(0, &all).await;
+        let size = u32::try_from(all.len()).unwrap();
+        maya.edit(|txn| note.remove_range(txn, 0, size)).await;
         maya.await_saved().await;
     }
+    maya.insert(0, "tea").await;
+    maya.await_saved().await;
     asleep.until(SOON, |p| p.end.is_some()).await;
     assert_eq!(asleep.end, Some(Some(4008)));
     back(&world, Who::Tom, &mut asleep).await;
-    let all = maya.text().len();
-    asleep.until(SOON, |p| p.text().len() == all).await;
+    asleep.until(SOON, |p| p.text() == "tea").await;
 }
 
 /// A place is free again once a socket has ended.
