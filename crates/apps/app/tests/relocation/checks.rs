@@ -369,3 +369,48 @@ async fn a_key_that_cannot_open_its_store_blocks_the_start() {
             .contains("no key is configured")
     );
 }
+
+#[tokio::test]
+async fn a_copy_that_does_not_fit_on_the_new_server_is_refused_before_anything_stops() {
+    let w = World::new().await;
+    let mut says = facts(true);
+    says["computer"] = json!({"platform": "x86_64-unknown-linux-gnu", "protocol": 0,
+                              "files": {"id": 1, "free": 900_000_000}});
+    w.draft_with_target(NEW, says).await;
+    // The files of this server are in an object store.
+    let (_, estimate) = get(&w, CHECKS).await;
+    assert_eq!(estimate["estimate"]["space_unknown"], true);
+    assert_eq!(estimate["estimate"]["database_space_unknown"], true);
+    let (status, body) = post(&w, "/api/v1/admin/move:start", None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["reason"], "no_space");
+    let detail = body["detail"].as_str().unwrap();
+    assert!(
+        detail.starts_with("The new server has 900 MB free where its files are"),
+        "{detail}"
+    );
+
+    // There is room for the copy, and for the database, but not for both.
+    let size = &estimate["estimate"]["database_bytes"];
+    let free = 1_000_000_000 + size.as_u64().unwrap() * 3 / 2;
+    let disk = json!({"id": 1, "free": free});
+    let computer = json!({"platform": "x86_64-unknown-linux-gnu", "protocol": 0,
+                          "files": disk, "database": disk});
+    sqlx::query(
+        "UPDATE relocation.attempt \
+         SET target_facts = jsonb_set(target_facts, '{computer}', $1)",
+    )
+    .bind(computer)
+    .execute(w.t.test.admin())
+    .await
+    .unwrap();
+    let (_, body) = get(&w, CHECKS).await;
+    assert_eq!(body["estimate"]["database_space_unknown"], false, "{body}");
+    let (status, body) = post(&w, "/api/v1/admin/move:start", None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["reason"], "no_space");
+    let detail = body["detail"].as_str().unwrap();
+    assert!(detail.contains("the copy and the database"), "{detail}");
+    let (_, body) = get(&w, "/api/v1/admin/move").await;
+    assert_eq!(body["attempt"]["state"], "draft", "{body}");
+}

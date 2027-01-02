@@ -7,20 +7,24 @@
 //! the new version ([`Programs::activate`]).
 
 use serde_json::json;
+use tracing::instrument::WithSubscriber as _;
+use tracing::subscriber::NoSubscriber;
 use wrapt_core::Ctx;
 use wrapt_plugin_link::wire::{Describe, PLUGIN, Purged};
 use wrapt_plugin_link::{Call, Caller, Mode};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugin_sdk::package;
+use wrapt_plugin_sdk::process::platform;
 use wrapt_plugin_sdk::refusal::Refusal;
 use wrapt_plugin_sdk::web::WebFile;
 use wrapt_plugins_api::{InstallOutcome, PluginState, PluginsError};
 
-use super::Programs;
-use super::area::{self, NotMigrated, Problem};
-use super::keeper::{Data, Slot, State, Status, publish};
+use super::area::{self, NotMigrated};
+use super::keeper::{Data, Slot, State, Status, no_setting, publish};
+use super::problem::Problem;
 use super::program::Program;
 use super::repo::{self as rows, Step};
+use super::{Hold, Programs};
 use crate::audit;
 use crate::error::{db, internal, refusal, sqlx_err};
 use crate::install::Resolved;
@@ -66,11 +70,12 @@ pub(super) enum NotActive {
 }
 
 fn text(e: &sqlx::Error) -> Problem {
-    format!("the plugin's state cannot be saved: {e}")
+    format!("the plugin's state cannot be saved: {e}").into()
 }
 
-fn failed(problem: Problem) -> PluginsError {
-    refusal(&Refusal::ProgramFailed(problem))
+/// The answer to the administrator who asked for the change.
+fn failed(problem: &Problem) -> PluginsError {
+    refusal(&Refusal::ProgramFailed(problem.for_administrators()))
 }
 
 impl Programs {
@@ -107,7 +112,8 @@ impl Programs {
             .deps
             .dumps
             .dump(area.schema(), area.owner(), &part)
-            .await?;
+            .await
+            .map_err(|e| Problem::with("the plugin's data cannot be read for a copy", e))?;
         tokio::fs::rename(&part, folder.dump())
             .await
             .map_err(|e| format!("the plugin's data cannot be saved before the update: {e}"))?;
@@ -120,7 +126,8 @@ impl Programs {
     /// Whether Wrapt has every setting of others that the plugin wants to read.
     async fn has_settings(&self, new: &Fetched) -> Result<(), Problem> {
         let keys = &new.manifest.uses.settings;
-        self.0.deps.shared.settings(keys, false).await.map(drop)
+        let found = self.0.deps.shared.settings(keys, false).await;
+        found.map(drop).map_err(no_setting)
     }
 
     async fn unpack(&self, new: &Fetched) -> Result<(), Problem> {
@@ -130,12 +137,16 @@ impl Programs {
         let unpack = move || {
             let version = manifest.plugin.version.to_string();
             folder.unpack(&archive, &version)?;
-            package::check_unpacked_migrations(&folder.package(&version), &manifest)
+            package::check_unpacked_migrations(&folder.package(&version), &manifest)?;
+            match platform() {
+                Some(platform) => folder.keep_archive(&archive, &version, platform).map(drop),
+                None => Ok(()),
+            }
         };
         tokio::task::spawn_blocking(unpack)
             .await
             .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())
+            .map_err(|e| Problem::with("the package cannot be unpacked", e))
     }
 
     async fn migrate_and_start(&self, state: &mut State, new: &Fetched) -> Result<(), Problem> {
@@ -153,7 +164,10 @@ impl Programs {
             .folder(&manifest.plugin.id)
             .package(&manifest.plugin.version.to_string());
         state.data = Data::Unknown;
-        match area.migrate(&login, &package).await {
+        // The database's notices and slow statements would go into the server's log.
+        let silent = NoSubscriber::default();
+        let migrated = area.migrate(&login, &package).with_subscriber(silent);
+        match migrated.await {
             Ok(()) => state.data = Data::Migrated,
             Err(NotMigrated {
                 problem,
@@ -177,7 +191,7 @@ impl Programs {
         &self,
         id: &str,
         state: &mut State,
-        why: Option<&str>,
+        why: Option<Problem>,
     ) -> Result<(), Problem> {
         let mut tx = self.begin().await?;
         let row = rows::one(&mut tx, id).await.map_err(|e| text(&e))?;
@@ -204,7 +218,7 @@ impl Programs {
                     .map_err(|e| format!("the package cannot be deleted: {e}"))?;
                 let mut tx = self.begin().await?;
                 rows::forget(&mut tx, id).await.map_err(|e| text(&e))?;
-                tx.commit().await.map_err(|e| e.to_string())
+                tx.commit().await.map_err(|e| e.to_string().into())
             }
             Step::Updating => {
                 let old: Manifest = installed
@@ -214,22 +228,25 @@ impl Programs {
                 if state
                     .program
                     .as_ref()
-                    .is_some_and(|p| p.version == next || p.ended().is_some())
+                    .is_some_and(|p| p.version == next || !p.runs())
                 {
                     state.stop().await;
                 }
                 let oldest = self
                     .restore_if_needed(&old, &row, &next, state)
                     .await
-                    .map_err(|e| format!("{TAKEN_BACK}{next} cannot be taken back: {e}"))?;
-                let why = why.unwrap_or("the server stopped in the middle of it");
-                let problem = format!("{TAKEN_BACK}{next} did not work and was taken back: {why}");
+                    .map_err(|e| e.after(&format!("{TAKEN_BACK}{next} cannot be taken back: ")))?;
+                let problem = why
+                    .unwrap_or_else(|| "the server stopped in the middle of it".into())
+                    .after(&format!(
+                        "{TAKEN_BACK}{next} did not work and was taken back: "
+                    ));
                 let mut tx = self.begin().await?;
-                rows::ready(&mut tx, &old, &oldest, Some(&problem))
+                rows::ready(&mut tx, &old, &oldest, Some(&problem.for_administrators()))
                     .await
                     .map_err(|e| text(&e))?;
                 tx.commit().await.map_err(|e| e.to_string())?;
-                tracing::warn!(plugin = id, problem, "an update was taken back");
+                tracing::warn!(plugin = id, %problem, "an update was taken back");
                 let _ = folder.remove_dump();
                 if next != old_version {
                     let _ = folder.remove_package(&next);
@@ -282,7 +299,8 @@ impl Programs {
             .deps
             .dumps
             .restore(area.schema(), area.owner(), &dump)
-            .await?;
+            .await
+            .map_err(|e| Problem::with("the plugin's data cannot be put back", e))?;
         tracing::info!(plugin = row.plugin_id, "the plugin's data was restored");
         Ok(row.oldest_program.clone())
     }
@@ -319,13 +337,13 @@ impl Programs {
                 .zip(installed)
                 .ok_or_else(|| "the installed version is not known".to_owned())?;
             let manifest: Manifest = serde_json::from_value(manifest)
-                .map_err(|e| format!("the stored manifest cannot be read: {e}"))?;
-            Ok((row, plugin == PluginState::Enabled.as_str(), manifest))
+                .map_err(|e| Problem::with("the stored manifest cannot be read", e))?;
+            Ok::<_, Problem>((row, plugin == PluginState::Enabled.as_str(), manifest))
         };
         let (row, enabled, manifest) = read.await.map_err(NotActive::Yet)?;
         let version = manifest.plugin.version.to_string();
         let begins = async {
-            let runs = |p: &Program| p.version == version && p.ended().is_none();
+            let runs = |p: &Program| p.version == version && p.runs();
             if !state.program.as_ref().is_some_and(runs) {
                 state.stop().await;
                 state.program = Some(self.start(&manifest, row.described.clone()).await?);
@@ -346,7 +364,7 @@ impl Programs {
             state.data = Data::Migrated;
             return Err(match self.uninstall(&row, &version).await {
                 Ok(()) => NotActive::Never(problem),
-                Err(e) => NotActive::Yet(format!("{problem}; and {e}")),
+                Err(e) => NotActive::Yet(problem.and(&e)),
             });
         }
         let save = async {
@@ -354,7 +372,7 @@ impl Programs {
             rows::ready(&mut tx, &manifest, &row.oldest_program, None)
                 .await
                 .map_err(|e| text(&e))?;
-            tx.commit().await.map_err(|e| e.to_string())
+            tx.commit().await.map_err(|e| e.to_string().into())
         };
         save.await.map_err(NotActive::Yet)?;
         if enabled {
@@ -414,12 +432,15 @@ impl Programs {
         if state.program.is_none() {
             state.program = Some(self.start(manifest, described).await?);
         }
-        let mode = state.program.as_ref().map(|p| p.mode);
-        if mode != Some(Mode::Maintenance) {
+        if !state
+            .program
+            .as_ref()
+            .is_some_and(|p| p.is(Mode::Maintenance))
+        {
             self.begin_work(state, Mode::Maintenance).await?;
         }
         let Some(program) = state.program.as_mut() else {
-            return Err("the program is not running".to_owned());
+            return Err("the program is not running".into());
         };
         let path = format!("{PLUGIN}/purge/run");
         let end = tokio::time::Instant::now() + PURGE;
@@ -437,13 +458,16 @@ impl Programs {
             match answer {
                 Ok(Purged::Done) => return Ok(true),
                 Ok(Purged::More) => tokio::time::sleep(PURGE_PAUSE).await,
-                Err(e) => return Err(format!("the plugin could not delete its data: {e}")),
+                Err(e) => {
+                    return Err(Problem::asked("the plugin could not delete its data", &e));
+                }
             }
         }
         Err(format!(
             "the plugin did not finish deleting its data within {} minutes",
             PURGE.as_secs() / 60
-        ))
+        )
+        .into())
     }
 
     /// Deletes a removed plugin for good: its own part, the shared tables, its place in the
@@ -484,13 +508,14 @@ impl Programs {
             return Ok(());
         }
         if let Err(problem) = part {
-            tracing::error!(plugin = id, problem, "a purge was given up");
+            tracing::error!(plugin = id, %problem, "a purge was given up");
             state.stop().await;
             let mut tx = self.begin().await?;
-            rows::ready(&mut tx, &manifest, &row.oldest_program, Some(&problem))
+            let why = problem.for_administrators();
+            rows::ready(&mut tx, &manifest, &row.oldest_program, Some(&why))
                 .await
                 .map_err(|e| text(&e))?;
-            return tx.commit().await.map_err(|e| e.to_string());
+            return tx.commit().await.map_err(|e| e.to_string().into());
         }
         state.stop().await;
         let describe: Describe = row
@@ -517,11 +542,11 @@ impl Programs {
         if let Some(hook) = self.0.on_change.get() {
             hook(id, PluginState::Purged);
         }
-        self.load_offers().await
+        Ok(self.load_offers().await?)
     }
 
     /// Waits until the purge of `id` is over or was given up, at most [`PURGE_WAIT`]. Answers why
-    /// it did not work so far.
+    /// it did not work so far, in the words of the plugin's page.
     async fn purge_outcome(&self, id: &str) -> Result<Option<Problem>, Problem> {
         let end = tokio::time::Instant::now() + PURGE_WAIT;
         loop {
@@ -531,7 +556,8 @@ impl Programs {
             match row {
                 None => return Ok(None),
                 Some(row) if row.step() != Step::Purging || row.problem.is_some() => {
-                    return Ok(row.problem);
+                    let why = |text| Problem::with("the plugin was not deleted", text);
+                    return Ok(row.problem.map(why));
                 }
                 Some(_) if tokio::time::Instant::now() > end => return Ok(None),
                 Some(_) => tokio::time::sleep(std::time::Duration::from_millis(100)).await,
@@ -541,11 +567,22 @@ impl Programs {
 }
 
 impl Plugins {
+    /// Counts a change of a process plugin, which a move of the instance waits for.
+    pub(crate) fn hold_change(&self) -> Result<Hold, PluginsError> {
+        let instance = &self.programs()?.0.deps.instance;
+        let hold = instance.hold();
+        if instance.mode() == wrapt_relocation_api::Mode::Normal {
+            Ok(hold)
+        } else {
+            Err(PluginsError::InvalidState("moving"))
+        }
+    }
+
     /// The programs of this server.
     pub(crate) fn programs(&self) -> Result<&Programs, PluginsError> {
         self.programs
             .get()
-            .ok_or_else(|| failed("this server cannot run programs of plugins".to_owned()))
+            .ok_or_else(|| failed(&"this server cannot run programs of plugins".into()))
     }
 
     /// Installs or updates a process plugin whose package is checked and whose permissions are
@@ -562,19 +599,19 @@ impl Plugins {
         let slot = programs.slot(id);
         let mut state = slot.state.lock().await;
         if !programs.hold_lock(id, &mut state).await {
-            return Err(failed("another server runs this plugin".to_owned()));
+            return Err(failed(&"another server runs this plugin".into()));
         }
         let update = r.installed.is_some();
         if update {
             // The dump of another change is that change's way back.
-            if programs.step(id).await.map_err(failed)? != Step::Ready {
+            if programs.step(id).await.map_err(|e| failed(&e))? != Step::Ready {
                 return Err(PluginsError::InvalidState("being changed"));
             }
             // An old one must not look like the dump of this update.
             programs
                 .folder(id)
                 .remove_dump()
-                .map_err(|e| failed(format!("an old dump cannot be deleted: {e}")))?;
+                .map_err(|e| failed(&format!("an old dump cannot be deleted: {e}").into()))?;
         }
         self.begin_program(cx, r).await?;
         state.data = Data::Untouched;
@@ -583,20 +620,29 @@ impl Plugins {
         } else {
             programs.set_up(&mut state, new).await
         };
+        let told = |problem: Problem| {
+            let error = failed(&problem);
+            (problem, error)
+        };
         let done = match prepared {
             Ok(()) => {
                 let described = state.program.as_ref().map(|p| &p.described);
-                self.commit_install(cx, r, approved, &[], described).await
+                let installed =
+                    Box::pin(self.commit_install(cx, r, approved, &[], described)).await;
+                installed.map_err(|error| {
+                    let why = Problem::with("the new version cannot be installed", &error);
+                    (why, error)
+                })
             }
-            Err(problem) => Err(failed(problem)),
+            Err(problem) => Err(told(problem)),
         };
         let done = match done {
             Err(error) => Err(error),
             Ok(outcome) => match programs.activate(&slot, &mut state).await {
                 Ok(()) => Ok(outcome),
-                Err(NotActive::Never(problem)) => Err(failed(problem)),
+                Err(NotActive::Never(problem)) => Err(told(problem)),
                 Err(NotActive::Yet(problem)) => {
-                    tracing::warn!(plugin = id, problem, "a new version works later");
+                    tracing::warn!(plugin = id, %problem, "a new version works later");
                     drop(state);
                     programs.wake(id);
                     return Err(still_changing());
@@ -608,20 +654,18 @@ impl Plugins {
                 drop(state);
                 programs.wake(id);
                 if let InstallOutcome::Installed { plugin } = &mut outcome {
-                    self.add_program(cx, plugin).await;
+                    self.complete(cx, plugin).await;
                 }
                 Ok(outcome)
             }
-            Err(error) => {
-                let back = programs
-                    .take_back(id, &mut state, Some(&error.to_string()))
-                    .await;
+            Err((why, error)) => {
+                let back = programs.take_back(id, &mut state, Some(why.clone())).await;
                 drop(state);
                 // The keeper starts the old version, or tries again to take the change back.
                 programs.wake(id);
                 match back {
                     Ok(()) => Err(error),
-                    Err(problem) => Err(failed(format!("{error}; and {problem}"))),
+                    Err(problem) => Err(failed(&why.and(&problem))),
                 }
             }
         }
@@ -638,7 +682,7 @@ impl Plugins {
         programs.wake(id);
         match programs.purge_outcome(id).await {
             Ok(None) => Ok(()),
-            Ok(Some(problem)) | Err(problem) => Err(failed(problem)),
+            Ok(Some(problem)) | Err(problem) => Err(failed(&problem)),
         }
     }
 
@@ -678,10 +722,16 @@ impl Plugins {
 }
 
 /// Runs a change to its end, also when the request that asked for it is given up or it takes
-/// longer than a request may.
+/// longer than a request may. `hold` makes a move of the instance wait for it, also after the
+/// request.
 pub(crate) async fn to_the_end<T: Send + 'static>(
+    hold: Hold,
     change: impl Future<Output = Result<T, PluginsError>> + Send + 'static,
 ) -> Result<T, PluginsError> {
+    let change = async move {
+        let _hold = hold;
+        change.await
+    };
     match tokio::time::timeout(CHANGE_WAIT, tokio::spawn(change)).await {
         Ok(ended) => ended.map_err(|e| internal(&e))?,
         Err(_) => Err(still_changing()),
@@ -709,7 +759,7 @@ mod tests {
     async fn a_change_that_takes_long_goes_on_after_the_answer() {
         let done = Arc::new(AtomicBool::new(false));
         let mark = done.clone();
-        let answer = to_the_end(async move {
+        let answer = to_the_end(Box::new(()), async move {
             tokio::time::sleep(Duration::from_secs(300)).await;
             mark.store(true, Ordering::SeqCst);
             Ok(())

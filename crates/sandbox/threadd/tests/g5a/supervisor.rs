@@ -377,7 +377,7 @@ fn exhaustive_lock_transition_table() {
     let expected = [
         [Begin(Chat), Stay, Begin(Chat), Begin(Console), Stay],
         [Stay, Begin(None), Stay, Begin(Console), Begin(None)],
-        [Busy, Begin(None), Begin(Chat), Stay, Begin(None)],
+        [Stay, Begin(None), Begin(Chat), Stay, Begin(None)],
         [Busy, Busy, Busy, Busy, Begin(None)],
         [Busy, Busy, Busy, Busy, Begin(None)],
         [Busy, Busy, Busy, Busy, Begin(None)],
@@ -2093,6 +2093,24 @@ async fn a_console_switch_before_the_console_is_ready_waits_for_it() {
     assert_eq!(h.driver.handle.mode(), LockState::Console);
     assert_eq!(tui.starts.load(Ordering::SeqCst), 1);
     assert!(h.system_events("driver.switch.failed").is_empty());
+    h.finish().await;
+}
+
+/// A new generation of the binding starts the agent again, for example when the control plane
+/// restarted and suspends the thread. The agent that works in the console runs already: nothing
+/// fails, and the console keeps it.
+#[tokio::test]
+async fn a_start_while_the_console_has_the_agent_finds_it_running() {
+    let tui = Arc::new(FakeTui::default());
+    let mut h = Wrapt::with_launcher("claude", json!({}), tui.clone()).await;
+    h.start().await;
+    let result = h.switch(DriverMode::Console).await;
+    assert_eq!(result.outcome, CommandOutcome::Ok, "{:?}", result.detail);
+    let again = h.driver.handle.start_agent().await;
+    assert!(again.unwrap().already_running);
+    assert_eq!(h.driver.handle.mode(), LockState::Console);
+    assert_eq!(tui.starts.load(Ordering::SeqCst), 1);
+    assert_eq!(tui.stops.load(Ordering::SeqCst), 0);
     h.finish().await;
 }
 

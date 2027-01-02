@@ -25,6 +25,15 @@ export interface ConsoleProps {
   /** The command the SSH bar shows and copies; without it the bar is left out. */
   connectCommand?: string;
   getTicket?: GetTicket;
+  /**
+   * What to say while there is no connection and the server gave no reason. The console cannot
+   * tell whether the thread's machine still runs, so the text must be true either way.
+   */
+  lostText?: string | undefined;
+  /** What the person can do about it; it follows the reason. */
+  hint?: string | undefined;
+  /** When this changes, a console that has stopped asks for a terminal again. */
+  retryOn?: string;
   screenReaderMode?: boolean;
   /** The agent's tab: its name (*OpenCode*, *Claude Code*, *Codex*); "Agent" without one. */
   agentLabel?: string;
@@ -48,6 +57,9 @@ function ConsoleView({
   threadKey,
   connectCommand: command,
   getTicket,
+  lostText = 'No connection to the terminal.',
+  hint,
+  retryOn,
   screenReaderMode = false,
   agentLabel = 'Agent',
   agentIcon = <Icon icon={Bot} size={14} />,
@@ -58,6 +70,8 @@ function ConsoleView({
   const connection = useRef<ConsoleConnection | undefined>(undefined);
   const readerMode = useRef(screenReaderMode);
   const [state, setState] = useState<ConnectionState>('connecting');
+  /** Why there is no terminal, when the server said so. */
+  const [reason, setReason] = useState<string>();
   const [readOnly, setReadOnly] = useState(false);
   const [status, setStatus] = useState<StatusFrame>();
   const [selectedWindow, setSelectedWindow] = useState('agent');
@@ -110,6 +124,8 @@ function ConsoleView({
         const unsubscribe = [
           transport.on('state', (next) => {
             setState(next);
+            // Kept while the console tries again by itself: the cause is still the same.
+            if (next === 'connecting' || next === 'open') setReason(undefined);
             terminal.setInputEnabled(transport.interactive);
             if (next === 'open') scheduleFit();
           }),
@@ -137,6 +153,9 @@ function ConsoleView({
             setSelectedWindow(name);
           }),
           transport.on('output', terminal.write),
+          transport.on('error', ({ code, reason: next }) => {
+            setReason((before) => next ?? (code === 'unavailable' ? before : undefined));
+          }),
         ];
         const observer = new ResizeObserver(scheduleFit);
         observer.observe(element);
@@ -178,6 +197,10 @@ function ConsoleView({
       release?.();
     };
   }, [threadKey, getTicket]);
+
+  useEffect(() => {
+    if (connection.current?.state === 'stopped') connection.current.retry();
+  }, [retryOn]);
 
   const copy = async () => {
     if (command === undefined) return;
@@ -275,7 +298,7 @@ function ConsoleView({
       </div>
       {lost ? (
         <div className="wrapt-console-lost" role="status">
-          <span>Console connection lost; the agent keeps working</span>
+          <span>{[reason ?? lostText, hint].filter(Boolean).join(' ')}</span>
           <Button
             size="sm"
             onClick={() => {

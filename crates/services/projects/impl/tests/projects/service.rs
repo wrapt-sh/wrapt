@@ -569,6 +569,38 @@ async fn module_switches_wait_for_isolation_and_follow_the_switchable_list() {
 }
 
 #[tokio::test]
+async fn the_module_of_an_installed_plugin_is_switched_like_a_built_in_one() {
+    let w = World::new().await;
+    init_members(&w).await;
+    w.force_isolation().await;
+    let listed = async || {
+        let all = w.projects.modules(&w.admin(), default_id()).await.unwrap();
+        let counters = all.into_iter().find(|m| m.module == "counters");
+        counters.map(|m| m.enabled)
+    };
+    let off = async || {
+        let admin = w.admin();
+        let switched = w
+            .projects
+            .set_module(&admin, default_id(), "counters", false);
+        switched.await.map(|m| m.enabled)
+    };
+    assert_eq!(listed().await, None);
+    assert_eq!(off().await, Err(ProjectsError::NotFound));
+
+    w.projects.set_plugin_modules(vec!["counters".to_owned()]);
+    assert_eq!(listed().await, Some(true));
+    assert_eq!(off().await, Ok(false));
+    assert_eq!(listed().await, Some(false));
+
+    // The switch of a plugin that was removed counts again when it comes back.
+    w.projects.set_plugin_modules(Vec::new());
+    assert_eq!(listed().await, None);
+    w.projects.set_plugin_modules(vec!["counters".to_owned()]);
+    assert_eq!(listed().await, Some(false));
+}
+
+#[tokio::test]
 async fn a_module_setup_is_recorded_once_per_project() {
     let w = World::new().await;
     init_members(&w).await;

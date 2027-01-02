@@ -84,6 +84,7 @@ struct Installed {
     types: BTreeMap<&'static str, InboxTypeSpec>,
     conditions: BTreeMap<&'static str, Arc<dyn ConditionCheck>>,
     apply_handlers: BTreeMap<&'static str, Arc<dyn ApplyHandler>>,
+    comment_policies: BTreeMap<Prefix, Arc<dyn CommentPolicy>>,
 }
 
 /// Registered Inbox types, describers, condition checks and proposal handlers. Built once,
@@ -159,10 +160,11 @@ impl ShellRegistry {
     }
 
     /// Replaces what the installed plugins add: for each its module and its Inbox types, condition
-    /// checks and proposal handlers. The checks are those of [`ShellRegistryBuilder::build`], and
-    /// all names must be the module's own. A plugin that breaks a rule is left out as a whole, and
-    /// the answer says why. Describers and comment policies of a plugin run in its own program;
-    /// here they count for nothing.
+    /// checks, proposal handlers and comment policies. The checks are those of
+    /// [`ShellRegistryBuilder::build`], and all names must be the module's own; whose the prefix of
+    /// a policy is, the caller has checked. A plugin that breaks a rule is left out as a whole, and
+    /// the answer says why. Describers of a plugin run in its own program; here they count for
+    /// nothing.
     pub fn set_plugins(
         &self,
         plugins: impl IntoIterator<Item = (&'static str, ShellRegistryBuilder)>,
@@ -192,6 +194,15 @@ impl ShellRegistry {
                                 || all.apply_handlers.contains_key(*kind)
                         })
                         .map(|kind| RegistryError::DuplicateProposalKind((*kind).to_owned()))
+                })
+                .or_else(|| {
+                    let mut prefixes = parts.comment_policies.keys();
+                    prefixes
+                        .find(|prefix| {
+                            self.comment_policies.contains_key(prefix)
+                                || all.comment_policies.contains_key(prefix)
+                        })
+                        .map(|p| RegistryError::DuplicateCommentPolicy(p.as_str().to_owned()))
                 });
             if let Some(problem) = taken {
                 problems.push(problem);
@@ -200,6 +211,7 @@ impl ShellRegistry {
             all.types.extend(parts.types);
             all.conditions.extend(parts.conditions);
             all.apply_handlers.extend(parts.apply_handlers);
+            all.comment_policies.extend(parts.comment_policies);
         }
         *self.plugins.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(all);
         problems
@@ -207,13 +219,16 @@ impl ShellRegistry {
 
     /// The comment policy registered for subjects with `prefix`, if any.
     #[must_use]
-    pub fn comment_policy(&self, prefix: Prefix) -> Option<&Arc<dyn CommentPolicy>> {
-        let policy = self.comment_policies.get(&prefix)?;
+    pub fn comment_policy(&self, prefix: Prefix) -> Option<Arc<dyn CommentPolicy>> {
+        let Some(policy) = self.comment_policies.get(&prefix) else {
+            // The policy of an installed plugin says itself when the plugin is off.
+            return self.installed().comment_policies.get(&prefix).cloned();
+        };
         // A subject of a module that is not enabled is retained data: the module is not asked.
         if self.prefix_gate.get().is_some_and(|gate| !gate(prefix)) {
-            return Some(&self.unavailable_policy);
+            return Some(self.unavailable_policy.clone());
         }
-        Some(policy)
+        Some(policy.clone())
     }
 
     /// Installs the gate that withholds the comment policies of modules that are not enabled.

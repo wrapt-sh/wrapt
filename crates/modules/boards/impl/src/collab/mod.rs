@@ -17,6 +17,7 @@ pub(crate) mod text;
 mod convergence_tests;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 pub use wrapt_collab::CollabRuntime;
 use wrapt_collab::{CollabAuthority, CollabConfig, CollabDeps, CollabStore, PgCollabStore};
@@ -113,6 +114,52 @@ pub fn collab_runtime_gated(
     directory: Arc<dyn wrapt_projects_api::ProjectDirectory>,
     available: Availability,
 ) -> Arc<CollabRuntime> {
+    runtime(
+        db,
+        clock,
+        settings,
+        projection,
+        events,
+        directory,
+        available,
+        CollabConfig::default().graceful_flush_timeout,
+    )
+}
+
+/// [`collab_runtime`] of a program of its own. Wrapt waits for it when it pauses the program, so a
+/// stop has less time to save than that of the server.
+#[must_use]
+pub fn collab_runtime_in_a_program(
+    db: Db,
+    clock: Arc<dyn Clock>,
+    settings: Settings,
+    projection: Arc<dyn ProjectionTrigger>,
+    events: wrapt_events::Events,
+    directory: Arc<dyn wrapt_projects_api::ProjectDirectory>,
+) -> Arc<CollabRuntime> {
+    runtime(
+        db,
+        clock,
+        settings,
+        projection,
+        events,
+        directory,
+        Arc::new(|| true),
+        Duration::from_secs(5),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn runtime(
+    db: Db,
+    clock: Arc<dyn Clock>,
+    settings: Settings,
+    projection: Arc<dyn ProjectionTrigger>,
+    events: wrapt_events::Events,
+    directory: Arc<dyn wrapt_projects_api::ProjectDirectory>,
+    available: Availability,
+    graceful_flush_timeout: Duration,
+) -> Arc<CollabRuntime> {
     let authority: Arc<dyn CollabAuthority> = Arc::new(
         BoardsAuthority::new(db.clone(), clock.clone(), settings)
             .with_directory(directory)
@@ -126,7 +173,10 @@ pub fn collab_runtime_gated(
             store: collab_store(),
             authority,
         },
-        collab_config_with_viewers(projection, events, viewers),
+        CollabConfig {
+            graceful_flush_timeout,
+            ..collab_config_with_viewers(projection, events, viewers)
+        },
     ))
 }
 

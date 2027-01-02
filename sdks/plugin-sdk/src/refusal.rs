@@ -21,6 +21,17 @@ pub enum Refusal {
         /// What is wrong.
         message: String,
     },
+    /// The index has the number of the stored one and another content.
+    #[error("the marketplace published two different indexes with the number {0}")]
+    IndexNumberReused(u64),
+    /// The index is older than one that is known already.
+    #[error("the index is older than the known one ({found}, here is {known})")]
+    IndexOlder {
+        /// The number of the index that came.
+        found: u64,
+        /// The number that is known.
+        known: u64,
+    },
     /// The marketplace is signed but the index has no signature file.
     #[error("the index has no signature but the marketplace is signed")]
     IndexSignatureMissing,
@@ -36,6 +47,9 @@ pub enum Refusal {
     /// A marketplace with this id exists with another source.
     #[error("marketplace id {0:?} is taken")]
     MarketplaceIdTaken(String),
+    /// This build cannot use its official marketplace.
+    #[error("{0}")]
+    MarketplaceUnavailable(&'static str),
     /// Plugins installed from the marketplace still exist.
     #[error("marketplace {0:?} is in use by installed plugins")]
     MarketplaceInUse(String),
@@ -93,8 +107,16 @@ pub enum Refusal {
     /// The requested version is yanked, or every version is.
     #[error("version {0} is yanked")]
     VersionYanked(String),
-    /// No version is compatible with this core and plugin API.
-    #[error("no compatible version: {0}")]
+    /// There are only test versions, and none was asked for by name.
+    #[error("{0} has only test versions: name the one to install")]
+    OnlyTestVersions(String),
+    /// The index says something about the version, or about the plugin, that this Wrapt does not
+    /// know.
+    #[error("{0} needs a newer Wrapt")]
+    VersionNeedsNewerWrapt(String),
+    /// No version is compatible with this core and plugin API. The sentence says what it needs
+    /// (see [`does_not_fit`](crate::marketplace::does_not_fit)).
+    #[error("{0}")]
     VersionIncompatible(String),
     /// The version has no archive for the platform this server runs on.
     #[error("version {version} has no package for {platform}")]
@@ -169,6 +191,9 @@ pub enum Refusal {
     /// A git or filesystem operation failed (not the content's fault).
     #[error("fetch failed: {0}")]
     FetchFailed(String),
+    /// `git` or `ssh-keygen` is not installed where Wrapt runs.
+    #[error("{0} is not installed here, and Wrapt reads marketplaces with it")]
+    ToolMissing(String),
     /// The archive exceeds the size cap.
     #[error("the archive is larger than {0} bytes")]
     ArchiveTooLarge(u64),
@@ -216,11 +241,14 @@ impl Refusal {
         match self {
             Refusal::IndexMissing => "index_missing",
             Refusal::IndexInvalid { .. } => "index_invalid",
+            Refusal::IndexNumberReused(_) => "index_number_reused",
+            Refusal::IndexOlder { .. } => "index_older",
             Refusal::IndexSignatureMissing => "index_signature_missing",
             Refusal::IndexSignatureInvalid(_) => "index_signature_invalid",
             Refusal::MarketplaceKeysNotApproved => "marketplace_keys_not_approved",
             Refusal::MarketplaceKeysChanged => "marketplace_keys_changed",
             Refusal::MarketplaceIdTaken(_) => "marketplace_id_taken",
+            Refusal::MarketplaceUnavailable(_) => "marketplace_unavailable",
             Refusal::MarketplaceInUse(_) => "marketplace_in_use",
             Refusal::DirectoryKeyTypeChanged(_) => "directory_key_type_changed",
             Refusal::DirectoryKeyRemoved(_) => "directory_key_removed",
@@ -235,6 +263,8 @@ impl Refusal {
             Refusal::ManifestMismatch(_) => "manifest_mismatch",
             Refusal::VersionNotFound(_) => "version_not_found",
             Refusal::VersionYanked(_) => "version_yanked",
+            Refusal::OnlyTestVersions(_) => "only_test_versions",
+            Refusal::VersionNeedsNewerWrapt(_) => "version_needs_newer_wrapt",
             Refusal::VersionIncompatible(_) => "version_incompatible",
             Refusal::PlatformUnsupported { .. } => "platform_unsupported",
             Refusal::PackageInvalid(_) => "package_invalid",
@@ -254,6 +284,7 @@ impl Refusal {
             Refusal::FoundationNotFirstParty => "foundation_not_first_party",
             Refusal::PermissionReviewRequired => "permission_review_required",
             Refusal::FetchFailed(_) => "fetch_failed",
+            Refusal::ToolMissing(_) => "tool_missing",
             Refusal::ArchiveTooLarge(_) => "archive_too_large",
             Refusal::ServiceEndpointInvalid(_) => "service_endpoint_invalid",
             Refusal::ContentInvalid(_) => "content_invalid",

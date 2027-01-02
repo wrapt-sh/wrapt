@@ -11,6 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -380,6 +381,10 @@ pub struct IndexOpts {
     pub tamper_after_signing: bool,
     /// The directory of the index in the marketplace repository.
     pub subdir: String,
+    /// The number of a signed index; `None` takes the next one.
+    pub serial: Option<u64>,
+    /// Fields that go into the top of the index, over those that are there.
+    pub top: serde_json::Map<String, Value>,
 }
 
 impl IndexOpts {
@@ -391,6 +396,8 @@ impl IndexOpts {
             sign_with: None,
             tamper_after_signing: false,
             subdir: String::new(),
+            serial: None,
+            top: serde_json::Map::new(),
         }
     }
     pub fn signed(id: &str, key: &Signer) -> Self {
@@ -399,6 +406,19 @@ impl IndexOpts {
             sign_with: Some(key.clone()),
             ..Self::unsigned(id)
         }
+    }
+    /// The same with this number.
+    pub fn serial(&self, number: u64) -> Self {
+        Self {
+            serial: Some(number),
+            ..self.clone()
+        }
+    }
+    /// The same with this field at the top of the index.
+    pub fn top(&self, field: &str, value: Value) -> Self {
+        let mut opts = self.clone();
+        opts.top.insert(field.to_owned(), value);
+        opts
     }
 }
 
@@ -411,6 +431,8 @@ pub struct Fixture {
     pub key: Signer,
     /// A key nobody approved.
     pub other_key: Signer,
+    /// The highest number of an index so far.
+    serial: AtomicU64,
 }
 
 impl Fixture {
@@ -432,6 +454,7 @@ impl Fixture {
             market_repo,
             key,
             other_key,
+            serial: AtomicU64::new(0),
         }
     }
 
@@ -588,7 +611,7 @@ impl Fixture {
     /// Writes (and signs) the index in the marketplace repository and commits it; returns the
     /// commit. `plugins` are index entries from [`Fixture::entry`].
     pub fn publish(&self, opts: &IndexOpts, plugins: Vec<Value>) -> String {
-        let index = json!({
+        let mut index = json!({
             "marketplace": {
                 "id": opts.id,
                 "name": opts.name,
@@ -596,6 +619,15 @@ impl Fixture {
             },
             "plugins": plugins,
         });
+        if opts.sign_with.is_some() || opts.serial.is_some() {
+            let next = self.serial.load(Ordering::SeqCst) + 1;
+            let serial = opts.serial.unwrap_or(next);
+            self.serial.fetch_max(serial, Ordering::SeqCst);
+            index["serial"] = json!(serial);
+        }
+        for (field, value) in &opts.top {
+            index[field] = value.clone();
+        }
         let text = serde_json::to_string_pretty(&index).unwrap() + "\n";
         let dir = if opts.subdir.is_empty() {
             self.market_repo.clone()
@@ -625,5 +657,16 @@ impl Fixture {
             write(&dir, FILE_NAME, &(text + "\n"));
         }
         commit_all(&self.market_repo, "index")
+    }
+
+    /// Shows the marketplace repository as it was at `commit`, which [`Fixture::publish`] returned:
+    /// what somebody who holds the account can do.
+    pub fn show(&self, commit: &str) {
+        sh(&self.market_repo, "git", &["reset", "-q", "--hard", commit]);
+    }
+
+    /// The SHA-256 of the index file that is published now.
+    pub fn index_sha256(&self) -> String {
+        wrapt_plugin_sdk::package::sha256(&self.market_repo.join(FILE_NAME)).unwrap()
     }
 }

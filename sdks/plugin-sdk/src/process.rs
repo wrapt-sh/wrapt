@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::manifest::{Kind, Manifest, ManifestError, RESERVED_IDS, Tier, valid_key_prefix};
+use crate::manifest::{
+    Kind, Manifest, ManifestError, RESERVED_IDS, Tier, ToolAccess, valid_key_prefix,
+};
 
 /// The major version of the contract this SDK describes.
 pub const PROTOCOL: u32 = 0;
@@ -43,6 +45,18 @@ pub const fn platform() -> Option<&'static str> {
     }
 }
 
+/// How people call a platform: "Linux on an ARM processor".
+#[must_use]
+pub fn platform_name(platform: &str) -> &str {
+    match platform {
+        "aarch64-apple-darwin" => "a Mac with Apple silicon",
+        "x86_64-apple-darwin" => "a Mac with an Intel processor",
+        "aarch64-unknown-linux-gnu" => "Linux on an ARM processor",
+        "x86_64-unknown-linux-gnu" => "Linux on an Intel or AMD processor",
+        other => other,
+    }
+}
+
 /// The `process` table (tier process only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,6 +68,10 @@ pub struct Process {
     /// The public paths the plugin owns, each with everything under it: `/api/v1/counters`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
+    /// The paths at which the plugin speaks WebSocket with the browsers of people, each below one
+    /// of `paths`: `/api/v1/counters/live`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub websockets: Vec<String>,
 }
 
 /// The `database` table (tier process only).
@@ -83,7 +101,8 @@ pub const EXTENSIONS: &[&str] = &["pg_trgm", "unaccent"];
 /// A rule of the process tier.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProcessRule {
-    /// A `process`, `database`, `uses` or `provides.contracts` block on another tier.
+    /// A `process`, `database`, `uses` or `provides.contracts` block, or the scopes of a tool, on
+    /// another tier.
     #[error("only for tier process")]
     OtherTier,
     /// A process plugin without one of the two blocks.
@@ -101,6 +120,9 @@ pub enum ProcessRule {
     /// A path that is not `/api/v1/<name>`, or is listed twice.
     #[error("use /api/v1/<name>, each once")]
     Path,
+    /// A path of a WebSocket that is not one below a path of the plugin, or is listed twice.
+    #[error("use a path below one of process.paths, each once")]
+    WebSocket,
     /// `database.oldest_program` is newer than the plugin itself.
     #[error("cannot be newer than the plugin's own version")]
     OldestProgram,
@@ -122,6 +144,18 @@ pub enum ProcessRule {
     /// A scope a plugin may never hold.
     #[error("a plugin may not hold this scope")]
     Scope,
+    /// The scopes of a tool leave out the plugin's own, or name one the plugin does not have.
+    #[error("name {0}, and only scopes and data classes of the plugin")]
+    ToolScopes(String),
+    /// What a tool needs is a permission that only plugins have, so no agent could ever use it.
+    #[error(
+        "no agent can have {0}, and without `scopes` a tool needs all those of the plugin: name \
+         the scopes that are enough for an agent"
+    )]
+    NoAgentHas(String),
+    /// A tool that writes, of a plugin that has no right to write its own records.
+    #[error("a tool that writes needs {0} among the scopes of the plugin")]
+    ToolWrites(String),
     /// A contract name or version that is not usable.
     #[error(
         "use a lower-case name and a major version from 1; a contract the plugin provides begins \
@@ -183,14 +217,17 @@ fn link_kind(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
+/// One part of a public path: `[a-z0-9][a-z0-9-]*`.
+fn path_part(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 fn public_path(path: &str) -> bool {
-    path.strip_prefix("/api/v1/").is_some_and(|name| {
-        !name.is_empty()
-            && !name.starts_with('-')
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    })
+    path.strip_prefix("/api/v1/").is_some_and(path_part)
 }
 
 /// The rules of the tier that serde cannot express.
@@ -201,6 +238,10 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
             ("/database", m.database.is_some()),
             ("/uses", !m.uses.is_empty()),
             ("/provides/contracts", !m.provides.contracts.is_empty()),
+            (
+                "/permissions/mcp_tools",
+                m.permissions.mcp_tools.iter().any(|t| t.scopes.is_some()),
+            ),
         ] {
             if present {
                 return Err(bad(pointer, ProcessRule::OtherTier));
@@ -229,6 +270,20 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     for (i, path) in process.paths.iter().enumerate() {
         if !public_path(path) || !seen.insert(path) {
             return Err(bad(format!("/process/paths/{i}"), ProcessRule::Path));
+        }
+    }
+    let mut seen = BTreeSet::new();
+    for (i, path) in process.websockets.iter().enumerate() {
+        let below = |owned: &String| {
+            path.strip_prefix(owned)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|rest| rest.split('/').all(path_part))
+        };
+        if !process.paths.iter().any(below) || !seen.insert(path) {
+            return Err(bad(
+                format!("/process/websockets/{i}"),
+                ProcessRule::WebSocket,
+            ));
         }
     }
     let database = m
@@ -310,6 +365,10 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     permissions(m)
 }
 
+/// The modules of permissions that a plugin can have and an agent cannot: `files:read` lets the
+/// program ask Wrapt for files, and is nothing that a person gives an agent.
+pub const ONLY_FOR_PLUGINS: &[&str] = &["files", "github", "people", "projects", "views"];
+
 fn permissions(m: &Manifest) -> Result<(), ManifestError> {
     let p = &m.permissions;
     for (i, scope) in p.scopes.iter().enumerate() {
@@ -349,12 +408,53 @@ fn permissions(m: &Manifest) -> Result<(), ManifestError> {
             ProcessRule::Namespace(namespace),
         ));
     }
+    let only_plugins = |scope: &&String| {
+        let module = scope.split(':').next().unwrap_or_default();
+        ONLY_FOR_PLUGINS.contains(&module)
+    };
     for (i, tool) in p.mcp_tools.iter().enumerate() {
+        let needed = tool.scopes.as_ref().unwrap_or(&p.scopes);
+        if let Some(scope) = needed.iter().find(only_plugins) {
+            return Err(bad(
+                format!("/permissions/mcp_tools/{i}"),
+                ProcessRule::NoAgentHas(scope.clone()),
+            ));
+        }
         if !inside(&tool.name) {
             return Err(bad(
                 format!("/permissions/mcp_tools/{i}"),
                 ProcessRule::Namespace(namespace),
             ));
+        }
+        if let Some(scopes) = &tool.scopes {
+            let level = match tool.access {
+                ToolAccess::Read => "read",
+                ToolAccess::Write => "write",
+            };
+            let least = format!("{}:{level}", m.namespace());
+            let has = |scope: &String| {
+                let class = scope.strip_prefix("dc:");
+                p.scopes.contains(scope)
+                    || class.is_some_and(|c| p.data_classes.iter().any(|own| own == c))
+            };
+            if !scopes.contains(&least) || !scopes.iter().all(has) {
+                return Err(bad(
+                    format!("/permissions/mcp_tools/{i}/scopes"),
+                    ProcessRule::ToolScopes(least),
+                ));
+            }
+        } else if tool.access == ToolAccess::Write {
+            // An agent needs the scopes of the plugin then, and one of them must be to write.
+            let own = |level: &str| format!("{}:{level}", m.namespace());
+            if !["write", "admin"]
+                .iter()
+                .any(|l| p.scopes.contains(&own(l)))
+            {
+                return Err(bad(
+                    format!("/permissions/mcp_tools/{i}"),
+                    ProcessRule::ToolWrites(own("write")),
+                ));
+            }
         }
     }
     Ok(())

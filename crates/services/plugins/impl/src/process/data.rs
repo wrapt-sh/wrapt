@@ -28,8 +28,8 @@ use super::{Offer, OwnRecord, Programs, WeakPrograms};
 
 /// How long the index waits for the documents of a record. It keeps the record locked meanwhile.
 const DOCUMENTS: Duration = Duration::from_secs(5);
-/// How long an upload or a download waits for the plugin's word (ADR-0136 section 6).
-const POLICY: Duration = Duration::from_secs(2);
+/// How long an upload, a download or a comment waits for the plugin's word (ADR-0136 section 6).
+pub(super) const POLICY: Duration = Duration::from_secs(2);
 /// How long a page of records may take.
 const PAGE: Duration = Duration::from_secs(10);
 /// How long all pages of one plugin may take together. The nightly check has half an hour for
@@ -83,7 +83,7 @@ impl Programs {
 
 /// Brings a question to one plugin if its program runs now. It changes nothing there, so a lost
 /// answer means that the question is asked again some other time.
-struct Asks {
+pub(super) struct Asks {
     programs: WeakPrograms,
     plugin: String,
     patience: Duration,
@@ -91,9 +91,13 @@ struct Asks {
 
 impl Asks {
     fn of(programs: &Programs, offer: &Offer, patience: Duration) -> Self {
+        Self::new(programs.downgrade(), offer.id.clone(), patience)
+    }
+
+    pub(super) fn new(programs: WeakPrograms, plugin: String, patience: Duration) -> Self {
         Self {
-            programs: programs.downgrade(),
-            plugin: offer.id.clone(),
+            programs,
+            plugin,
             patience,
         }
     }
@@ -119,6 +123,7 @@ impl Carrier for Asks {
 struct Search {
     asks: RemoteSearchProvider,
     programs: WeakPrograms,
+    plugin: String,
     module: &'static str,
     kinds: &'static [&'static str],
     prefixes: &'static [&'static str],
@@ -131,6 +136,7 @@ impl Search {
         Self {
             asks: RemoteSearchProvider::new(Arc::new(Asks::of(programs, offer, DOCUMENTS))),
             programs: programs.downgrade(),
+            plugin: offer.id.clone(),
             module: lasting(&offer.manifest.namespace()),
             kinds: lasting_list(kinds.map(|r| r.entity_type.as_str())),
             prefixes: lasting_list(d.search.iter().map(String::as_str)),
@@ -140,6 +146,21 @@ impl Search {
     fn programs(&self) -> Result<Programs, ProviderError> {
         let programs = self.programs.upgrade();
         programs.ok_or_else(|| ProviderError::Away("Wrapt stops".to_owned()))
+    }
+
+    /// The error in the words of Wrapt: the index keeps it and writes it into the server's log.
+    /// What the plugin said may name people, so it goes into the plugin's own log.
+    fn in_our_words(&self, error: &ProviderError) -> ProviderError {
+        if let Ok(programs) = self.programs() {
+            let about = "its records cannot be indexed now";
+            programs.keep_words(&self.plugin, about, &error.to_string());
+        }
+        let why = "the plugin did not give its records; its log has the reason".to_owned();
+        match error {
+            ProviderError::Retryable(_) => ProviderError::Retryable(why),
+            ProviderError::Permanent(_) => ProviderError::Permanent(why),
+            ProviderError::Away(_) => ProviderError::Away("the plugin is away".to_owned()),
+        }
     }
 
     /// Those of `ids` that are records of the plugin.
@@ -181,7 +202,8 @@ impl SearchProvider for Search {
             ));
         };
         let cx = self.programs()?.cx();
-        let found = self.asks.documents(&cx, id).await?;
+        let found = self.asks.documents(&cx, id).await;
+        let found = found.map_err(|e| self.in_our_words(&e))?;
         // The documents are kept under this id, and who may read them is decided by it. So they
         // must be those of this record, not of another one of the plugin.
         let usable = found.as_ref().is_none_or(|docs| {
@@ -208,7 +230,8 @@ impl SearchProvider for Search {
         id: Uuid,
     ) -> Result<Vec<Uuid>, ProviderError> {
         let cx = self.programs()?.cx();
-        let touched = self.asks.also_affected(&cx, event_type, id).await?;
+        let touched = self.asks.also_affected(&cx, event_type, id).await;
+        let touched = touched.map_err(|e| self.in_our_words(&e))?;
         let own = self.own(&touched).await?;
         if own.len() < touched.len() {
             let (module, strange) = (self.module, touched.len() - own.len());
@@ -225,7 +248,8 @@ impl SearchProvider for Search {
         limit: u32,
     ) -> Result<Vec<Uuid>, ProviderError> {
         let cx = self.programs()?.cx();
-        let ids = self.asks.list_ids(&cx, kind, after, limit).await?;
+        let ids = self.asks.list_ids(&cx, kind, after, limit).await;
+        let ids = ids.map_err(|e| self.in_our_words(&e))?;
         if ids.is_empty() {
             return Ok(ids);
         }

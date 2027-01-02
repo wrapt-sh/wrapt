@@ -396,10 +396,13 @@ export function RefreshMarketplaceDialog({
         </>
       ) : (
         <Note>
-          Refresh re-reads the index and checks it with the stored keys
-          {marketplace.signed
-            ? '.'
-            : '. This marketplace is unsigned, so only commits and hashes are checked.'}
+          {marketplace.trust === 'first-party'
+            ? 'Refresh reads the list and checks it with the keys that are part of Wrapt.'
+            : `Refresh re-reads the index and checks it with the stored keys.${
+                marketplace.signed
+                  ? ''
+                  : ' This marketplace is unsigned, so only commits and hashes are checked.'
+              }`}
         </Note>
       )}
     </Shell>

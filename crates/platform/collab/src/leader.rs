@@ -15,7 +15,8 @@
 //!
 //! **Step down** (heartbeat error, fence mismatch, shutdown): the standby state is published, the
 //! upgrade route answers `503`, every document actor is retired (sockets close with 1012) and a
-//! [`StepDown`] is broadcast. A graceful shutdown flushes every actor first, then unlocks.
+//! [`StepDown`] is broadcast. A graceful shutdown saves and ends every document first, then
+//! unlocks, and [`CollabRuntime::run`] says when something is not saved.
 
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
@@ -36,13 +37,15 @@ use wrapt_db::{Db, DbError, Tx};
 use crate::authority::AccessEvent;
 use crate::config::CollabConfig;
 use crate::deps::CollabDeps;
-use crate::error::CollabError;
+use crate::error::{CollabError, NotSaved};
 use crate::listen::{self, ListenSpec};
 use crate::registry::{DocRegistry, Retire};
 use crate::requests;
 use crate::store::CollabStore;
 
 const TRY_LOCK_SQL: &str = "SELECT pg_try_advisory_lock(hashtextextended($1, 0))";
+/// How long a stop waits for what the module still writes by itself.
+const LATE_WRITES: Duration = Duration::from_secs(2);
 const UNLOCK_SQL: &str = "SELECT pg_advisory_unlock(hashtextextended($1, 0))";
 
 /// Whether this process leads.
@@ -398,9 +401,19 @@ impl CollabRuntime {
     }
 
     /// Runs the election until `token` is cancelled: stand by, lead, step down, and again. On
-    /// cancellation a leader flushes every actor, closes the sockets, unlocks and returns.
-    pub async fn run(&self, token: CancellationToken) {
+    /// cancellation a leader saves and ends every document, closes the sockets, unlocks and
+    /// returns. After that nothing of it writes.
+    ///
+    /// # Errors
+    /// [`NotSaved`] when it cannot promise that.
+    pub async fn run(&self, token: CancellationToken) -> Result<(), NotSaved> {
         let inner = &self.inner;
+        if let Some(epoch) = inner.fence.held_epoch() {
+            // An earlier run was aborted and left its documents open. They end before anything
+            // else, so that they write no more.
+            inner.fence.lose(epoch);
+            inner.registry.retire_all(Retire::StepDown).await;
+        }
         while !token.is_cancelled() {
             let Some((mut conn, epoch)) = inner.wait_for_leadership(&token).await else {
                 break;
@@ -445,6 +458,18 @@ impl CollabRuntime {
                 }
             }
         }
+        let late_writes = match &inner.config.hooks {
+            Some(hooks) => timeout(LATE_WRITES, hooks.finish()).await.is_err(),
+            None => false,
+        };
+        let documents = inner.registry.unsaved();
+        if documents > 0 || late_writes {
+            return Err(NotSaved {
+                documents,
+                late_writes,
+            });
+        }
+        Ok(())
     }
 }
 
@@ -582,16 +607,15 @@ impl Inner {
         }
     }
 
+    /// Ends the leadership.
     async fn step_down(&self, mut conn: PgConnection, epoch: i64, graceful: bool) {
         if graceful {
-            let _ = timeout(
-                self.config.graceful_flush_timeout,
-                self.registry.flush_all(),
-            )
-            .await;
+            let patience = self.config.graceful_flush_timeout;
+            self.registry.drain(patience).await;
         }
         self.fence.lose(epoch);
         self.registry.retire_all(Retire::StepDown).await;
+        self.registry.drained();
         let _ = self.stepped_down.send(StepDown { epoch });
         if graceful {
             let unlock = timeout(
@@ -677,10 +701,11 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(150)).await;
         assert!(!runtime.is_leader());
         token.cancel();
-        tokio::time::timeout(Duration::from_secs(5), task)
+        let stopped = tokio::time::timeout(Duration::from_secs(5), task)
             .await
             .expect("the election stops")
             .unwrap();
+        assert_eq!(stopped, Ok(()));
     }
 
     #[tokio::test]

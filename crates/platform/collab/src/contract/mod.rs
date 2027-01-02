@@ -144,17 +144,28 @@ macro_rules! contract_scenarios {
             recovery::a_crashed_leaders_unsaved_changes_are_resent_by_the_client_and_saved_by_the_next
             recovery::a_graceful_shutdown_flushes_every_document_before_it_closes
             shutdown::a_cancelled_runtime_leaves_no_backend_and_no_task_behind
+            shutdown::a_stop_saves_every_document_even_at_the_second_attempt
+            shutdown::a_stop_that_cannot_save_a_document_says_so
+            shutdown::a_stop_tells_once_of_a_document_that_ended_badly_before
+            shutdown::a_stop_tells_of_what_a_lost_leadership_left_unsaved
+            shutdown::a_document_that_was_opened_again_is_saved_like_every_other
+            shutdown::a_stop_waits_for_what_the_module_still_writes
+            shutdown::a_stop_does_not_wait_for_what_people_still_send
+            shutdown::a_document_that_is_being_opened_does_not_outlive_the_stop
+            shutdown::a_run_ends_what_a_broken_one_left_open
             ops::a_local_call_saves_pending_changes_first_and_sees_the_live_document
             ops::a_handler_that_writes_moves_the_live_document_and_the_clients
             ops::the_caller_is_authorized_again_inside_the_leaders_transaction
             ops::a_non_leader_call_goes_through_the_queue_and_is_applied_exactly_once
             ops::without_a_leader_the_call_is_unavailable_after_the_deadline_and_is_never_applied_later
             ops::a_request_abandoned_while_the_leader_holds_it_is_never_applied
+            ops::in_the_only_process_a_call_waits_for_the_start_and_queues_nothing
             ops::an_uncertain_commit_retires_the_actor_and_the_next_call_loads_the_truth
             ops::an_unknown_kind_is_refused_and_a_missing_document_is_not_found
             ops::old_request_rows_are_deleted_and_recent_ones_kept
             hooks::the_document_hook_repairs_on_load_and_after_updates_and_the_repair_is_flushed
             hooks::after_flush_runs_in_the_flush_transaction_and_a_failure_rolls_it_back
+            hooks::a_document_that_never_rests_is_saved_all_the_time
         }
     };
 }

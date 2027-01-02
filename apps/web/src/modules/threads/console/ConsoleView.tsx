@@ -21,7 +21,7 @@ export function ConsoleView({ thread }: { thread: Thread }) {
           </div>
         }
       >
-        <ConsoleTerminal threadKey={thread.key} agent={thread.agent} onActivity={ping} />
+        <ConsoleTerminal thread={thread} onActivity={ping} />
       </Suspense>
     </div>
   );

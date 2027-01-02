@@ -69,8 +69,12 @@ impl std::fmt::Debug for LoadedDocument {
     }
 }
 
-/// Decompresses a stored zstd state.
-pub(crate) fn unzip(bytes: &[u8]) -> Result<Vec<u8>, CollabError> {
+/// Decompresses a stored zstd state (a snapshot, or a copy a module keeps in the same form).
+///
+/// # Errors
+/// [`CollabError::Corrupt`] for bytes that are not zstd or a state above 256 MB, far over what
+/// any module lets a document grow to.
+pub fn unzip(bytes: &[u8]) -> Result<Vec<u8>, CollabError> {
     zstd::bulk::decompress(bytes, MAX_SNAPSHOT_BYTES)
         .map_err(|e| CollabError::Corrupt(format!("snapshot: {e}")))
 }

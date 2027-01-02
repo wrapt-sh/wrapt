@@ -14,12 +14,19 @@ export function fakeGateway() {
   const tickets: string[] = [];
   let mode: ConsoleTicket['mode'] = 'interactive';
   let ticketStatus = 200;
+  let ticketReason: string | undefined;
   const server = setupServer(
     http.get(`${APP_ORIGIN}/api/v1/bootstrap`, () =>
       HttpResponse.json({ csrf_token: 'test-csrf' }),
     ),
     http.post(`${APP_ORIGIN}/api/v1/threads/:key/console/ticket`, async ({ request, params }) => {
-      if (ticketStatus !== 200) return new HttpResponse(null, { status: ticketStatus });
+      if (ticketStatus !== 200)
+        return ticketReason === undefined
+          ? new HttpResponse(null, { status: ticketStatus, headers: { 'Content-Length': '0' } })
+          : HttpResponse.json(
+              { code: 'refused', status: ticketStatus, detail: ticketReason },
+              { status: ticketStatus, headers: { 'content-type': 'application/problem+json' } },
+            );
       const body: unknown = await request.json();
       if (
         params['key'] !== 'TH-1' ||
@@ -56,12 +63,15 @@ export function fakeGateway() {
       tickets.length = 0;
       mode = 'interactive';
       ticketStatus = 200;
+      ticketReason = undefined;
     },
     setMode(value: ConsoleTicket['mode']) {
       mode = value;
     },
-    setTicketStatus(value: number) {
+    /** The next ticket requests get this status, with `reason` as the problem's detail. */
+    setTicketStatus(value: number, reason?: string) {
       ticketStatus = value;
+      ticketReason = reason;
     },
     send(frame: GatewayFrame | Uint8Array, index = connections.length - 1) {
       const client = connections[index]?.client;

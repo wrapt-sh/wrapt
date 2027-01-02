@@ -35,7 +35,7 @@ const PREFIXES: ReadonlySet<string> = new Set(FIRST_PARTY_PLUGINS.flatMap((p) =>
 
 /** Whether a word of `list` is of a plugin that is not here. */
 const isAway = (list: ReadonlySet<string>, word: string): boolean =>
-  list.has(word) && !isMockInstalled(word);
+  list.has(word) && !isMockInstalled(word.startsWith('board-') ? 'boards' : word);
 
 /** Whether `ref` names an entity of a plugin (`T-205`). */
 export function isPluginRef(ref: string): boolean {
@@ -116,10 +116,11 @@ export function coreHandlers(all: HttpHandler[]): HttpHandler[] {
       ) as Record<string, unknown> | unknown[];
       if (area === 'bootstrap') {
         // A plugin without a `web` part has its screens in this build, as a module like any other.
-        const { modules } = body as unknown as { modules: string[] };
+        const { modules, features } = body as unknown as { modules: string[]; features: string[] };
         const inBuild = mockInstalled().filter((p) => !p.web && !modules.includes(p.id));
         Object.assign(body, {
           plugins: mockInstalled(),
+          features: [...new Set([...features, ...mockInstalled().map((p) => `${p.id}.enabled`)])],
           modules: [...modules, ...inBuild.map((p) => p.id)],
         });
       }

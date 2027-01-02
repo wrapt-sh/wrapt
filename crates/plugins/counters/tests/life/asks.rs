@@ -586,6 +586,7 @@ fn of_other(m: &mut Value) {
     m["plugin"]["id"] = json!(OTHER);
     m["plugin"]["name"] = json!("Tally");
     m["process"]["paths"] = json!(["/api/v1/tally"]);
+    m["process"]["websockets"] = json!([]);
     m["database"]["key_prefixes"] = json!(["TLY"]);
     m["permissions"] = json!({"scopes": [], "jobs": ["tally.ask"]});
     m["provides"] = json!({"contracts": {"tally_calls": 1}});
@@ -597,6 +598,7 @@ fn of_first(m: &mut Value) {
     m["plugin"]["id"] = json!(FIRST);
     m["plugin"]["name"] = json!("Relay");
     m["process"]["paths"] = json!(["/api/v1/relay"]);
+    m["process"]["websockets"] = json!([]);
     m["database"]["key_prefixes"] = json!(["RLY"]);
     m["permissions"] = json!({"scopes": ["tasks:read", "crm:read"], "jobs": ["relay.ask"]});
     m["provides"] = json!({});
@@ -695,13 +697,13 @@ async fn installed(world: &mut World) -> TempDir {
 /// Installs one of the plugins that ask each other, beside Counters.
 async fn beside(world: &mut World, id: &str) -> TempDir {
     let shared = tempfile::tempdir().unwrap();
-    let (prefix, manifest): (_, fn(&mut Value)) = match id {
+    let (prefix, manifest): (&str, fn(&mut Value)) = match id {
         OTHER => ("TLY", of_other),
         _ => ("RLY", of_first),
     };
     world.publish_beside(
         id,
-        prefix,
+        &[prefix],
         &Version {
             script: Some(&script(shared.path(), id)),
             manifest,

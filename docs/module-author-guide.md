@@ -588,6 +588,24 @@ A module with meaningful example content registers a demo triple next to its dev
 
 A plugin is published by listing it in a marketplace index (`wrapt-marketplace.json`) in a git repository. Copy `marketplace/template/` and follow its README: make an SSH key, write the plugin's `wrapt-plugin.json`, tag a release, pin it with `cargo xtask marketplace-pin --repo <dir> --tag <t> [--subdir <d>]` (it prints the commit and the `git archive` SHA-256), sign the index with `scripts/sign.sh`, and check it with `cargo xtask marketplace-check <dir>`. An administrator adds the marketplace with `wrapt marketplace add`, reviews the permissions with `wrapt plugin plan` and installs with `wrapt plugin install --approve <digest>`.
 
+**The number.** `serial` at the top of the index goes up with every change. Wrapt keeps the number of the last list and refuses a lower one (`index_older`) and another list with the same one (`index_number_reused`). A signed index must have a number.
+
+**When people see a new version.** A server reads each index once a day, or when an administrator chooses _Refresh_. It then says at the installed plugin that there is a newer version, or that the installed one was withdrawn (`yanked`). It installs nothing by itself, and new keys wait for the administrator.
+
+**Test versions.** A version with a suffix (`1.1.0-rc.1`) is installed only when somebody names it. Nobody is offered one as an update.
+
+**An index may be newer than the Wrapt that reads it.** A server takes what it understands:
+
+| Where something unknown stands | What the server does |
+|---|---|
+| Top level, `marketplace`, `owner` | Ignores it. So a field that restricts something must never be added there |
+| In a version: a field, or a value it does not know | Does not offer that version. Asked for it by name, it answers `version_needs_newer_wrapt` |
+| In a plugin, outside its versions | Does not offer the plugin. If it is installed, it keeps running |
+| The name of a platform in `archives` | Ignores that package. The other packages of the version count |
+| No id, an id or a version twice, not JSON, larger than 2 MiB | Refuses the whole index and keeps the one it has |
+
+`cargo xtask marketplace-check` is strict instead: it refuses everything it does not know, so a mistake in a name is found before you sign.
+
 What happens at install depends on the tier:
 
 - **Content** (skins, template packs, skill packs, harnesses): the server verifies the pin and hash, extracts the archive to the plugin store and records the install. Nothing to build.
@@ -677,7 +695,7 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 ## 26. Writing a plugin that is a program of its own (tier `process`)
 
-`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, two events it publishes, one it reads, one setting, records that the search finds and that take files, and its privacy work. Copy it.
+`crates/plugins/counters` is the example: two tables, three routes, one agent tool, two jobs, one schedule, two events it publishes, one it reads, one setting, records that the search finds and that take files, a note for each counter that several people write at the same time, and its privacy work. Copy it.
 
 **The program.** `wrapt-plugin-runtime` has the calls you know from `AppBuilder` (`routes_with`, `mcp_tool_with`, `job_kind_with`, `schedule`, `events`, `graph`, `consumer_with`, `setting`, `collection`, `privacy_with`, `on_enable_with`, `search_provider_with`, `attachment_policy_with`). `run` does the rest: it reads the start values, answers Wrapt, and runs your jobs and consumers. Do no work of your own in `register`: Wrapt asks a new version what it offers before the program has a database, keeps the answer, and from then on starts it by that answer. A plugin that does not start holds nobody up.
 
@@ -687,11 +705,19 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 
 **Contracts.** Wrapt and other plugins can call your plugin through a trait of an `-api` crate with `#[wrapt_core::contract(remote = "…")]`. Register it with `contract_with` and name the methods that may be called: those that only read, and those that write. List the contract with its major version in `provides.contracts`. Its name is your plugin's name (`counters`) or begins with it (`counters_import`), so nobody can answer in the place of another plugin.
 
+**Agent tools.** An agent needs for a tool all the scopes and data classes in your `permissions`, and nobody uses a tool that asks for more than it should. So say in the manifest what is enough: `{ "name": "counters.list", "access": "read", "scopes": ["counters:read"] }`. It names at least your own module with `read` or `write`, and only what your `permissions` have; an administrator approves it. No agent can have a scope of `files`, `github`, `people`, `projects` or `views`. The manifest is refused when a tool needs one of them, and a tool without `scopes` needs all of yours. Whether an agent may make a change at once or needs a review is decided by its rule for your own module, whatever else the tool needs. An agent that may not write to one of the modules the tool needs for writing may not use it. Answer with what the caller in `Ctx` may see. What a tool answers reaches the agent marked as somebody else's words. Only the answers of Wrapt's own plugins, from a marketplace of ours, are passed on as they are, when they fit the output schema of the tool. The same holds for errors: of any other plugin an agent gets the code only, and your message and hint go into the log of your plugin.
+
+**Rights after an installation.** A person's token, also the one of `wrapt login`, keeps the rights it was made with. After a plugin is installed, people sign in to the command line again or make a new token before its tools answer them. A thread that is open gets the rights for one of Wrapt's own plugins by itself, within ten minutes; an agent that already runs there sees the plugin's tools after it starts again.
+
+**Projects.** An administrator of a project can switch your plugin off for that project, as for the modules of Wrapt. Your agent tools then say so, and the choice is kept when your plugin is removed and comes back. Treat such a project as one that is not there, for its members too: ask `wrapt_authz::project_visible` whether the caller reaches a record, and not `principal.projects`, which still has the project.
+
 **Events of others.** Name each event of Wrapt or of another plugin that you read with `reads_event` and the version of its content you understand, and list it in `permissions.events_consume`. It arrives as it was written. In another version `Event::known` is false; answer with `HandlerError::unsupported`, and the event waits with the failed ones until an administrator replays it, for example after an update of your plugin.
 
 **Search.** `search_provider_with` takes the same `SearchProvider` as in the server, and the index stays in Wrapt. The runtime reads the events in `triggers` and puts the changed records into the queue of the index; Wrapt then asks your program for their documents. Publish an event when a record is made, or nobody finds it before its first change. Wrapt takes documents only for records of your plugin, and only with the key and kind of the record it asked about. `list_ids` goes forward by id. A list that goes back or names a record of somebody else ends the run with an error, and nothing is deleted from the index. While your plugin is off, its records are not found and wait in the queue. An erasure deletes their documents at once.
 
 **Files.** Without `attachment_policy_with` your records take no files. With it, Wrapt checks first that the person may read or change the record, and your policy can only say no. Wrapt waits two seconds for the answer and a purge waits meanwhile, so read only your own tables and take no locks.
+
+**Comments.** People and agents can comment on your records, like on those of Wrapt. Whoever reads a record may comment on it, unless `comment_policy_with` has a rule of yours for a key prefix. Wrapt asks it after its own check and waits two seconds; without an answer nobody can comment. The rule also names who should hear of a new comment. They come with the event `comments.comment.created`, in `subject_recipient_ids`, and an `inbox_describer` of yours makes the items.
 
 **The nightly check.** `registry_source_with` lists your records as your own tables have them. Wrapt compares them every night with what it was told and reports the differences in its log. Each page goes on after the last record of the one before. A list that does not, or that takes longer than five minutes, is left out of that night's check.
 
@@ -704,6 +730,9 @@ Rules, checked by `plugin-check` and again at install: the endpoint is an `http(
 | `people`, `time_zones` | `People`, `TimeZones` | `people:read` |
 | `projects` | `ProjectDirectory` | `projects:read` |
 | `files` (the files of a record) | `FilesService::list_for_owner` | `files:read`, and the scope of the record's module |
+| `record_files`, for your own records | `RecordFiles` | `files:write` |
+| `comment_counts` | `CommentCounts` | `comments:read` |
+| `search`, for your own kinds of record | `SearchService` | `search:read` |
 | `github` | `GithubApi` | `github:read` |
 | `saved_views` of your own lists | `SavedViewReader` | `views:read` |
 | `records` (titles) | `Records` | `links:read` |
@@ -744,11 +773,13 @@ For an Inbox item that follows from an event, register `inbox_describer` instead
 
 **Screens.** The start data of the app names every plugin that is on, and Wrapt serves the files of `web/` below `/plugins/<id>/<version>/`. A browser keeps them for a year, so a file never changes within a version. After an update the files of the version before stay until the next one, for pages that are still open. The pages begin with the path in the plugin's web manifest, such as `/counters`; Wrapt refuses the installation while a project has the plugin's id or that path as its address.
 
+**A WebSocket of your own.** For documents that several people edit at the same time, register it with `websocket_with` and list its path in `process.websockets`, below one of `process.paths`. Wrapt lets only signed-in people on its own pages connect, and passes the bytes on without reading them. So your program limits the size of messages, closes the socket of a page that does not read, sends a ping at least every two minutes, and decides who may open which document. Check access with the `SignIn` of `Host` when a document is opened, every few seconds, and whenever it says that rights have changed. Your part runs in normal work, and without sockets while the plugin is off and a request about a person's data has to be answered. When its token ends, save everything and return `Ok`; only then is a pause over. Return `NotSaved` when something could not be saved or may still be written. Then the pause fails, and Wrapt makes no copy and begins no update or move. Tell a page that a change is saved after the commit and not before. Agents and personal tokens cannot use the socket, so give them routes or tools. `crates/plugins/counters/src/note.rs` does this with `wrapt-collab`.
+
 **The database.** Your migrations run as a role that owns your schema and nothing else. The first one is a clean baseline. Two foreign keys may leave the schema: `identity."user" (id)` and `projects.project (id)`. Records, links, events, jobs and the audit trail are reached through `wrapt-graph`, `wrapt-events` and `wrapt-jobs`, never by SQL. All migrations of an update run in one transaction, so `CREATE INDEX CONCURRENTLY` does not work there. When you need `pg_trgm` or `unaccent`, list it in `database.extensions`; Wrapt creates it.
 
 **Going back.** `database.oldest_program` is the oldest version of your program that works on this version's tables. When an update fails and the old version is not older than that, it starts again on the new tables. Otherwise Wrapt first restores the data from before the update. Raise it only when you must: what people wrote is safe in both cases, but a restore takes time.
 
-**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A request or a tool call that writes comes again with the same key when its answer got lost; the runtime keeps the first answers in your schema (table `wrapt_reply`) and gives them again, so your handler runs once. A consumer works as the plugin, not as the person whose action it hears of: ask `Host::core.resolve` before you do something in a person's name. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`.
+**Being stopped.** Wrapt may stop the program at any moment, also without a word. A job can run a second time and an event can arrive twice: use the id of the job as a key in your table, and `wrapt_events::dedupe` in the transaction of your writes. A request or a tool call that writes comes again with the same key when its answer got lost; the runtime keeps the first answers in your schema (table `wrapt_reply`) and gives them again, so your handler runs once. A consumer works as the plugin, not as the person whose action it hears of: ask `Host::core.resolve` before you do something in a person's name. A plugin that is off or removed is started for privacy work, for retention and for the jobs you list in `maintenance_jobs`. While Wrapt moves to another server none of your jobs runs, not even these, so an erasure must not wait for one.
 
 **Being purged.** Wrapt drops your schema and everything it holds for you. Register `purge_with` only when something lies elsewhere, such as files at another service. Answer `Purged::More` after a part of the work and Wrapt asks again, also after a restart, until you answer `Purged::Done`.
 

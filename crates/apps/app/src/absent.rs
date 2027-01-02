@@ -14,6 +14,7 @@ use axum::routing::any;
 use wrapt_core::ErrorCode;
 use wrapt_http::ApiError;
 
+use crate::http::plugins::Forward;
 use crate::plugin_gate::{PluginGate, UNAVAILABLE, public_flags};
 use crate::plugins_gen::ABSENT;
 
@@ -89,13 +90,13 @@ pub(crate) fn tool(name: &str, gate: &PluginGate) -> Option<String> {
 /// The routes of the absent plugins' paths. A plugin that is installed as a program answers
 /// itself; for the others: 404 `plugin_unavailable`, with the plugin's name,
 /// instead of the 404 of a path nobody knows. They are not in the OpenAPI document.
-pub(crate) fn router(plugins: &wrapt_plugins::Plugins) -> Router {
+pub(crate) fn router(forward: &Forward) -> Router {
     ABSENT.iter().fold(Router::new(), |router, plugin| {
         plugin.rest.iter().fold(router, |router, path| {
-            let plugins = plugins.clone();
+            let forward = forward.clone();
             let answer = any(move |request: Request| async move {
                 let path = request.uri().path().to_owned();
-                match crate::http::plugins::forward(&plugins, request).await {
+                match forward.answer(request).await {
                     Some(response) => response,
                     None => unavailable(plugin, &path),
                 }

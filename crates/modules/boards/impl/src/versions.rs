@@ -11,8 +11,8 @@ use sqlx::postgres::PgRow;
 use uuid::Uuid;
 use wrapt_authz::Action;
 use wrapt_boards_api::{
-    BoardItem, BoardVersion, BoardVersionDetail, BoardsError, MAX_DOC_BYTES, MAX_VERSIONS,
-    RestoreOutcome, VersionKind,
+    BoardItem, BoardVersion, BoardVersionDetail, BoardsError, MAX_VERSIONS, RestoreOutcome,
+    VersionKind,
 };
 use wrapt_core::time::Timestamp;
 use wrapt_core::{Ctx, FieldError};
@@ -128,7 +128,7 @@ fn compress(bytes: &[u8]) -> Result<Vec<u8>, Failure> {
 }
 
 fn decompress(bytes: &[u8]) -> Result<Vec<u8>, Failure> {
-    zstd::bulk::decompress(bytes, MAX_DOC_BYTES).map_err(unavailable)
+    wrapt_collab::unzip(bytes).map_err(unavailable)
 }
 
 impl Service {

@@ -40,6 +40,13 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
             format!("the path {} is not in process.paths", route.path),
         );
     }
+    let approved = manifest.process.as_ref().map(|p| p.websockets.as_slice());
+    for path in &d.websockets {
+        check(
+            approved.unwrap_or_default().contains(path),
+            format!("the path {path} is not in process.websockets"),
+        );
+    }
     let mut set = |what: &str, approved: &[String], offered: Vec<&String>| {
         let approved: BTreeSet<&String> = approved.iter().collect();
         for name in offered {
@@ -123,6 +130,12 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
         check(
             described.contains(prefix),
             format!("the search finds records {prefix}, which the plugin does not have"),
+        );
+    }
+    for prefix in &d.comments {
+        check(
+            described.contains(prefix),
+            format!("it has a rule for comments on records {prefix}, which it does not have"),
         );
     }
     let approved = manifest.database.as_ref().map(|d| d.link_kinds.as_slice());
@@ -253,15 +266,26 @@ fn page(addresses: &[String], route: &str, fields: &[&str]) -> bool {
         && !rest.contains("//")
 }
 
-/// Whether `path` is `owned` or below it.
+/// Whether `path` is `owned`, below it, or an action on all of it (`/api/v1/counters:reset`).
 pub(crate) fn owns(owned: &str, path: &str) -> bool {
     path.strip_prefix(owned)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', ':']))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_has_what_is_below_it_and_its_actions() {
+        let owned = "/api/v1/counters";
+        for path in ["", "/CNT-1", "/CNT-1:add", ":reset"] {
+            assert!(owns(owned, &format!("{owned}{path}")), "{path}");
+        }
+        for path in ["/api/v1/counters-of-others", "/api/v1/count", "/api/v1"] {
+            assert!(!owns(owned, path), "{path}");
+        }
+    }
 
     #[test]
     fn a_record_leads_to_a_page_of_its_plugin() {

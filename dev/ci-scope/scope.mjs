@@ -54,6 +54,7 @@ const RULES = [
 
   // Exported event schemas: `drift` regenerates them and tests include them.
   ['docs/events/', RUST],
+  ['docs/self-hosting.md', RUST], // a test runs the SQL of the guide
   ['docs/', []],
   [/^[A-Z]+\.md$/, []],
 
@@ -88,6 +89,9 @@ export const SELFHOST_PATHS = [
   'crates/platform/identity/**',
   'crates/platform/http/**',
   'crates/services/files/**',
+  // The terminal: the program the server starts, and who may open one.
+  'crates/sandbox/gateway/**',
+  'crates/services/console/**',
   'crates/apps/app/**',
   'config/**',
   'dev/selfhost-boot-check.sh',
@@ -96,6 +100,7 @@ export const SELFHOST_PATHS = [
   'dev/image-check.sh',
   'dev/upgrade-check.sh',
   'dev/selfhost-kept-check.sh',
+  'dev/selfhost-terminal-check.sh',
   // The upgrade from the newest release (its job `upgrade`).
   '**/migrations/**',
   'xtask/src/release_contents.rs',

@@ -18,7 +18,8 @@ import { authenticate, authenticateUnsafe, jsonBody, problem, roleOf } from './h
  *
  * - `connect`: no attempt (the paste-the-setup-link form; also what local mode starts from);
  * - `checks-blocked`: a draft with a person who has no way in and a thread without a decision;
- * - `checks-clear` (also the default after connecting): a draft whose checks all pass;
+ * - `checks-clear` (also the default after connecting): a draft whose checks all pass; `checks-s3`:
+ *   the same, and nobody can see the room in an object store and beside the database;
  * - `moving`: the upload step is running (the page polls); `failed`, `failed-offline` (the server
  *   could not be told to release its copy), `ready` (the links and Switch);
  * - `moved`, `moved-unconfirmed`, `moved-warning`: every `/api` call answers `410 moved` (the old
@@ -297,6 +298,7 @@ function seed(scenario: Scenario): MockMove {
     case 'checks-computer':
     case 'checks-blocked':
     case 'checks-clear':
+    case 'checks-s3':
       base.attempt = attemptOf('draft', stepsAt(null));
       break;
     case 'moving':
@@ -557,6 +559,8 @@ function checksOf(m: MockMove): MoveChecks {
       plugin_store_bytes: 0,
       total_bytes: 9_600_000_000,
       downtime_minutes: 9,
+      space_unknown: m.scenario === 'checks-s3',
+      database_space_unknown: m.scenario === 'checks-s3',
     },
     pauses: {
       open_threads: 3,

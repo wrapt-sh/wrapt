@@ -23,6 +23,8 @@ export interface PluginFilesOptions {
    * imports are called in the SDK. Its `createFileRoute` becomes the SDK's `pluginRoute`.
    */
   inApp?: Readonly<Record<string, string>> | undefined;
+  /** Packages of this repository that such a plugin takes along: each gets a copy of its own. */
+  takes?: readonly string[] | undefined;
 }
 
 /** Every file in `routes/` that is a page: it exports \`Route\`. */
@@ -46,7 +48,7 @@ function entryModule(root: string): string {
   ].join('\n');
 }
 
-export function pluginFiles({ root, mark, inApp }: PluginFilesOptions): Plugin {
+export function pluginFiles({ root, mark, inApp, takes = [] }: PluginFilesOptions): Plugin {
   const isOwn = (importer: string | undefined): boolean =>
     importer !== undefined && importer.startsWith(root + sep) && !importer.includes('node_modules');
   const names = (library: string) => SHARED_LIBRARIES[library]?.names ?? [];
@@ -70,6 +72,7 @@ export function pluginFiles({ root, mark, inApp }: PluginFilesOptions): Plugin {
       const wanted = isOwn(importer) ? (inApp?.[source] ?? source) : source;
       if (isOwn(importer) && wanted === 'react') return OWN + JSX_SOURCE;
       if (isOwn(importer) && inApp && wanted === '@tanstack/react-router') return OWN + ROUTER;
+      if (isOwn(importer) && takes.includes(wanted)) return null;
       const reason = refusal(wanted) ?? (inApp && isOwn(importer) ? inAppOnly(wanted) : undefined);
       if (reason !== undefined) {
         throw new PluginBuildError(`${importer ?? root}\n  ${reason}`);

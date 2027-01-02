@@ -143,7 +143,7 @@ pub(crate) fn router() -> Router<Arc<Served>> {
         .route("/graph/registry", post(registry))
 }
 
-fn nothing(what: &str) -> Refused {
+pub(crate) fn nothing(what: &str) -> Refused {
     let text = format!("The plugin has no {what}.");
     Refused(StatusCode::NOT_FOUND, "not_found", text)
 }

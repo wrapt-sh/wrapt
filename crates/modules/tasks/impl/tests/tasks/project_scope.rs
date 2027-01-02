@@ -806,3 +806,28 @@ async fn a_list_without_a_project_needs_one_for_a_multi_project_caller() {
         "isolation off: unchanged"
     );
 }
+
+// ---- agent tools -----------------------------------------------------------------------------
+
+#[tokio::test]
+async fn the_agent_tool_reads_a_task_with_its_sub_tasks_for_a_caller_of_several_projects() {
+    let api = two_tasks().await;
+    let made = api
+        .create("tok-pb", json!({"title": "A part of it", "parent": "T-2"}))
+        .await;
+    assert_eq!(made.status, 201, "{}", made.body);
+    let two = ProjectSet::list([api.alpha, api.beta]);
+    let tools = crate::mcp_writes::tools(&api.fx);
+    for (who, principal) in [
+        ("a member of two projects", member(2).with_projects(two)),
+        ("an administrator", admin(5).with_projects(ProjectSet::All)),
+    ] {
+        let cx = api.fx.cx(principal);
+        let read = crate::mcp_writes::call(&tools, &cx, "tasks.get", json!({"key": "T-2"}))
+            .await
+            .unwrap_or_else(|error| panic!("{who}: {error:?}"));
+        let subtasks = &read.value["sub_tasks"];
+        assert_eq!(subtasks.as_array().map(Vec::len), Some(1), "{who}");
+        assert_eq!(subtasks[0]["key"], "T-3", "{who}");
+    }
+}

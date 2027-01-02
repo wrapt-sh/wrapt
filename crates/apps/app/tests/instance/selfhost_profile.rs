@@ -56,6 +56,24 @@ fn the_selfhost_file_loads_and_turns_auto_migrate_on() {
     assert!(config.web.dir.is_none());
 }
 
+/// An installation has the terminal of threads without a setting; elsewhere a gateway is set up.
+#[test]
+fn only_selfhost_runs_the_console_gateway_itself() {
+    let managed = |extra: &[(&str, &str)]| load(env("selfhost", extra)).unwrap().console.managed;
+    assert!(managed(&[]));
+    assert!(!managed(&[("WRAPT__CONSOLE__MANAGED", "false")]));
+    let origins = [
+        ("WRAPT__IDENTITY__PUBLIC_ORIGIN", "https://wrapt.example"),
+        ("WRAPT__HTTP__APP_ORIGIN", "https://wrapt.example"),
+    ];
+    for name in ["production", "staging"] {
+        assert!(
+            !load(env(name, &origins)).unwrap().console.managed,
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn selfhost_requires_a_migrator_url_and_the_privacy_pepper() {
     let mut map = env("selfhost", &[]);

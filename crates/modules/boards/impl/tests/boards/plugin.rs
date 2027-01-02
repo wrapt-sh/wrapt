@@ -861,7 +861,7 @@ struct DirtyWorld {
     fx: Fx,
     rt: wrapt_collab::CollabRuntime,
     token: tokio_util::sync::CancellationToken,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), wrapt_collab::NotSaved>>>,
 }
 
 impl DirtyWorld {

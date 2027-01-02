@@ -15,19 +15,27 @@ use wrapt_plugins::{Offer, Programs, ShellParts, lasting};
 use wrapt_realtime::{CollectionSpec, RealtimeRegistry};
 use wrapt_shell::ShellRegistry;
 
+/// What is wrong, without the names the plugin gives its things: they are its own words, and the
+/// server's log can leave the server. The installation has checked them, so this is rare.
+fn what(problem: &impl std::fmt::Debug) -> String {
+    let text = format!("{problem:?}");
+    text.chars().take_while(char::is_ascii_alphabetic).collect()
+}
+
 /// Sets the records and kinds of link of the installed plugins.
 pub(super) fn set_records(registry: &GraphRegistry, offers: &[Offer]) {
     let mut graphs = Vec::with_capacity(offers.len());
     for offer in offers {
         match graph_of(offer) {
             Ok(graph) => graphs.push(graph),
-            Err(problem) => {
-                tracing::error!(plugin = offer.id, problem, "its records are left out");
-            }
+            Err(_) => tracing::error!(plugin = offer.id, "its records are left out"),
         }
     }
     for problem in registry.set_plugins(&graphs) {
-        tracing::error!(%problem, "the records of a plugin are left out");
+        tracing::error!(
+            problem = what(&problem),
+            "the records of a plugin are left out"
+        );
     }
 }
 
@@ -43,11 +51,15 @@ pub(crate) fn set_collections(registry: &RealtimeRegistry, graph: &Graph, offers
         })
     });
     for problem in registry.set_plugins(graph.registry(), specs) {
-        tracing::error!(%problem, "a live collection of a plugin is left out");
+        tracing::error!(
+            problem = what(&problem),
+            "a live collection of a plugin is left out"
+        );
     }
 }
 
-/// Sets the kinds of proposal and the types of Inbox item of the installed plugins.
+/// Sets the kinds of proposal, the types of Inbox item and the rules for comments of the installed
+/// plugins.
 pub(super) fn set_shell(registry: &ShellRegistry, programs: &Programs, offers: &[Offer]) {
     let mut plugins = Vec::with_capacity(offers.len());
     for offer in offers {
@@ -63,19 +75,19 @@ pub(super) fn set_shell(registry: &ShellRegistry, programs: &Programs, offers: &
                 for handler in parts.handlers {
                     builder = builder.apply_handler(handler);
                 }
+                for (prefix, rule) in parts.comments {
+                    builder = builder.comment_policy(prefix, rule);
+                }
                 plugins.push((parts.module, builder));
             }
-            Err(problem) => {
-                tracing::error!(
-                    plugin = offer.id,
-                    problem,
-                    "its Inbox and review are left out"
-                );
-            }
+            Err(_) => tracing::error!(plugin = offer.id, "its Inbox and review are left out"),
         }
     }
     for problem in registry.set_plugins(plugins) {
-        tracing::error!(%problem, "the Inbox and review of a plugin are left out");
+        tracing::error!(
+            problem = what(&problem),
+            "the Inbox and review of a plugin are left out"
+        );
     }
 }
 

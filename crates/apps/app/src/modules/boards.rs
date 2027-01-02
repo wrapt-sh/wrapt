@@ -4,88 +4,24 @@ use std::convert::Infallible;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use futures_core::future::BoxFuture;
 use tokio_util::sync::CancellationToken;
 use wrapt_boards::collab::{
     Availability, CollabRuntime, DocOps, JobTrigger, NoProjection, SocketDeps, YrsDocs,
     collab_routes, collab_runtime, collab_runtime_gated, queue_docs,
 };
 use wrapt_boards::{
-    BoardDocs, BoardsDeps, BoardsPluginPurge, BoardsPrivacy, FilesEraseError, FilesEraser,
-    FilesErasure, LateBoards, LateBoardsTools, LateComments, LateEditHandler, LateGate,
-    THUMBNAIL_FILE_NAME,
+    BoardDocs, BoardsDeps, BoardsPluginPurge, BoardsPrivacy, LateBoards, LateBoardsTools,
+    LateComments, LateEditHandler, LateGate,
 };
 use wrapt_core::Ctx;
 use wrapt_core::id::UserId;
-use wrapt_core::time::Clock;
-use wrapt_files::{FilesDeps, FilesPrivacy};
+use wrapt_files::FilesPrivacy;
 use wrapt_realtime::handshake::RecheckTarget;
 use wrapt_realtime::{CollectionSpec, RealtimeConfig};
 
 use crate::plugin_gate::PluginGate;
 use crate::supervise::Task;
 use crate::{AppBuilder, Platform, ServerExtension};
-
-/// Erases a purged board's files through the files service's privacy operations with a system
-/// context, so Boards depends only on its own interface.
-struct FilesBridge {
-    privacy: FilesPrivacy,
-    clock: Arc<dyn Clock>,
-}
-
-impl FilesEraser for FilesBridge {
-    fn erase_owners<'a>(
-        &'a self,
-        owner_ids: &'a [uuid::Uuid],
-    ) -> BoxFuture<'a, Result<FilesErasure, FilesEraseError>> {
-        Box::pin(async move {
-            let cx = Ctx::system("boards.purge", self.clock.clone());
-            self.privacy
-                .erase_owners(&cx, owner_ids)
-                .await
-                .map(|done| FilesErasure {
-                    erased: done.erased,
-                    retained_on_hold: done.retained_on_hold,
-                    pending: done.purge_pending,
-                    tracked_until: done.tracked_until,
-                })
-                .map_err(|e| FilesEraseError(e.to_string()))
-        })
-    }
-
-    fn retire<'a>(
-        &'a self,
-        file_id: uuid::Uuid,
-    ) -> BoxFuture<'a, Result<FilesErasure, FilesEraseError>> {
-        Box::pin(async move {
-            let cx = Ctx::system("boards.thumbnail", self.clock.clone());
-            self.privacy
-                .retire_file(&cx, file_id)
-                .await
-                .map(|done| FilesErasure {
-                    erased: done.erased,
-                    retained_on_hold: done.retained_on_hold,
-                    pending: done.purge_pending,
-                    tracked_until: done.tracked_until,
-                })
-                .map_err(|e| FilesEraseError(e.to_string()))
-        })
-    }
-
-    fn is_board_thumbnail<'a>(
-        &'a self,
-        file_id: uuid::Uuid,
-        board_key: &'a str,
-    ) -> BoxFuture<'a, Result<bool, FilesEraseError>> {
-        Box::pin(async move {
-            let cx = Ctx::system("boards.thumbnail", self.clock.clone());
-            self.privacy
-                .is_ready_image_of(&cx, file_id, board_key, THUMBNAIL_FILE_NAME)
-                .await
-                .map_err(|e| FilesEraseError(e.to_string()))
-        })
-    }
-}
 
 /// The handles the shell adapter fills or reads: the attachment/comment handle (filled when the
 /// routes are built), the proposal gate and the shell's comment service (filled when the shell's
@@ -117,19 +53,10 @@ pub(super) fn deps(p: &Platform, docs: Arc<dyn BoardDocs>, late: &BoardsLate) ->
         gate: late.gate.clone(),
         comments: late.comments.clone(),
         directory: Arc::new(p.projects.clone()),
-        files_eraser: Arc::new(FilesBridge {
-            privacy: FilesPrivacy::new(FilesDeps {
-                db: p.db.clone(),
-                graph: p.graph.clone(),
-                events: p.events.clone(),
-                clock: p.clock.clone(),
-                store: p.files.store.clone(),
-                config: p.files.config.clone(),
-                policies: p.attachment_policies.clone(),
-                media_toolchain: p.files.media_toolchain.clone(),
-            }),
-            clock: p.clock.clone(),
-        }),
+        files_eraser: wrapt_boards::board_files(
+            Arc::new(FilesPrivacy::new(p.files_deps())),
+            p.clock.clone(),
+        ),
     }
 }
 
@@ -225,7 +152,7 @@ impl RunDocs {
         let guard = CancelOnDrop(token.clone());
         let task = {
             let rt = Arc::clone(&runtime);
-            tokio::spawn(async move { rt.run(token).await })
+            tokio::spawn(async move { stopped(rt.run(token).await) })
         };
         let polls = leader_wait.as_millis() / 100;
         for _ in 0..polls {
@@ -250,6 +177,13 @@ impl RunDocs {
             guard.0.cancel();
             let _ = tokio::time::timeout(Duration::from_secs(10), task).await;
         }
+    }
+}
+
+/// Says in the log what a stop could not save. Pages that are open send it again.
+fn stopped(ended: Result<(), impl std::fmt::Display>) {
+    if let Err(error) = ended {
+        tracing::warn!(%error, "the boards stopped before everything was saved");
     }
 }
 
@@ -316,7 +250,9 @@ pub(crate) fn shell(parts: &mut super::shell_parts::ShellParts, late: &super::la
         boards
             .gate
             .set(Arc::new(wrapt_boards::ProposalGate(shell.proposals())));
-        boards.comments.set(shell.comments());
+        boards
+            .comments
+            .set(wrapt_shell::comment_counts(shell.comments()));
     });
 }
 
@@ -400,7 +336,7 @@ fn build(app: &mut AppBuilder) -> BoardsLate {
             router,
             tasks: vec![
                 Task::new("boards.collab", move |token| async move {
-                    rt.run(token).await;
+                    stopped(rt.run(token).await);
                     Ok::<(), Infallible>(())
                 }),
                 Task::new("boards.collab.nudge", move |token| async move {

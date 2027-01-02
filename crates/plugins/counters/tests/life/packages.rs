@@ -19,7 +19,7 @@ pub(crate) struct Packages {
     pub packages: TempDir,
     pub(crate) entries: Vec<Value>,
     /// The other plugins of the marketplace.
-    beside: Vec<Value>,
+    pub(crate) beside: Vec<Value>,
     /// The plugin's id in the marketplace.
     pub(crate) id: &'static str,
     /// The prefixes that the index gives the plugin.
@@ -37,6 +37,8 @@ pub(crate) struct Version<'a> {
     pub smuggled: Option<&'a str>,
     /// A program of its own instead of the real one, as a shell script.
     pub script: Option<&'a str>,
+    /// How many files it has beside the program. Many take a while to unpack.
+    pub files: usize,
     /// Changes the manifest.
     pub manifest: fn(&mut Value),
 }
@@ -49,6 +51,7 @@ impl Default for Version<'_> {
             migration: None,
             smuggled: None,
             script: None,
+            files: 0,
             manifest: |_| {},
         }
     }
@@ -164,12 +167,20 @@ impl Packages {
             format!("#!/bin/sh\n{script}\n"),
         )
         .unwrap();
+        for n in 0..version.files {
+            std::fs::write(dir.join(format!("bin/more-{n}")), n.to_string()).unwrap();
+        }
         dir
     }
 
     /// Packs a version and gives its entry for the index.
     pub(crate) fn pack(&self, version: &Version<'_>) -> Value {
-        let platform = wrapt_plugin_sdk::process::platform().expect("a platform with packages");
+        let here = wrapt_plugin_sdk::process::platform().expect("a platform with packages");
+        self.pack_for(version, here)
+    }
+
+    /// As [`pack`](Self::pack), for computers of another kind.
+    pub(crate) fn pack_for(&self, version: &Version<'_>, platform: &str) -> Value {
         let options = Options {
             first_party: plugin::FIRST_PARTY || self.id != plugin::ID,
         };
@@ -206,7 +217,7 @@ impl Packages {
     }
 
     /// What the index says about a plugin.
-    fn entry(&self, id: &str, prefixes: &[&str], versions: &[Value]) -> Value {
+    pub(crate) fn entry(&self, id: &str, prefixes: &[&str], versions: &[Value]) -> Value {
         json!({
             "id": id,
             "repository": self.market.plugin_url(),
@@ -219,8 +230,8 @@ impl Packages {
     }
 
     /// Adds another plugin to the index; the next index shows it.
-    pub(crate) fn publish_beside(&mut self, id: &str, prefix: &str, version: &Version<'_>) {
+    pub(crate) fn publish_beside(&mut self, id: &str, prefixes: &[&str], version: &Version<'_>) {
         let entry = self.pack(version);
-        self.beside.push(self.entry(id, &[prefix], &[entry]));
+        self.beside.push(self.entry(id, prefixes, &[entry]));
     }
 }

@@ -3,6 +3,7 @@
 #[path = "../support/mod.rs"]
 mod support;
 
+mod managed;
 mod privacy;
 mod recordings;
 mod retention_logs;

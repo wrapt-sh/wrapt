@@ -727,31 +727,57 @@ pub(crate) struct Mode {
 
 /// [`apply_ops`] with a write [`Mode`]: all operations are one Yjs transaction.
 pub(crate) fn apply_ops_with(doc: &Doc, ops: &[ItemOp], mode: &Mode) -> Result<(), DocsError> {
-    let items = doc.get_or_insert_map(ITEMS);
     // Validate first: one transaction applies entirely or not at all.
-    {
-        let txn = doc.transact();
-        let mut known: BTreeSet<String> = items.keys(&txn).map(str::to_owned).collect();
-        for op in ops {
-            match op {
-                ItemOp::Add(item) => {
-                    if !wrapt_boards_api::is_item_id(&item.id) {
-                        return Err(DocsError::Invalid(format!("bad item id {}", item.id)));
-                    }
-                    if !ITEM_TYPES.contains(&item.t.as_str()) {
-                        return Err(DocsError::Invalid(format!("unknown item type {}", item.t)));
-                    }
-                    if !known.insert(item.id.clone()) {
-                        return Err(DocsError::Invalid(format!("duplicate item id {}", item.id)));
-                    }
+    check_ops(doc, ops)?;
+    write_ops(doc, ops, mode);
+    Ok(())
+}
+
+/// [`apply_ops`] for a private copy of the document, with a Yjs transaction for every operation
+/// so that none of them is large. The removals go together, last, as in [`apply_ops`].
+pub(crate) fn apply_ops_one_by_one(doc: &Doc, ops: &[ItemOp]) -> Result<(), DocsError> {
+    check_ops(doc, ops)?;
+    let (removals, changes): (Vec<ItemOp>, Vec<ItemOp>) = ops
+        .iter()
+        .cloned()
+        .partition(|op| matches!(op, ItemOp::Remove(_)));
+    for change in &changes {
+        write_ops(doc, std::slice::from_ref(change), &Mode::default());
+    }
+    write_ops(doc, &removals, &Mode::default());
+    Ok(())
+}
+
+/// Refuses operations that cannot all be applied.
+fn check_ops(doc: &Doc, ops: &[ItemOp]) -> Result<(), DocsError> {
+    let items = doc.get_or_insert_map(ITEMS);
+    let txn = doc.transact();
+    let mut known: BTreeSet<String> = items.keys(&txn).map(str::to_owned).collect();
+    for op in ops {
+        match op {
+            ItemOp::Add(item) => {
+                if !wrapt_boards_api::is_item_id(&item.id) {
+                    return Err(DocsError::Invalid(format!("bad item id {}", item.id)));
                 }
-                ItemOp::Remove(id) => {
-                    known.remove(id);
+                if !ITEM_TYPES.contains(&item.t.as_str()) {
+                    return Err(DocsError::Invalid(format!("unknown item type {}", item.t)));
                 }
-                ItemOp::Set { .. } => {}
+                if !known.insert(item.id.clone()) {
+                    return Err(DocsError::Invalid(format!("duplicate item id {}", item.id)));
+                }
             }
+            ItemOp::Remove(id) => {
+                known.remove(id);
+            }
+            ItemOp::Set { .. } => {}
         }
     }
+    Ok(())
+}
+
+/// Writes operations that [`check_ops`] let through, in one Yjs transaction.
+fn write_ops(doc: &Doc, ops: &[ItemOp], mode: &Mode) {
+    let items = doc.get_or_insert_map(ITEMS);
     let mut txn = match mode.origin {
         Some(origin) => doc.transact_mut_with(origin),
         None => doc.transact_mut(),
@@ -771,7 +797,6 @@ pub(crate) fn apply_ops_with(doc: &Doc, ops: &[ItemOp], mode: &Mode) -> Result<(
         }
     }
     remove_items(&mut txn, &items, &doomed);
-    Ok(())
 }
 
 // ---------------------------------------------------------------- the normalizer

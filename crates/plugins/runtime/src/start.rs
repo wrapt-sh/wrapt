@@ -14,7 +14,7 @@ use wrapt_core::wire;
 use wrapt_db::{Db, DbConfig, ProcessKind, Schema};
 use wrapt_events::{BatchHold, EventFilter, Events, history_consumer};
 use wrapt_graph::{Graph, GraphRegistry, LinkKindSpec, PrefixSpec};
-use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers};
+use wrapt_http::{ApiRouter, HttpConfig, HttpContext, layers, openapi};
 use wrapt_jobs::{Jobs, LateJobs};
 use wrapt_plugin_link::wire::{Category, Consumer, Describe, EventType, Job, PROTOCOL, Privacy};
 use wrapt_plugin_link::wire::{LinkKind, Live, Part, Period, Queue, Record, Retention, Route};
@@ -32,6 +32,7 @@ use crate::keys::Named;
 use crate::replies::Replies;
 use crate::serve::{self, Served};
 use crate::shell::Shell;
+use crate::websocket::{self, SignIn, WebSockets};
 use crate::work::{self, Gated};
 use crate::{asks, contracts, inbox};
 
@@ -186,6 +187,7 @@ async fn serve_until_stopped(
         events: events.build()?,
         graph: Graph::of_plugin(graph.build()?, asks::records_for_the_graph(&core)),
         jobs: LateJobs::new(),
+        sign_in: SignIn::new(core.clone(), &start.plugin, &start.origin),
         core,
         origin: start.origin.clone(),
     };
@@ -195,7 +197,9 @@ async fn serve_until_stopped(
         api = api.merge(routes(&host));
     }
     let api = api.split()?;
-    let paths = serde_json::to_value(&api.openapi.paths)?;
+    // As the server describes its own routes: each of them can also answer with a problem.
+    let described_api = openapi::finish(api.openapi);
+    let paths = serde_json::to_value(&described_api.paths)?;
     let http = HttpContext::new(
         HttpConfig {
             body_limit_bytes: wrapt_plugin_link::MAX_BODY,
@@ -205,6 +209,14 @@ async fn serve_until_stopped(
         clock.clone(),
     );
     let public = layers::apply_behind_server(api.router, &api.routes, Arc::new(http));
+
+    let (websocket, behind) = match plugin.websocket.take() {
+        Some((path, sockets)) => {
+            let WebSockets { routes, run } = sockets(&host);
+            (Some((path, routes)), Some(run))
+        }
+        None => (None, None),
+    };
 
     let mut tools = BTreeMap::new();
     let mut asks_review = BTreeSet::new();
@@ -242,11 +254,11 @@ async fn serve_until_stopped(
                 name: t.name.to_owned(),
                 title: t.title.to_owned(),
                 description: t.description.to_owned(),
-                input_schema: serde_json::Value::from((t.input)())
-                    .as_object()
-                    .cloned()
-                    .unwrap_or_default(),
+                input_schema: object((t.input)()),
                 asks_review: asks_review.contains(t.name),
+                output_schema: object((t.output)()),
+                external_channel: t.external_channel,
+                untrusted_output: t.untrusted_output,
             })
             .collect(),
         jobs: jobs
@@ -318,13 +330,18 @@ async fn serve_until_stopped(
                 child: c.child_kind.clone(),
             })
             .collect(),
+        websockets: websocket
+            .iter()
+            .map(|(path, _)| (*path).to_owned())
+            .collect(),
         review_kinds: shell.review_kinds.clone(),
         inbox_types: shell.inbox_types.clone(),
         contracts: contracts::described(&contracts),
         search: data.searched(),
+        comments: shell.commented.clone(),
         openapi: serde_json::json!({
             "paths": paths,
-            "components": serde_json::to_value(&api.openapi.components)?,
+            "components": serde_json::to_value(&described_api.components)?,
         }),
     };
 
@@ -385,6 +402,7 @@ async fn serve_until_stopped(
         data,
         enable,
         public,
+        websocket,
         replies,
         consuming: consuming.clone(),
     });
@@ -397,7 +415,20 @@ async fn serve_until_stopped(
         let (served, gate, stop) = (served.clone(), gate.clone(), stop.clone());
         async move {
             let replies = served.replies.clone();
-            work::run(&served.host, queue, consuming, gate, replies, stop).await;
+            let sockets = async {
+                if let Some(run) = behind {
+                    websocket::keep(run, gate.clone(), stop.clone()).await;
+                }
+            };
+            let work = work::run(
+                &served.host,
+                queue,
+                consuming,
+                gate.clone(),
+                replies,
+                stop.clone(),
+            );
+            tokio::join!(work, sockets);
         }
     });
     let router = serve::router(served, guard);
@@ -455,6 +486,12 @@ fn routes(paths: &serde_json::Value) -> Vec<Route> {
         .collect();
     routes.sort();
     routes
+}
+
+/// A schema as the JSON object that it is.
+fn object(schema: impl Into<serde_json::Value>) -> serde_json::Map<String, serde_json::Value> {
+    let schema: serde_json::Value = schema.into();
+    schema.as_object().cloned().unwrap_or_default()
 }
 
 fn described_setting(spec: &SettingSpec) -> Setting {

@@ -38,7 +38,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 use wrapt_core::{Ctx, Timestamp};
 use wrapt_db::{Db, Tx};
-use wrapt_files_api::FilesError;
+use wrapt_files_api::{FilesError, OwnerErasure, RecordFiles};
 use wrapt_graph::{EntityState, Graph};
 use wrapt_privacy_api::{
     Category, CategoryUse, Cutoffs, Enforcement, EraseAction, EraseMode, EraseReport, ExpireReport,
@@ -52,21 +52,6 @@ use crate::repo::{self, Reason};
 use crate::store::{ObjectStore, StoreError};
 use crate::{FilesDeps, SCHEMA, error, keys};
 
-/// What [`FilesPrivacy::erase_owners`] did.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct OwnerErasure {
-    /// Files whose purge is claimed (this call or an earlier one): redacted and being deleted.
-    pub erased: u64,
-    /// Files retained because of a legal hold. Nothing of theirs was touched.
-    pub retained_on_hold: u64,
-    /// Claimed files (and listings) whose store work did not complete in this call; the ledger
-    /// and the sweeper finish them.
-    pub purge_pending: u64,
-    /// The latest time any ledger entry of the erased files is tracked until (the staging key of
-    /// a still-valid upload URL, plus `settle`); `None` when nothing is tracked any more.
-    pub tracked_until: Option<Timestamp>,
-}
-
 /// The privacy operations of the files service.
 #[derive(Clone)]
 pub struct FilesPrivacy {
@@ -79,6 +64,27 @@ pub struct FilesPrivacy {
 impl std::fmt::Debug for FilesPrivacy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FilesPrivacy").finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl RecordFiles for FilesPrivacy {
+    async fn erase(&self, cx: &Ctx, owners: &[Uuid]) -> Result<OwnerErasure, FilesError> {
+        self.erase_owners(cx, owners).await
+    }
+
+    async fn retire(&self, cx: &Ctx, file: Uuid) -> Result<OwnerErasure, FilesError> {
+        self.retire_file(cx, file).await
+    }
+
+    async fn is_image_of(
+        &self,
+        cx: &Ctx,
+        file: Uuid,
+        owner: &str,
+        filename: &str,
+    ) -> Result<bool, FilesError> {
+        self.is_ready_image_of(cx, file, owner, filename).await
     }
 }
 
@@ -258,6 +264,35 @@ impl FilesPrivacy {
         .fetch_one(&mut *tx)
         .await
         .map_err(error::sql)?;
+        tx.rollback().await.map_err(|e| error::internal(&e))?;
+        Ok(found)
+    }
+
+    /// Those of `ids` (of files when `by_file`, otherwise of records) whose files belong to records
+    /// of `module`.
+    ///
+    /// # Errors
+    /// `Internal` or `Unavailable` for a database failure.
+    pub async fn of_module(
+        &self,
+        cx: &Ctx,
+        module: &str,
+        ids: &[Uuid],
+        by_file: bool,
+    ) -> Result<Vec<Uuid>, FilesError> {
+        let select = if by_file {
+            "SELECT id FROM files.object WHERE id = ANY($1) AND starts_with(owner_prefix, $2)"
+        } else {
+            "SELECT DISTINCT owner_id FROM files.object \
+             WHERE owner_id = ANY($1) AND starts_with(owner_prefix, $2)"
+        };
+        let mut tx = self.begin(cx).await?;
+        let found = sqlx::query_scalar(select)
+            .bind(ids)
+            .bind(format!("{module}/"))
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(error::sql)?;
         tx.rollback().await.map_err(|e| error::internal(&e))?;
         Ok(found)
     }

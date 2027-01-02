@@ -2,18 +2,19 @@
 //! actor when the leader steps down.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::watch;
+use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
 use crate::actor::{self, ActorMsg, DocHandle, JoinInfo, Shared};
 use crate::config::CollabConfig;
 use crate::deps::CollabDeps;
 use crate::error::CollabError;
-use crate::leader::{Fence, LeaderState};
+use crate::leader::Fence;
 use crate::loader::{LoadOptions, load_document};
 use crate::session::SessionHandle;
 
@@ -66,6 +67,8 @@ struct Inner {
     docs: Mutex<HashMap<Uuid, Arc<Slot>>>,
     generation: AtomicU64,
     retire: Mutex<watch::Sender<Option<Retire>>>,
+    /// The leadership is about to end: no document opens any more.
+    draining: AtomicBool,
 }
 
 /// The open documents of this process.
@@ -96,6 +99,7 @@ impl DocRegistry {
                 docs: Mutex::new(HashMap::new()),
                 generation: AtomicU64::new(1),
                 retire: Mutex::new(watch::channel(None).0),
+                draining: AtomicBool::new(false),
             }),
         }
     }
@@ -153,9 +157,7 @@ impl DocRegistry {
     /// [`OpenError`].
     pub async fn open(&self, note: Uuid) -> Result<DocHandle, OpenError> {
         let shared = &self.inner.shared;
-        if !matches!(shared.fence.state(), LeaderState::Leader { .. }) {
-            return Err(OpenError::NotLeader);
-        }
+        let epoch = self.may_open().ok_or(OpenError::NotLeader)?;
         let slot = {
             let mut docs = self
                 .inner
@@ -189,7 +191,8 @@ impl DocRegistry {
                 OpenError::Unavailable
             }
         })?;
-        if !matches!(shared.fence.state(), LeaderState::Leader { .. }) {
+        // Another leadership may have written since.
+        if self.may_open() != Some(epoch) {
             return Err(OpenError::NotLeader);
         }
         let generation = self.inner.generation.fetch_add(1, Ordering::Relaxed);
@@ -218,6 +221,12 @@ impl DocRegistry {
         );
         *guard = Some(handle.clone());
         Ok(handle)
+    }
+
+    /// The epoch in which documents open now.
+    fn may_open(&self) -> Option<i64> {
+        let draining = self.inner.draining.load(Ordering::SeqCst);
+        self.inner.shared.fence.held_epoch().filter(|_| !draining)
     }
 
     /// Frees memory by unloading idle documents; fails when none can go.
@@ -268,6 +277,58 @@ impl DocRegistry {
         let handles = self.live_handles().await;
         let flushes = handles.iter().map(DocHandle::flush);
         futures_util::future::join_all(flushes).await;
+    }
+
+    /// Saves and ends every open document before the leadership ends. Until
+    /// [`drained`](Self::drained) no document opens.
+    pub(crate) async fn drain(&self, patience: Duration) {
+        let until = Instant::now() + patience;
+        self.inner.draining.store(true, Ordering::SeqCst);
+        let ends = self.slots().into_iter().map(|(_, slot)| async move {
+            // A document that is being read at this moment does not open when it is there: it has
+            // nothing to save.
+            let handle = match timeout_at(until, slot.handle.lock()).await {
+                Ok(guard) => guard.clone(),
+                Err(_) => None,
+            };
+            if let Some(handle) = handle {
+                handle.drain(until).await;
+            }
+        });
+        futures_util::future::join_all(ends).await;
+    }
+
+    /// The leadership has ended; the next one opens documents again.
+    pub(crate) fn drained(&self) {
+        self.inner.draining.store(false, Ordering::SeqCst);
+    }
+
+    /// How many documents a stop cannot vouch for: they are still open although they were told to
+    /// end, and may still write, or they ended without having saved everything, whenever that was,
+    /// and nobody opened them since. It tells of the second kind only once.
+    pub(crate) fn unsaved(&self) -> usize {
+        let mut unsaved = 0;
+        let mut docs = self
+            .inner
+            .docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        docs.retain(|_, slot| {
+            // One that is being read has nothing to save.
+            let Ok(mut guard) = slot.handle.try_lock() else {
+                return true;
+            };
+            let open = guard.as_ref().is_some_and(|h| !h.is_gone());
+            if guard.as_ref().is_some_and(|h| !h.is_saved()) {
+                unsaved += 1;
+            }
+            if !open {
+                *guard = None;
+            }
+            drop(guard);
+            open || Arc::strong_count(slot) > 1
+        });
+        unsaved
     }
 
     /// Flushes every open document, then ends every actor: sockets close with 1013 and no Yjs

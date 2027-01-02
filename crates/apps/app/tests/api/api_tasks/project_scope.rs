@@ -49,6 +49,7 @@ async fn two_projects(w: &World) -> (Uuid, Uuid) {
         .await
         .unwrap();
     platform.identity.evict_cached_all();
+    w.tasks.knows_the_settings(&w.t).await;
     (ids[0], ids[1])
 }
 

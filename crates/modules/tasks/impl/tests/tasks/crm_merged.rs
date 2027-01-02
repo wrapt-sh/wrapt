@@ -2,16 +2,23 @@
 //! follow the Directory's person and organization merges (`directory.*.merged`), deal `source_ref`s
 //! follow the CRM's `crm.company.merged` (`merged_deals`), always to the survivor's current
 //! canonical key.
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
 use crate::support::{Fx, create, member};
 use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
+use wrapt_core::ErrorCode;
 use wrapt_core::refs::Ref;
+use wrapt_core::remote::{Call, Carried, Carrier, Lost};
 use wrapt_crm_api::{
     COMPANY, CompanyMergedV1, DEAL, DealRef, MergedCompanyRef, MergedDeal, PERSON,
 };
 use wrapt_db::{Schema, Tx};
-use wrapt_directory_api::EntityMergedV1;
+use wrapt_directory_api::{
+    DirectoryReads, EntityKind, EntityMergedV1, MergeMirror, RemoteDirectoryReads,
+};
 use wrapt_events::{AclSnapshot, Emitter, EventDraft, EventSpec, Events, ModuleEvents, Subject};
 use wrapt_graph::{Acl, Graph, GraphRegistry, ModuleGraph, NewEntity, OutboxSink, PrefixSpec};
 use wrapt_tasks::SCHEMA;
@@ -55,9 +62,44 @@ struct E {
     key: String,
 }
 
+/// The plugin with the contacts is not there. It counts who asks.
+#[derive(Default)]
+struct Away(AtomicUsize);
+
+impl Carrier for Away {
+    fn carry<'a>(&'a self, call: Call<'a>) -> Carried<'a> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let lost = Lost::NotReached(format!("nobody answers {}", call.method));
+        Box::pin(async { Err(lost) })
+    }
+}
+
+/// What Wrapt lets a plugin ask the plugin with the contacts: the merges and nothing else.
+#[derive(Default)]
+struct Merges(Mutex<Vec<MergeMirror>>);
+
+impl Carrier for Merges {
+    fn carry<'a>(&'a self, call: Call<'a>) -> Carried<'a> {
+        let answer = match call.method {
+            "merges_since" => Ok(json!({"ok": *self.0.lock().unwrap()})),
+            "merge_undone" => Ok(json!({"ok": null})),
+            method => Err(Lost::Refused {
+                code: ErrorCode::Forbidden,
+                message: format!("{method} is not offered"),
+            }),
+        };
+        Box::pin(async { answer.map(|a| a.to_string().into_bytes()) })
+    }
+}
+
 impl W {
     async fn new() -> Self {
+        Self::beside(None).await
+    }
+
+    async fn beside(contacts: Option<Arc<dyn DirectoryReads>>) -> Self {
         let mut fx = Fx::new().await;
+        fx.deps.directory_reads = contacts;
         let late = wrapt_tasks::LateTasks::new();
         let events = Events::builder()
             .module(wrapt_graph::events::module_events())
@@ -88,7 +130,7 @@ impl W {
                 .module(crm_graph())
                 .build()
                 .unwrap(),
-            std::sync::Arc::new(OutboxSink::new(events.clone())),
+            Arc::new(OutboxSink::new(events.clone())),
         );
         let cx = wrapt_core::Ctx::system("tasks.tests", fx.clock.clone());
         graph.sync_registry(fx.test.db(), &cx).await.unwrap();
@@ -781,4 +823,84 @@ async fn erasing_a_person_deletes_the_merge_log_rows_that_name_their_key() {
         ],
         "the held task's row and the other people's rows stay"
     );
+}
+
+/// Tasks without the plugin that has the contacts: nobody merges any, and nothing waits for it.
+#[tokio::test]
+async fn without_contacts_there_is_nothing_to_follow() {
+    let away = Arc::new(Away::default());
+    let reads: Arc<dyn DirectoryReads> = Arc::new(RemoteDirectoryReads::new(away.clone()));
+    let w = W::beside(Some(reads.clone())).await;
+    let asked = || away.0.load(Ordering::SeqCst);
+
+    // The jobs that ask it every five minutes end, and the next one begins where this one did.
+    let system = wrapt_core::Ctx::system("tasks.tests", w.fx.clock.clone());
+    let merges = wrapt_tasks::DirectoryMergedReconciler::new(w.fx.deps.clone(), reads.clone());
+    assert_eq!(merges.run(&system, 0).await.unwrap().seen, 0);
+    let undone = wrapt_tasks::DirectoryUnmergedReconciler::new(w.fx.deps.clone(), reads);
+    assert_eq!(undone.run(&system, 0).await.unwrap().seen, 0);
+    assert_eq!(asked(), 2);
+    let marks: i64 = sqlx::query_scalar("SELECT count(*) FROM tasks.directory_merged_state")
+        .fetch_one(w.fx.test.admin())
+        .await
+        .unwrap();
+    assert_eq!(marks, 0);
+
+    // A merge that is still in the feed and names no task needs no answer.
+    let (loser, winner) = (
+        w.entity(COMPANY, "Kestrel Robotics").await,
+        w.entity(COMPANY, "Kestrel Robotics Ltd").await,
+    );
+    w.directory_merged(&loser, &winner, Uuid::now_v7()).await;
+    w.drain().await;
+    assert_eq!(asked(), 2);
+}
+
+/// Tasks as a program hears of each merge only what Wrapt tells a plugin, and of one in a project
+/// that it does not reach only that it happened.
+#[tokio::test]
+async fn a_merge_is_followed_with_what_a_plugin_may_ask() {
+    let contacts = Arc::new(Merges::default());
+    let reads: Arc<dyn DirectoryReads> = Arc::new(RemoteDirectoryReads::new(contacts.clone()));
+    let w = W::beside(Some(reads.clone())).await;
+    let (loser, winner) = (
+        w.entity(COMPANY, "Kestrel Robotics").await,
+        w.entity(COMPANY, "Kestrel Robotics Ltd").await,
+    );
+    let task = w.sales(Some(&loser.key), None).await;
+    w.merge(&loser, &winner).await;
+    let system = wrapt_core::Ctx::system("tasks.tests", w.fx.clock.clone());
+    let merged = MergeMirror {
+        id: Uuid::now_v7(),
+        project_id: Uuid::now_v7(),
+        entity: EntityKind::Organization,
+        from_id: loser.id,
+        from_ref: Some(loser.key.clone()),
+        into_id: winner.id,
+        into_ref: Some(winner.key.clone()),
+        snapshot: Value::Null,
+        moved: Value::Null,
+        choices: Value::Null,
+        actor: Uuid::nil(),
+        at: system.now(),
+        undo_until: None,
+        undone_at: None,
+    };
+    let hidden = MergeMirror {
+        id: Uuid::now_v7(),
+        project_id: Uuid::nil(),
+        entity: EntityKind::Person,
+        from_id: Uuid::nil(),
+        from_ref: None,
+        into_id: Uuid::nil(),
+        into_ref: None,
+        ..merged.clone()
+    };
+    *contacts.0.lock().unwrap() = vec![hidden, merged];
+
+    let merges = wrapt_tasks::DirectoryMergedReconciler::new(w.fx.deps.clone(), reads);
+    let done = merges.run(&system, 0).await.unwrap();
+    assert_eq!((done.seen, done.applied), (2, 1));
+    let company = &w.custom(&task.key).await["company"];
+    assert_eq!(*company, json!(winner.key));
 }

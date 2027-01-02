@@ -50,6 +50,17 @@ fn pack(dir: &Path, out: &Path) -> Result<Packed, Vec<String>> {
     package::pack(dir, PLATFORM, out, &Options::default())
 }
 
+/// The size of the files in `dir`.
+fn bytes(dir: &Path) -> u64 {
+    let entries = fs::read_dir(dir).unwrap().map(|e| e.unwrap());
+    entries
+        .map(|e| match e.metadata().unwrap() {
+            meta if meta.is_dir() => bytes(&e.path()),
+            meta => meta.len(),
+        })
+        .sum()
+}
+
 #[test]
 fn a_package_is_built_read_and_unpacked() {
     let (dir, out, into) = (folder(), TempDir::new().unwrap(), TempDir::new().unwrap());
@@ -64,6 +75,10 @@ fn a_package_is_built_read_and_unpacked() {
     assert_eq!(manifest.namespace(), "acme_counters");
 
     package::unpack(&packed.path, into.path()).unwrap();
+    assert_eq!(
+        package::unpacked_bytes(&packed.path).unwrap(),
+        bytes(into.path())
+    );
     assert_eq!(
         package::check(into.path(), &Options::default()).unwrap(),
         manifest

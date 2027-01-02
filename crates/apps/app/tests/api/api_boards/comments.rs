@@ -17,13 +17,7 @@ async fn comment(api: &Api, who: &Browser, body: Value) -> Value {
 }
 
 async fn drain(api: &Api) {
-    let report = wrapt_testkit::events::drain(&api.t.app.platform.events, &api.t.app.platform.db)
-        .await
-        .unwrap();
-    assert!(
-        report.blocked.is_empty() && report.parked.values().all(|n| *n == 0),
-        "{report:?}"
-    );
+    api.boards.drain(&api.t).await;
 }
 
 async fn inbox_types(api: &Api, who: &Browser) -> Vec<String> {

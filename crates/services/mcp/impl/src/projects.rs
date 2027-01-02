@@ -3,7 +3,7 @@
 //! another value is refused, and a tool of a module switched off in that project is not listed.
 
 use async_trait::async_trait;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use uuid::Uuid;
 use wrapt_core::principal::Principal;
 use wrapt_core::{Ctx, ErrorCode};
@@ -50,14 +50,15 @@ fn mismatch(bound: Uuid) -> Failure {
 }
 
 /// Whether the tool's input schema has a `project` property.
-fn declares_project(tool: &RegisteredTool) -> bool {
-    tool.input_schema()
+fn declares_project(input: &Map<String, Value>) -> bool {
+    input
         .get("properties")
         .and_then(Value::as_object)
         .is_some_and(|p| p.contains_key("project"))
 }
 
-/// The arguments of a call by an agent bound to a project, for a tool that declares `project`:
+/// The arguments of a call by an agent bound to a project, for a tool whose input schema declares
+/// `project`:
 /// absent (or null, or blank) becomes the grant's project, the same project passes (by id or by
 /// slug), any other value is `project.mismatch`. Everything else, personal access tokens and
 /// unbound agents included, passes unchanged.
@@ -65,7 +66,7 @@ fn declares_project(tool: &RegisteredTool) -> bool {
 /// # Errors
 /// [`Failure`] `forbidden` / `project.mismatch`.
 pub(crate) async fn bind_project(
-    tool: &RegisteredTool,
+    input: &Map<String, Value>,
     principal: &Principal,
     mut args: Value,
     info: Option<&dyn ProjectsInfo>,
@@ -73,7 +74,7 @@ pub(crate) async fn bind_project(
     let Some(bound) = principal.agent.as_ref().and_then(|a| a.project) else {
         return Ok(args);
     };
-    if !declares_project(tool) {
+    if !declares_project(input) {
         return Ok(args);
     }
     let Some(object) = args.as_object_mut() else {

@@ -904,6 +904,22 @@ async fn postgres_starts_with_the_c_locale_whatever_the_environment_has() {
     assert_eq!(env, ["postgres-env LC_ALL=C"]);
 }
 
+/// Somebody who wants a server that contacts nobody says so before it starts for the first time.
+#[test]
+fn the_server_is_told_not_to_look_for_plugin_updates() {
+    let given = |name: &str| match name {
+        "WRAPT_PLUGINS_CHECK_UPDATES" => Some("false".to_owned()),
+        "WRAPT__DB__URL" => Some("postgres://somebody.example".to_owned()),
+        "LANG" => Some(String::new()),
+        _ => None,
+    };
+    let inherited = super::core::inherited(given);
+    assert_eq!(
+        inherited,
+        [("WRAPT_PLUGINS_CHECK_UPDATES".to_owned(), "false".to_owned())]
+    );
+}
+
 #[tokio::test]
 async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
     let fx = Fx::new();
@@ -954,6 +970,7 @@ async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
         "WRAPT__IDENTITY__PROVIDER_SECRET_KEY",
         "WRAPT__RELOCATION__SEAL_KEY",
         "WRAPT__RELOCATION__PG_BIN_DIR",
+        "WRAPT__RELOCATION__DATABASE_DIR",
     ]
     .into_iter()
     .collect();
@@ -1021,6 +1038,11 @@ async fn the_server_gets_exactly_the_listed_environment_on_loopback() {
     assert_eq!(
         value("WRAPT__RELOCATION__PG_BIN_DIR"),
         fx.pg.display().to_string()
+    );
+    // It also counts what the database needs.
+    assert_eq!(
+        value("WRAPT__RELOCATION__DATABASE_DIR"),
+        fx.home.join("pg").display().to_string()
     );
 
     // Both database URLs reach the private cluster over loopback as the two application logins.

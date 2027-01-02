@@ -4,30 +4,7 @@ use reqwest::Method;
 use serde_json::{Value, json};
 use wrapt_identity::FIXTURE_PEOPLE;
 
-use crate::world::{ID, Version, Who, World};
-
-const REQUESTS: &str = "/admin/privacy/requests";
-
-/// Asks for a person's data or its erasure and waits for the end.
-async fn privacy(world: &World, mut request: Value) -> String {
-    let tom = &FIXTURE_PEOPLE[1];
-    request["subject_kind"] = json!("staff");
-    request["identifiers"] = json!({"user_ids": [tom.id], "emails": [tom.email]});
-    let made = world.post(REQUESTS, request).await;
-    let id = made["id"].as_str().unwrap().to_owned();
-    world
-        .post(&format!("{REQUESTS}/{id}:verify"), json!({}))
-        .await;
-    world
-        .until("the request is complete", async || {
-            let detail = world.get(&format!("{REQUESTS}/{id}")).await;
-            let status = detail["request"]["status"].as_str()?;
-            assert_ne!(status, "failed", "{detail}");
-            (status == "completed").then_some(())
-        })
-        .await;
-    id
-}
+use crate::world::{ID, REQUESTS, Version, Who, World};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
@@ -83,11 +60,8 @@ async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
     assert_eq!(world.plugin().await["state"], "maintenance");
 
     // What the plugin holds about Tom.
-    let id = privacy(&world, json!({"request_type": "access"})).await;
-    let export = world
-        .get(&format!("{REQUESTS}/{id}/export"))
-        .await
-        .to_string();
+    let request = world.privacy(json!({"request_type": "access"})).await;
+    let export = world.get(&format!("{request}/export")).await.to_string();
     assert!(export.contains("Tom's laps"), "{export}");
     assert!(export.contains("counters.change"), "{export}");
 
@@ -123,11 +97,9 @@ async fn a_removed_plugin_still_answers_for_people_until_it_is_purged() {
         .await;
 
     // Tom is forgotten; the counter stays.
-    privacy(
-        &world,
-        json!({"request_type": "erasure", "erase_mode": "pseudonymize"}),
-    )
-    .await;
+    world
+        .privacy(json!({"request_type": "erasure", "erase_mode": "pseudonymize"}))
+        .await;
     let left: i64 = world
         .one(&format!(
             "SELECT (SELECT count(*) FROM counters.counter WHERE created_by = '{tom}') \

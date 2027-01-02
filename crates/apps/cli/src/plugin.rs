@@ -203,6 +203,8 @@ const LIST: Shape = Shape::Columns(&[
     ("ID", "id"),
     ("NAME", "name"),
     ("VERSION", "version"),
+    ("UPDATE", "update"),
+    ("WITHDRAWN", "withdrawn"),
     ("STATE", "state"),
     ("PROGRAM", "program.state"),
     ("TIER", "tier"),

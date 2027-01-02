@@ -160,6 +160,15 @@ pub(crate) fn specs() -> Vec<SettingSpec> {
             .description("Outgoing mail of the instance: transport, sender, relay (no secrets)")
             .guarded()
             .build(),
+        crate::terminal::gateway::SETTING
+            .spec()
+            .admin_only(true)
+            .guarded()
+            .description(
+                "The service account of the gateway this server runs for the terminal of a \
+                 thread; written only by the server",
+            )
+            .build(),
         RELEASE
             .spec()
             .description("Deployed release announcement for instances running another version")

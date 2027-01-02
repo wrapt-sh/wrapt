@@ -11,6 +11,7 @@
 #   again <TH-n>        another message to that thread, and its answer. A suspended one is resumed first,
 #                       as the screen does it
 #   finish <TH-n>       finishes a thread; a Codex login serves one thread at a time
+#   terminal <TH-n>     opens that thread's terminal and types there; also over a restart (terminal.mjs)
 #   loop <agent>        a loop that has to report its run
 # Fictional data only. The answers of the agents come from the scenarios in dev/threads-rehearsal.
 # shellcheck disable=SC2317 # until_true calls some functions
@@ -40,6 +41,7 @@ setup() {
   local token password; token="$(grep -o '/setup#token=[A-Za-z0-9_-]*' "$1" | head -n 1)"; token="${token#*=}"
   [ -n "$token" ] || fail "no setup link in $1"
   password="rehearsal-$(openssl rand -hex 12)"
+  (umask 077; echo "$password" > "$home/password")
   call POST /auth/setup/exchange "$(jq -n --arg t "$token" '{token:$t}')" >/dev/null
   call POST /auth/setup/admin "$(jq -n --arg p "$password" '{email:"ada@wrapt.example", display_name:"Ada Quill", password:$p, preset:"personal"}')" >/dev/null
   call GET /api/v1/bootstrap | jq -r .csrf_token > "$home/csrf"
@@ -112,6 +114,17 @@ again() {
 }
 finish() { call POST "/api/v1/threads/$1:finish" >/dev/null; ok "$1 is finished"; }
 
+# The person signs in a second time, because one of the two sessions is revoked.
+terminal() {
+  rm -f "$home/cookies-2"
+  (
+    jar="$home/cookies-2"
+    call POST /auth/password/sign-in "$(jq -n --arg p "$(cat "$home/password")" '{email:"ada@wrapt.example", password:$p}')" >/dev/null
+    call GET /api/v1/bootstrap | jq -r .csrf_token > "$home/csrf-2"
+  )
+  NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt /opt/internet/bin/node /opt/internet/terminal.mjs "$1" "$home" || exit 1
+}
+
 loop() {
   local key digest n
   key="$(call POST /api/v1/loops "$(jq -n --arg a "$1" '{project:"default", name:("Rehearsal " + $a), definition:{agent:$a, instructions:("Say that the rehearsal ran. [[scenario:rehearsal-loop-" + $a + "]]")}}')" | jq -r .loop.key)"
@@ -127,6 +140,6 @@ loop() {
 step="${1:?a step}"; shift
 case "$step" in
   command) command_of_the_screen ;;
-  setup | pair | online | accounts | thread | again | finish | loop) "$step" "$@" ;;
+  setup | pair | online | accounts | thread | again | finish | terminal | loop) "$step" "$@" ;;
   *) fail "no step $step" ;;
 esac

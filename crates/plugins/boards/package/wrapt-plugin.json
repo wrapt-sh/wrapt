@@ -1,0 +1,77 @@
+{
+  "plugin": {
+    "id": "boards",
+    "name": "Boards",
+    "version": "0.1.0",
+    "kind": "module",
+    "tier": "process",
+    "license": "Apache-2.0",
+    "repository": "https://git.example/wrapt/boards",
+    "description": "Infinite collaborative whiteboards that agents read and write.",
+    "removable": true
+  },
+  "compat": { "wrapt": ">=0.2.0", "plugin_api": "1" },
+  "process": {
+    "program": "wrapt-plugin-boards",
+    "protocol": 0,
+    "paths": ["/api/v1/board-folders", "/api/v1/board-templates", "/api/v1/boards"],
+    "websockets": ["/api/v1/boards/collab"]
+  },
+  "database": {
+    "oldest_program": "0.1.0",
+    "key_prefixes": ["B"],
+    "link_kinds": ["board_item"]
+  },
+  "permissions": {
+    "scopes": [
+      "boards:admin",
+      "boards:read",
+      "boards:write",
+      "comments:read",
+      "files:write",
+      "inbox:write",
+      "links:read",
+      "people:read",
+      "projects:read",
+      "review:write",
+      "search:read"
+    ],
+    "events_publish": [
+      "boards.board.agent_edited",
+      "boards.board.archived",
+      "boards.board.created",
+      "boards.board.deleted",
+      "boards.board.edited",
+      "boards.board.moved",
+      "boards.board.renamed",
+      "boards.board.restored",
+      "boards.board.shared",
+      "boards.template.saved"
+    ],
+    "events_consume": ["comments.comment.created"],
+    "jobs": [
+      "boards.autoversion",
+      "boards.compact",
+      "boards.housekeeping",
+      "boards.project"
+    ],
+    "mcp_tools": [
+      { "name": "boards.add_items", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.arrange_items", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.create_board", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.find", "access": "read", "scopes": ["boards:read", "search:read"] },
+      { "name": "boards.fit_frame", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.get", "access": "read", "scopes": ["boards:read"] },
+      { "name": "boards.list", "access": "read", "scopes": ["boards:read"] },
+      { "name": "boards.place_item", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.read_items", "access": "read", "scopes": ["boards:read"] },
+      { "name": "boards.revert_edit", "access": "write", "scopes": ["boards:write"] },
+      { "name": "boards.update_items", "access": "write", "scopes": ["boards:write"] }
+    ],
+    "toolsets": ["boards", "boards-write"],
+    "search_providers": ["boards"],
+    "review_handlers": ["boards.create", "boards.edit"],
+    "egress": ["*"],
+    "settings": ["boards.enabled"]
+  }
+}

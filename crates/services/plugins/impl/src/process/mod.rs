@@ -6,8 +6,10 @@
 //! * [`program`]: one run of the program;
 //! * [`keeper`]: which program must run now, and starting it again when it stops;
 //! * [`change`]: install, update, the way back and purge, each safe to interrupt;
+//! * [`moving`]: taking the plugins along when the instance moves to another server;
 //! * [`check`]: whether a program offers what its approved manifest says;
 //! * [`calls`]: what the rest of the server asks of a running plugin;
+//! * [`websocket`]: the WebSockets it speaks with browsers;
 //! * [`contracts`]: the contracts that plugins answer;
 //! * [`shell`]: the same for the review queue and the Inbox.
 
@@ -18,10 +20,13 @@ mod check;
 mod contracts;
 mod data;
 mod keeper;
+mod moving;
+mod problem;
 mod program;
 pub(crate) mod repo;
 mod shell;
 mod store;
+mod websocket;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -44,7 +49,13 @@ pub(crate) use change::{Fetched, PURGING, to_the_end};
 pub use check::described_settings;
 pub use contracts::PluginCarrier;
 use keeper::Slot;
+pub use moving::{
+    Destination, MoveProblem, Mover, Place, arriving_folder, delete_packages, drop_places,
+    places_in, this_server,
+};
 pub use shell::ShellParts;
+pub use store::PROGRAMS;
+pub use websocket::{PluginSocket, WebSocketPath};
 
 use crate::PluginsPolicy;
 
@@ -148,6 +159,23 @@ pub trait SharedData: Send + Sync {
     -> Result<(), String>;
 }
 
+/// Counts as work under way until it is dropped.
+pub type Hold = Box<dyn std::any::Any + Send + Sync>;
+
+/// Whether this instance works, or moves to another server.
+#[async_trait]
+pub trait Instance: Send + Sync {
+    /// The mode as this server knows it now.
+    fn mode(&self) -> wrapt_relocation_api::Mode;
+
+    /// Counts a piece of work that writes. A move waits until nothing is counted, so count first
+    /// and read the mode afterwards: then the work is counted, or it sees the move.
+    fn hold(&self) -> Hold;
+
+    /// Ends when the mode is another than `seen`.
+    async fn changed(&self, seen: wrapt_relocation_api::Mode);
+}
+
 /// What a plugin may ask of the server.
 pub trait CoreSide: Send + Sync {
     /// The routes below `/_core/v0` for the plugin of this approved manifest. `sealer` makes the
@@ -206,6 +234,8 @@ pub struct ProgramsDeps {
     pub shared: Arc<dyn SharedData>,
     /// What a plugin may ask of the server.
     pub core: Arc<dyn CoreSide>,
+    /// Whether the instance works or moves: no plugin works while it is copied.
+    pub instance: Arc<dyn Instance>,
     /// The address people use for this instance.
     pub origin: String,
     /// The release of the server.
@@ -227,6 +257,7 @@ pub(crate) struct Live {
     pub sealer: Sealer,
     pub mode: Mode,
     pub version: String,
+    pub log: tokio::sync::mpsc::WeakSender<String>,
 }
 
 /// An installed process plugin as the server knows it, also while its program does not run.
@@ -277,7 +308,7 @@ pub(crate) struct Inner {
     /// Runs until the server stops; every keeper hangs on it.
     keepers: tokio_util::task::TaskTracker,
     stop: tokio_util::sync::CancellationToken,
-    running: std::sync::atomic::AtomicBool,
+    running: tokio::sync::watch::Sender<bool>,
 }
 
 /// The programs of the installed process plugins. Cheap to clone.
@@ -326,7 +357,7 @@ impl Programs {
             on_change: std::sync::OnceLock::new(),
             keepers: tokio_util::task::TaskTracker::new(),
             stop: tokio_util::sync::CancellationToken::new(),
-            running: std::sync::atomic::AtomicBool::new(false),
+            running: tokio::sync::watch::Sender::new(false),
         }))
     }
 
@@ -411,11 +442,35 @@ impl Programs {
                 return None;
             }
         };
+        // The problem quotes the file. Whoever installed the plugin has read it there.
         WebFile::parse(&text)
-            .inspect_err(|problem| {
-                tracing::error!(plugin = id, problem, "a plugin's screens cannot be used");
-            })
+            .inspect_err(|_| tracing::error!(plugin = id, "a plugin's screens cannot be used"))
             .ok()
+    }
+
+    /// The plugins of marketplaces of ours, as they are now: an administrator who gives one of
+    /// them other keys ends its trust.
+    pub(crate) async fn ours(&self) -> std::collections::BTreeSet<String> {
+        let read = async {
+            let mut tx = self.begin().await?;
+            let ids: Vec<String> = sqlx::query_scalar(
+                "SELECT p.id FROM plugins.plugin p \
+                 JOIN plugins.marketplace m ON m.id = p.marketplace_id \
+                 WHERE p.tier = 'process' AND m.trust = 'first-party'",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+            let _ = tx.rollback().await;
+            Ok::<_, String>(ids)
+        };
+        match read.await {
+            Ok(ids) => ids.into_iter().collect(),
+            Err(problem) => {
+                tracing::error!(problem, "no plugin counts as one of ours");
+                std::collections::BTreeSet::new()
+            }
+        }
     }
 
     /// The folder with the built screens of an installed plugin: of the version it has, and of

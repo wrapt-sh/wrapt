@@ -23,11 +23,14 @@ use wrapt_plugin_db::plugins::{self as rights, KeyPrefix, LinkKind, PluginRights
 use wrapt_plugin_link::wire::{Describe, KnownPrefix, SettingValue};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{
-    Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps, SharedData,
+    Hold, Instance, Offer, OwnRecord, ProcessPrivacy, Programs, ProgramsDeps, SchemaDumps,
+    SharedData,
 };
 use wrapt_privacy_api::{PrivacyEntry, PrivacyRegistry};
 use wrapt_realtime::handshake::{RecheckBus, RecheckTarget};
+use wrapt_relocation::mode::ModeWatcher;
 use wrapt_relocation::pgtools::{PgConn, PgTools};
+use wrapt_relocation_api::Mode;
 use wrapt_search_api::SearchService;
 use wrapt_settings::{SettingSpec, Settings, SettingsRegistry};
 use wrapt_shell::ShellRegistry;
@@ -42,6 +45,27 @@ const PAGE: i64 = 200;
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// Whether the instance works, or moves to another server.
+struct Moves(ModeWatcher);
+
+#[async_trait]
+impl Instance for Moves {
+    fn mode(&self) -> Mode {
+        self.0.mode()
+    }
+
+    fn hold(&self) -> Hold {
+        Box::new(self.0.inflight().enter())
+    }
+
+    async fn changed(&self, seen: Mode) {
+        let mut changes = self.0.subscribe();
+        if changes.wait_for(|now| now.mode != seen).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// Dumps of one schema with the Postgres tools of the server.
@@ -373,7 +397,7 @@ impl SharedData for Shared {
             return Err("files under a legal hold remain".to_owned());
         }
         if files.remaining > 0 {
-            return Err("files are still being deleted; try again in a minute".to_owned());
+            return Err("files are still being deleted; try again later".to_owned());
         }
         self.purge_records(cx, &module).await?;
         self.events
@@ -449,6 +473,7 @@ pub(crate) fn build(
             }),
             shared: Arc::new(shared),
             core: Arc::new(super::plugin_asks::Core::new(platform, shell.as_ref())),
+            instance: Arc::new(Moves(platform.mode.clone())),
             origin: platform.http.app_origin.clone(),
             wrapt: platform.release.version.clone(),
             first_pause: FIRST_PAUSE,
@@ -482,6 +507,7 @@ pub(crate) fn build(
         identity.set_absent_modules(crate::absent::modules_without(&installed));
         settings.set_plugins(settings_of(offers));
         projects.set_plugin_addresses(offers.iter().flat_map(Offer::addresses).collect());
+        projects.set_plugin_modules(offers.iter().map(|o| o.manifest.namespace()).collect());
         let mut registry = PrivacyRegistry::builder();
         for entry in &privacy {
             registry = registry.entry(entry.clone());
@@ -495,7 +521,10 @@ pub(crate) fn build(
             Ok(registry) => privacy_service.bind_registry(Arc::new(registry)),
             // The register keeps what it had: a plugin with a broken entry must not take the
             // others out of it.
-            Err(problems) => tracing::error!(?problems, "the privacy register is not updated"),
+            Err(problems) => tracing::error!(
+                problems = problems.len(),
+                "the privacy register is not updated: names in it are wrong or there twice"
+            ),
         }
     }));
     platform.plugins.bind_programs(programs.clone());
@@ -543,13 +572,13 @@ fn settings_of(offers: &[Offer]) -> SettingsRegistry {
                 let module = offer.manifest.namespace();
                 usable.extend(specs.into_iter().map(|spec| (module.clone(), spec)));
             }
-            Err(problem) => {
-                tracing::error!(plugin = offer.id, problem, "its settings are left out");
-            }
+            // The problem has the plugin's words, and the installation has checked them.
+            Err(_) => tracing::error!(plugin = offer.id, "its settings are left out"),
         }
     }
     SettingsRegistry::build(usable).unwrap_or_else(|problems| {
-        tracing::error!(?problems, "the settings of the plugins are left out");
+        let problems = problems.len();
+        tracing::error!(problems, "the settings of the plugins are left out");
         SettingsRegistry::default()
     })
 }
@@ -563,7 +592,6 @@ fn kinds_of(offer: &Offer) -> Vec<PluginKind> {
             kind: j.kind.clone(),
             queue: j.queue.clone(),
             max_attempts: j.max_attempts,
-            fires: offer.enabled || j.maintenance,
         })
         .collect()
 }

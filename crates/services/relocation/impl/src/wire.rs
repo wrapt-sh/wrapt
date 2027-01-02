@@ -2,7 +2,7 @@
 //! sequenced write is recorded by, and the transcript of the hello exchange (plan D3).
 
 use wrapt_relocation_api::protocol::{
-    BASE_PATH, FileProviderV1, HelloResponseV1, RunnerLinksV1, SignInSettingsV1,
+    BASE_PATH, ComputerV1, FileProviderV1, HelloResponseV1, RunnerLinksV1, SignInSettingsV1,
 };
 
 use crate::crypto::{CryptoError, HelloTranscript, b64_decode, sha256};
@@ -68,15 +68,17 @@ pub fn request_hash(method: &str, path: &str, n: u64, body: &[u8]) -> [u8; 32] {
 
 /// A digest of the parts of the hello answer the transcript cannot otherwise see.
 ///
-/// `runner_links` joins the digested value only when the answer carries it, so the digest of an
-/// answer without it is byte for byte what an earlier source computes and verifies; an answer
-/// with it cannot be altered or stripped without the MAC failing at a current source.
+/// `runner_links` and `computer` join the digested value only when the answer carries them, so the
+/// digest of an answer without them is byte for byte what an earlier source computes and
+/// verifies; an answer with one cannot be altered or stripped without the MAC failing at a
+/// current source.
 #[must_use]
 pub fn hello_answer_digest(
     file_providers: &[FileProviderV1],
     sign_in: &SignInSettingsV1,
     fresh: bool,
     runner_links: Option<&RunnerLinksV1>,
+    computer: Option<&ComputerV1>,
     target_key_public: Option<&str>,
 ) -> [u8; 32] {
     let mut value = serde_json::json!({
@@ -87,6 +89,9 @@ pub fn hello_answer_digest(
     if let Some(map) = value.as_object_mut() {
         if let Some(links) = runner_links {
             map.insert("runner_links".to_owned(), serde_json::json!(links));
+        }
+        if let Some(computer) = computer {
+            map.insert("computer".to_owned(), serde_json::json!(computer));
         }
         // The target key's public key, not its signature (that signs the transcript).
         if let Some(public) = target_key_public {
@@ -111,6 +116,7 @@ pub fn hello_transcript_hash(
         &answer.sign_in,
         answer.fresh,
         answer.runner_links.as_ref(),
+        answer.computer.as_ref(),
         answer.target_key.as_ref().map(|k| k.public.as_str()),
     );
     Ok(HelloTranscript {
@@ -139,6 +145,8 @@ pub fn links_path(receive_id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use wrapt_relocation_api::protocol::DiskV1;
+
     use super::*;
 
     fn providers() -> Vec<FileProviderV1> {
@@ -166,16 +174,16 @@ mod tests {
             .as_bytes(),
         );
         assert_eq!(
-            hello_answer_digest(&providers(), &signs(), true, None, None),
+            hello_answer_digest(&providers(), &signs(), true, None, None, None),
             earlier
         );
     }
 
     #[test]
     fn the_target_key_is_covered_by_the_digest_and_its_absence_changes_nothing() {
-        let none = hello_answer_digest(&providers(), &signs(), true, None, None);
-        let one = hello_answer_digest(&providers(), &signs(), true, None, Some("a2V5LW9uZQ"));
-        let two = hello_answer_digest(&providers(), &signs(), true, None, Some("a2V5LXR3bw"));
+        let none = hello_answer_digest(&providers(), &signs(), true, None, None, None);
+        let one = hello_answer_digest(&providers(), &signs(), true, None, None, Some("a2V5LW9uZQ"));
+        let two = hello_answer_digest(&providers(), &signs(), true, None, None, Some("a2V5LXR3bw"));
         assert!(
             none != one && none != two && one != two,
             "stripping or swapping the key breaks the MAC"
@@ -192,12 +200,28 @@ mod tests {
             direction: "wrapt_dials".to_owned(),
             address: None,
         };
-        let none = hello_answer_digest(&providers(), &signs(), true, None, None);
-        let a = hello_answer_digest(&providers(), &signs(), true, Some(&dials), None);
-        let b = hello_answer_digest(&providers(), &signs(), true, Some(&wrapt), None);
+        let none = hello_answer_digest(&providers(), &signs(), true, None, None, None);
+        let a = hello_answer_digest(&providers(), &signs(), true, Some(&dials), None, None);
+        let b = hello_answer_digest(&providers(), &signs(), true, Some(&wrapt), None, None);
         assert!(
             none != a && none != b && a != b,
             "stripping or changing it breaks the MAC"
         );
+    }
+
+    #[test]
+    fn what_the_target_says_about_its_computer_is_covered_by_the_digest() {
+        let of = |platform: &str| ComputerV1 {
+            platform: platform.to_owned(),
+            protocol: 0,
+            plugins: Some(DiskV1 { id: 1, free: 1 }),
+            files: None,
+            database: None,
+        };
+        let (mac, linux) = (of("aarch64-apple-darwin"), of("x86_64-unknown-linux-gnu"));
+        let none = hello_answer_digest(&providers(), &signs(), true, None, None, None);
+        let a = hello_answer_digest(&providers(), &signs(), true, None, Some(&mac), None);
+        let b = hello_answer_digest(&providers(), &signs(), true, None, Some(&linux), None);
+        assert!(none != a && none != b && a != b);
     }
 }

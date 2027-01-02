@@ -179,13 +179,16 @@ fn not_json_is_index_invalid() {
 // choose_version -------------------------------------------------------------------------
 
 #[test]
-fn chooses_the_highest_compatible_non_yanked_version() {
+fn chooses_the_highest_compatible_version_that_is_no_test_version() {
     let m = good("full");
     let e = m.plugin("notes-docs-look").unwrap();
     // 1.2.0 ok; 1.1.0 yanked; 2.0.0-rc.1 needs core >=2.0.0-0.
     let v = marketplace::choose_version(e, &core("1.4.0"), PLUGIN_API, None).unwrap();
     assert_eq!(v.version, core("1.2.0"));
-    let v = marketplace::choose_version(e, &core("2.0.0-rc.2"), PLUGIN_API, None).unwrap();
+    // The test version is for whoever names it, also on a test version of Wrapt.
+    let choose = |v| marketplace::choose_version(e, &core("2.0.0-rc.2"), PLUGIN_API, v);
+    assert_eq!(choose(None).unwrap_err().code(), "version_incompatible");
+    let v = choose(Some("2.0.0-rc.1")).unwrap();
     assert_eq!(v.version, core("2.0.0-rc.1"));
 }
 
@@ -216,8 +219,17 @@ fn no_compatible_version_is_refused_and_plugin_api_must_equal() {
     let e = &m.plugins[0];
     let err = marketplace::choose_version(e, &core("2.5.0"), PLUGIN_API, None).unwrap_err();
     assert_eq!(err.code(), "version_incompatible");
+    let (id, version) = (&e.id, &e.versions[0].version);
+    let sentence = format!("{id} {version} needs Wrapt >=1.0, <2. This is Wrapt 2.5.0.");
+    assert_eq!(err.to_string(), sentence);
     let err = marketplace::choose_version(e, &core("1.5.0"), PLUGIN_API + 1, None).unwrap_err();
     assert_eq!(err.code(), "version_incompatible");
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "{id} {version} needs version 1 of the plugin interface. This Wrapt has version 2."
+        )
+    );
     marketplace::choose_version(e, &core("1.5.0"), PLUGIN_API, None).unwrap();
 }
 
@@ -238,6 +250,29 @@ fn perms(scopes: &[&str], egress: &[&str]) -> Permissions {
         egress: egress.iter().map(|s| (*s).to_string()).collect(),
         ..Permissions::default()
     }
+}
+
+/// Fewer scopes of a tool let more agents use it.
+#[test]
+fn an_administrator_approves_which_agents_may_use_a_tool() {
+    let with = |scopes: serde_json::Value| -> Permissions {
+        let mut tool = serde_json::json!({"name": "counters.get", "access": "read"});
+        if !scopes.is_null() {
+            tool["scopes"] = scopes;
+        }
+        serde_json::from_value(serde_json::json!({"mcp_tools": [tool]})).unwrap()
+    };
+    let all = with(serde_json::Value::Null);
+    let two = with(serde_json::json!(["counters:read", "people:read"]));
+    let one = with(serde_json::json!(["counters:read"]));
+    for (old, new) in [(&all, &two), (&all, &one), (&two, &one), (&one, &two)] {
+        let diff = permission_diff(Some(old), new);
+        assert!(diff.widened(), "{diff:?}");
+    }
+    let asked = &permission_diff(Some(&two), &one).lists["mcp_tools"];
+    assert_eq!(asked.added, ["counters.get:read with counters:read"]);
+    let other_order = with(serde_json::json!(["people:read", "counters:read"]));
+    assert!(permission_diff(Some(&two), &other_order).is_empty());
 }
 
 #[test]
@@ -364,6 +399,7 @@ fn refusal_codes_are_stable() {
         (Refusal::ArchiveTooLarge(1), "archive_too_large"),
         (Refusal::SourceNotAllowed("x".into()), "source_not_allowed"),
         (Refusal::FetchFailed("x".into()), "fetch_failed"),
+        (Refusal::ToolMissing("git".into()), "tool_missing"),
     ];
     for (r, code) in cases {
         assert_eq!(r.code(), code);

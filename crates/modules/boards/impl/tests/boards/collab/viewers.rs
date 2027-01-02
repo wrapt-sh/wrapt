@@ -13,14 +13,14 @@ use wrapt_boards::ViewerSampler;
 use wrapt_boards::collab::{BoardsHooks, NoProjection, collab_config};
 use wrapt_collab::contract::Wrapt;
 use wrapt_collab::contract::support::Client;
-use wrapt_collab::{CollabConfig, CollabDeps, CollabRuntime};
+use wrapt_collab::{CollabConfig, CollabDeps, CollabRuntime, NotSaved};
 
 use crate::collab::support::{Fixture, OWNER, READER, WRITER, user};
 
 struct Running {
     rt: CollabRuntime,
     token: CancellationToken,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), NotSaved>>>,
 }
 
 impl Running {
@@ -68,11 +68,15 @@ impl Running {
         }
     }
 
-    async fn stop(mut self) {
+    async fn stop(self) {
+        assert_eq!(self.stopped().await, Ok(()));
+    }
+
+    async fn stopped(mut self) -> Result<(), NotSaved> {
         self.token.cancel();
-        if let Some(task) = self.task.take() {
-            let _ = tokio::time::timeout(Duration::from_secs(20), task).await;
-        }
+        let task = self.task.take().unwrap();
+        let ended = tokio::time::timeout(Duration::from_secs(20), task).await;
+        ended.unwrap().unwrap()
     }
 }
 
@@ -152,4 +156,33 @@ async fn open_sessions_are_sampled_again_without_any_join_or_leave() {
         .unwrap();
     eventually(|| async { peaks(&f, board).await == vec![(1, 1)] }).await;
     running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_is_clean_only_when_the_last_sample_is_written() {
+    let f = Fixture::new().await;
+    let board = f.create_doc().await;
+    for in_time in [true, false] {
+        let running = Running::start(&f, Duration::from_secs(3600)).await;
+        // Something else holds the samples, so that a write has to wait.
+        let mut held = f.test.admin().begin().await.unwrap();
+        sqlx::query("LOCK TABLE boards.viewer_sample IN ACCESS EXCLUSIVE MODE")
+            .execute(&mut *held)
+            .await
+            .unwrap();
+        let mut writer = Client::new(board, user(WRITER));
+        writer.join(running.rt.registry(), true, true).await;
+        let stopped = tokio::spawn(running.stopped());
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!stopped.is_finished(), "a write is under way");
+        if in_time {
+            held.rollback().await.unwrap();
+            assert_eq!(stopped.await.unwrap(), Ok(()));
+            assert_eq!(peaks(&f, board).await, [(1, 1)]);
+        } else {
+            let late = stopped.await.unwrap().unwrap_err();
+            assert!(late.late_writes, "{late}");
+            held.rollback().await.unwrap();
+        }
+    }
 }

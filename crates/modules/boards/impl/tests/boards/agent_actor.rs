@@ -55,7 +55,7 @@ pub(crate) struct World {
     queued: Arc<YrsDocs>,
     pub(crate) faults: Arc<Faults>,
     token: CancellationToken,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), wrapt_collab::NotSaved>>>,
 }
 
 impl World {

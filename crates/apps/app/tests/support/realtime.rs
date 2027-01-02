@@ -205,6 +205,11 @@ pub async fn app_with_extra(settings: &[(&str, &str)], extra: Vec<super::Adapter
     app_in(settings, extra, false, false).await
 }
 
+/// As [`app`], on the database `test`.
+pub async fn app_on(test: TestDb, settings: &[(&str, &str)]) -> TestApp {
+    app_in_with(test, settings, vec![], false, false, None).await
+}
+
 /// As [`app`], with an in-memory object store behind Files.
 pub async fn app_with_memory_files(settings: &[(&str, &str)]) -> TestApp {
     app_in(settings, vec![], true, false).await
@@ -218,7 +223,8 @@ pub async fn app_relaxed(settings: &[(&str, &str)]) -> TestApp {
 
 /// As [`app`], with the join port of laptop servers (OV4d2) set to `join_port`.
 pub async fn app_with_join_port(settings: &[(&str, &str)], join_port: u16) -> TestApp {
-    app_in_with(settings, vec![], false, false, Some(join_port)).await
+    let test = TestDb::new().await.unwrap();
+    app_in_with(test, settings, vec![], false, false, Some(join_port)).await
 }
 
 async fn app_in(
@@ -227,17 +233,18 @@ async fn app_in(
     files: bool,
     relaxed: bool,
 ) -> TestApp {
-    app_in_with(settings, extra, files, relaxed, None).await
+    let test = TestDb::new().await.unwrap();
+    app_in_with(test, settings, extra, files, relaxed, None).await
 }
 
 async fn app_in_with(
+    test: TestDb,
     settings: &[(&str, &str)],
     extra: Vec<super::Adapter>,
     files: bool,
     relaxed: bool,
     join_port: Option<u16>,
 ) -> TestApp {
-    let test = TestDb::new().await.unwrap();
     grant_platform_roles(&test).await;
     let mut cfg = config(&test, settings);
     if relaxed {

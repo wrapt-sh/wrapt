@@ -216,7 +216,7 @@ async fn a_path_belongs_to_the_first_who_asks_for_it() {
     let mut world = World::new().await;
     world.publish_beside(
         "tally",
-        "TLY",
+        &["TLY"],
         &Version {
             script: Some("exec sleep 600"),
             manifest: |m| {

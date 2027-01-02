@@ -116,8 +116,15 @@ sudo journalctl -u wrapt-runner --lines 50    # what the runner says
 | "claude is not installed in this image" | Claude Code was left out or could not be fetched. Run the command again, without `--without-claude`, and start a new thread |
 | "Only Codex works on this runner until then" | A download from another maker failed. Run the same command again |
 | "This server has no runner to offer yet" | This Wrapt was built from source. Only a release brings a runner |
+| _Console_ says that Wrapt's terminal service is not running | It starts again by itself after a crash, or when it no longer answers. If it stays away, `wrapt server logs server` says why, in the lines with `terminal` |
 
-**Not there yet:** a Mac or another Linux as a runner, a runner for a Wrapt that only your home network reaches (`--home-network`), and the terminal inside a thread. The chat with the agent works.
+**The terminal.** _Console_ in a thread shows the agent's own terminal, and you can open more windows there. Only the owner of the thread types there. Everybody else who sees the thread can watch. It needs no port and no setting: your browser reaches it at Wrapt's address, and Wrapt reaches the machine over the connection of the runner. What the terminals show is recorded and kept for 12 months among Wrapt's files; what somebody types is recorded only where the terminal shows it.
+
+- A thread that ran before the upgrade to a Wrapt with the terminal gets it at the next start of its machine: suspend the thread and resume it. The runner itself needs no update for it.
+- After a restart of the runner's machine or of its Docker, a thread is suspended. Its terminal is there again when you write to the agent in the chat or choose _Resume_ in the thread's menu.
+- `wrapt thread ssh` and the previews of a web page that an agent built need a gateway of your own. An installation has none.
+
+**Not there yet:** a Mac or another Linux as a runner, and a runner for a Wrapt that only your home network reaches (`--home-network`).
 
 ### Wrapt and the agents on one machine
 
@@ -156,7 +163,19 @@ Mail is off. Invite links and password-reset links are shown to the admin to cop
 To serve a team, you need two host names (the app and the files, for example `wrapt.example.test` and `files.wrapt.example.test`) pointing at the machine, and HTTPS. Two ways:
 
 1. **The `caddy` profile.** In `.env` set `WRAPT_APP_DOMAIN`, `WRAPT_FILES_DOMAIN`, `WRAPT_PUBLIC_URL=https://<app domain>` and `WRAPT_FILES_URL=https://<files domain>`, and `COMPOSE_PROFILES=caddy`; then `wrapt server up`. Caddy obtains certificates for both names and listens on ports 80 and 443. On every `wrapt server up` and `wrapt server upgrade` the profile writes `caddy.env` next to `.env` with `WRAPT__HTTP__TRUSTED_PROXY_HOPS=1` (so each visitor is told apart by address, for the sign-in rate limits and lockout) and, with an `https` public URL, `WRAPT__HTTP__HSTS=true`. The server reads `caddy.env` before `extra.env`, so a value you put in `extra.env` wins; edits to `caddy.env` itself are lost. The saved `compose.selfhost.yaml` is never overwritten: a stack whose saved file predates `caddy.env` gets the settings after you move that file aside and run `wrapt server up`, which saves this release's file. Until then set the two settings in `extra.env` as for an own proxy.
-2. **Your own reverse proxy.** Forward the app name to `127.0.0.1:8080` and the files name to `127.0.0.1:8090`, set the two URLs in `.env`, and run `wrapt server up --url https://<app domain>`. Also put `WRAPT__HTTP__TRUSTED_PROXY_HOPS=<number of proxies in front of the server, normally 1>` and `WRAPT__HTTP__HSTS=true` in `extra.env`. Wrong values let clients spoof their address, or make everyone share one rate-limit bucket, so that one visitor can lock sign-in for all.
+2. **Your own reverse proxy.** Forward the app name to `127.0.0.1:8080` and the files name to `127.0.0.1:8090`, set the two URLs in `.env`, and run `wrapt server up --url https://<app domain>`. Also put `WRAPT__HTTP__TRUSTED_PROXY_HOPS=<number of proxies in front of the server, normally 1>` and `WRAPT__HTTP__HSTS=true` in `extra.env`. Wrong values let clients spoof their address, or make everyone share one rate-limit bucket, so that one visitor can lock sign-in for all. Two paths of the app name are WebSockets, which many proxies have to be told: `/api/v1/ws` (pages that update by themselves) and `/api/v1/terminal/console` (the terminal of a thread). Pass on `Upgrade`, `Connection`, `Origin` and the host name, and keep a quiet connection open for a minute or more. For nginx, beside your `location /`:
+
+   ```nginx
+   location ~ ^/api/v1/(ws|terminal/console)$ {
+       proxy_pass http://127.0.0.1:8080;
+       proxy_http_version 1.1;
+       proxy_set_header Upgrade $http_upgrade;
+       proxy_set_header Connection "upgrade";
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $remote_addr;
+       proxy_read_timeout 120s;
+   }
+   ```
 
 While the hop is trusted, keep `WRAPT_BIND` on loopback (the default): with the `caddy` profile the server port is still published on `WRAPT_BIND`, and a client that reaches it directly could forge `X-Forwarded-For`. When you take the `caddy` profile off, the next `wrapt server up` removes `caddy.env`, and the hop count goes with it. With your own proxy the settings live in `extra.env`: remove `WRAPT__HTTP__TRUSTED_PROXY_HOPS` there when the proxy goes, as nothing removes it for you.
 
@@ -239,7 +258,7 @@ Their passwords are `WRAPT_PG_APP_PASSWORD` and `WRAPT_PG_MIGRATOR_PASSWORD` in 
    $WP_COMPOSE exec -T postgres sh -c 'pg_dumpall -U "$POSTGRES_USER" --globals-only' > wrapt-$STAMP.globals.sql
    ```
    Take both: the dump holds no roles, and the globals file holds the roles the restore needs.
-2. **The files volume** (`workplace_files-data`): the uploaded files, the privacy ledger and the URL signing key.
+2. **The files volume** (`workplace_files-data`): the uploaded files, the privacy ledger, the URL signing key and, in the folder `.console`, the authority for the terminals of threads. That folder has a private key, so keep the backup as safe as `.env`. Without the folder the server makes a new authority, and threads that run then get their terminal back at the next start of their machine.
    ```sh
    docker run --rm -v workplace_files-data:/data:ro -v "$PWD":/backup debian:trixie-slim tar -czf /backup/wrapt-files.tar.gz -C /data .
    ```
@@ -273,6 +292,70 @@ Restore the files volume first when you are on a new machine (the reverse of the
 
 
 **A move fallback restored by hand.** The old computer keeps a fallback for 30 days after a move (see "Move to another server"). If you restore it by hand instead of using `wrapt-server move reopen`, repeat every erasure that was made on the new server after the move, before any traffic. The fallback does not know about them (ADR-0019).
+
+## A plugin was malicious
+
+For the day when a publisher says that a version of a plugin did harm.
+
+A plugin of the kind "program" runs with the rights of the Wrapt server. It could read and change everything that the server can, and the server's passwords and keys too. **Disabling or removing the plugin, a withdrawn version, an update of Wrapt and going back to an older version do not undo anything it did.** Go through all of this.
+
+**1. Was it here?** Compare the version in the announcement with Admin → Plugins, and think of versions that you had in between. With Docker, this lists the versions that Wrapt installed, with their SHA-256. The server stays stopped for it:
+
+```sh
+WP_COMPOSE="docker compose --project-directory $HOME/.workplace/server -f $HOME/.workplace/server/compose.selfhost.yaml --env-file $HOME/.workplace/server/.env"
+$WP_COMPOSE stop server && $WP_COMPOSE up -d postgres
+$WP_COMPOSE exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT plugin_id, version, sha256 FROM plugins.plugin_version"'
+```
+
+Without Docker, stop Wrapt first, then start only its database:
+
+```sh
+cd ~/.workplace/server-native
+PG=/opt/homebrew/opt/postgresql@17/bin    # where your PostgreSQL 17 is
+PORT=$(sed -n 's/.*"postgres": *\([0-9]*\).*/\1/p' ports.json)
+LC_ALL=C $PG/pg_ctl -D pg -w -l logs/postgres.log -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=" start
+PGPASSWORD=$(sed -n 's/^WRAPT_PG_PASSWORD=//p' server.env) $PG/psql -h 127.0.0.1 -p $PORT -U postgres -d workplace \
+  -c 'SELECT plugin_id, version, sha256 FROM plugins.plugin_version'
+$PG/pg_ctl -D pg -m fast stop
+```
+
+No hit is not a proof: the program could change the database, an installation that failed after the program had started may leave no line, and deleting a plugin's data deletes its lines. When the version was offered while you installed or updated, treat it as a hit.
+
+**2. Stop Wrapt, not the plugin.** With Docker: `wrapt server down`. Without Docker: quit Wrapt, or press Ctrl-C in its window, and take the computer off the network. Do not use "Disable" or "Remove" for this: Wrapt starts the program of such a plugin again when it has to export, erase or clean up data. **Do not start Wrapt again with this data.** It would start the program.
+
+**3. Keep a copy,** if somebody is to look into it: the volumes `workplace_postgres-data`, `workplace_files-data` and `workplace_plugins-data` (the `docker run … tar` command under Backup, once for each) and the folder `~/.workplace/server`. Without Docker, copy `~/.workplace/server-native`. Do not run anything from the copy.
+
+**4. Start from something the program could not touch.**
+
+- **With Docker:** a backup from **before** the version was installed, into new, empty volumes. `wrapt server down --delete-data` deletes the old ones. Then take the passwords and keys out of `.env` (step 5), run `wrapt server up`, which makes new ones, and go on with [Restore](#restore), with this new `.env`. The server's container has no access to the computer around it, so that can stay, unless it also runs agents (next point).
+- **Computers that run agents:** the server starts work on them, so the program could too. Look for threads that nobody started, and set the computer up again when in doubt.
+- **Without Docker:** the program had the rights of your user account. Treat the whole computer as read by others, and set it up again or go back to a backup of the computer from before.
+- **Files in an S3 bucket** belong to this too: the server's key for it was readable.
+- **Without a backup from before** there is no state you can trust. Set up a new Wrapt, and take over by hand only what you can check.
+
+The programs of your plugins are not in the backup, and that is good: none of them comes back by itself. A plugin without its program says so in Admin → Plugins. After step 6, install the same version again with `wrapt plugin upgrade <id>@<version>`. Its data stays.
+
+**5. Change every password and key that the server could read,** before the new Wrapt is on the network:
+
+- In `.env` (without Docker `server.env`): the passwords of the database (`WRAPT_PG_…`) and the keys that the table under [Install and start](#install-and-start) names. Delete these lines, and the next start writes new ones. **Keep the privacy pepper** (`WRAPT__PRIVACY__PEPPER`): without it Wrapt does not know who asked to be erased. What was stored with the old keys, such as AI accounts and connections, can then not be read, and you enter it again.
+- At the other services: AI accounts, GitHub, Google, Stripe, mail, the S3 bucket, the sign-in provider.
+- Without Docker, everything that was on that computer: SSH keys, browser sessions, password files.
+- In Wrapt, sign everybody out and end all access tokens and open invitations. The backup also brought the old password of the database back. Do both in the restored database, before the last line of Restore starts the server:
+
+```sh
+$WP_COMPOSE exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -v new="$POSTGRES_PASSWORD" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+ALTER ROLE CURRENT_USER PASSWORD :'new';
+UPDATE identity.session SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.pat SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.agent_token SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.service_account_token SET revoked_at = now() WHERE revoked_at IS NULL;
+UPDATE identity.invite SET revoked_at = now(), revoke_reason = 'revoked' WHERE revoked_at IS NULL AND redeemed_at IS NULL;
+SQL
+```
+
+After the start, pair the computers that run agents again. Whoever had a password in Wrapt sets a new one.
+
+**6. Update Wrapt** to the version in the announcement before you install plugins again. What people entered after the backup is lost. Tell them, and tell those whose data the program could read.
 
 ## Move to another server
 
@@ -329,9 +412,16 @@ Each setup code gives the server a new fingerprint. A server that runs an earlie
 
 **What pauses.** While the move runs, writes are refused ("Wrapt is moving"), threads are suspended, Loops are paused, and outbound sends are held. Reading and signing in still work.
 
-**Plugins with a program of their own.** Wrapt cannot take these along yet. While one is installed, or was removed and not purged, the move is refused and names it. Purging a plugin deletes its data. The new server must have none either.
+**Plugins with a program of their own.** They move in the same version, with their data, their settings and what you approved. So does a plugin that you removed and did not purge, because its data moves too.
 
-**What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), and the local-disk signing key for file URLs. The bundle holds no cluster roles: the new server keeps its own database logins.
+- The new server may be another kind of computer. Then Wrapt gets the package for it from the plugin's marketplace before anything stops. If the marketplace has none, the move does not start and names the plugin: update it to a version that has one, or purge it, which deletes its data.
+- Every plugin must run on the old server when you start the move. Wrapt tries them all first and names one that does not run.
+- The new server checks each package against the version you approved and starts each program once, before you switch. Until then the plugins do no work of their own there.
+- After a cancel they work on the old server again at once, and nothing of them stays on the new one.
+
+**Space.** The copy is made where the files are, on both servers. The new server then also needs room for the files themselves, the database and the plugins. Wrapt checks before the start that everything fits, and adds up what is on the same disk. It cannot see two things, so check them yourself: an object store such as S3, and the database of a server in Docker or with a Postgres of its own. The page says how much the database needs.
+
+**What does not move.** Settings you made in `extra.env` (set them again on the new server), browser sessions (everyone signs in again), the local-disk signing key for file URLs, and the authority for the terminals of threads. The new server makes its own two. The bundle holds no cluster roles: the new server keeps its own database logins.
 
 **Keys after a move.** The moved instance's keys travel in the bundle. The new server seals them in its database under its seal key. They replace the matching `.env` values, which are then unused. Keep the new server's `.env` with the seal key in the backup: without it the stored keys cannot be read.
 
@@ -385,6 +475,26 @@ wrapt server down --delete-data  # also deletes the volumes: asks you to type "w
 
 Every variable of `.env` is documented in `.env.selfhost.example` (the repository file; `wrapt` carries the same text). Server settings not in `.env` go in `extra.env`.
 
+## What the server contacts by itself
+
+Wrapt sends no usage data, and the server does not look for new versions of itself. Without being asked, and before you connect anything, it contacts one place:
+
+| What | When | What the other side sees | How to switch it off |
+|---|---|---|---|
+| The list of Wrapt's marketplace, `https://github.com/wrapt-sh/marketplace`, read with `git`. Also the list of each marketplace that you add | Once a day, an hour after a failure, and when you choose _Refresh_ | Your server's address and that it runs `git`. Nothing about your Wrapt, its version or its plugins | `WRAPT_PLUGINS_CHECK_UPDATES=false` in `extra.env` (without Docker in the environment of `wrapt server run`) **before the first start**. Later: Admin → System, the setting `plugins.check_updates`, which wins over the variable |
+
+Nothing is installed by this: Admin → Plugins says that there is a newer version, and an administrator installs it. _Refresh_ works with the check switched off too.
+
+What you set up is used from then on, also at times when nobody clicks:
+
+- AI accounts: a check every five minutes that the account still works.
+- Connected services (GitHub, Google and others): new data, and new access before the old one ends.
+- Sign-in with Google or another provider, mail, notifications in the browser (through the push service of that browser), files in an S3 bucket.
+- Runners and cloud servers that you added. Agents contact their makers and whatever their work needs; a project's settings say what they may reach.
+- With the `caddy` profile: Let's Encrypt, for the certificates.
+
+Without Docker, the server also installs the agents' command line tools from npm after the first start and after an update, and asks them every six hours which models they have. They may contact their makers for it.
+
 ## Without Docker (binary mode)
 
 `wrapt server run --no-docker` runs the server on native binaries beside a private PostgreSQL 17 server, with no container. It is what the desktop app runs for "Start" (ADR-0116 "OV3 as built"); you can also run it by hand. It stays in the foreground until you stop it. macOS and Linux only.
@@ -394,7 +504,7 @@ wrapt server run --no-docker
 ```
 
 - **PostgreSQL 17 is a separate install.** Nothing is embedded. The command looks for the programs (`postgres`, `initdb`, `pg_ctl`, `pg_isready`, `pg_dump`, `psql`) in this order: `--pg-bin-dir`, `$WRAPT_PG_BIN_DIR`, Homebrew (`postgresql@17`), Postgres.app, `/usr/lib/postgresql/17/bin` (Debian and Ubuntu), `/usr/pgsql-17/bin` (RHEL), then `PATH`. A directory counts only for major version 17. With none it stops with `postgres_missing` and lists where it looked.
-- **The binaries.** It needs `wrapt-server`, `config/` and `dist/` beside the `wrapt` command, as in the release archive; `--bin-dir` names another directory.
+- **The binaries.** It needs `wrapt-server`, `config/` and `dist/` beside the `wrapt` command, as in the release archive; `--bin-dir` names another directory. `wrapt-gateway`, which is in the same archive, serves the terminal of threads; without it they have only the chat.
 - **The home** is `~/.workplace/server-native` (`--home` changes it), mode 0700: `pg/` (the data directory), `files/`, `plugins/`, `runner/`, `backups/`, `logs/` (`postgres.log`, `server.log`), `server.env` (mode 0600, the generated secrets, never overwritten) and `ports.json`. It is separate from the Docker mode's `~/.workplace/server`.
 - **Loopback only.** Every listener is on `127.0.0.1`, and the address is `http://127.0.0.1:<port>`. There is no way to bind another address; to serve other people use the Docker mode with HTTPS (above).
 - **Ports are fixed at the first start.** The app port is 7300, or the next free one up to 7399; the other listeners and PostgreSQL get free ports. They are written to `ports.json` and never change, because sessions, tokens and passkeys are bound to the address. If a saved port is taken later, the command stops with `port_in_use` and names it.
@@ -411,4 +521,4 @@ wrapt server run --no-docker
 
 ## Continuous check
 
-The `selfhost-boot` workflow builds the images from a pull request, boots this stack on a runner with Docker's containerd image store, completes the first-admin setup, makes a loop and a thread, uploads and reads back a file (local disk, and with the Garage profile), checks what Caddy passes on (`dev/selfhost-caddy-check.sh`), runs `wrapt server status` and removes everything. It also upgrades a server of the newest release to the pull request's build (`dev/upgrade-check.sh`), and looks into the images for parts of plugins. It runs when the stack's files or a migration change, and on demand. `dev/selfhost-boot-check.sh` is the script it runs; you can point it at your own instance.
+The `selfhost-boot` workflow builds the images from a pull request, boots this stack on a runner with Docker's containerd image store, completes the first-admin setup, makes a loop and a thread, uploads and reads back a file (local disk, and with the Garage profile), checks what Caddy passes on (`dev/selfhost-caddy-check.sh`) and whether the terminal of threads answers (`dev/selfhost-terminal-check.sh`), runs `wrapt server status` and removes everything. It also upgrades a server of the newest release to the pull request's build (`dev/upgrade-check.sh`), and looks into the images for parts of plugins. It runs when the stack's files or a migration change, and on demand. `dev/selfhost-boot-check.sh` is the script it runs; you can point it at your own instance.

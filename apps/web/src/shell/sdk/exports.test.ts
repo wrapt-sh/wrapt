@@ -69,6 +69,7 @@ describe('shell/sdk public surface (plan 4.9)', () => {
         'ProjectChip',
         'ProjectDot',
         'PersonName',
+        'IntegrationLabel',
         'PersonAvatar',
         'searchPeople',
         'useAllPeople',

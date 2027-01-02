@@ -90,8 +90,8 @@ fn info_of(spec: &ToolSpec) -> ToolInfo {
 
 /// Whether the write would be held back as a proposal by the caller's policy for the tool's
 /// module.
-fn proposes(cx: &Ctx, spec: &ToolSpec) -> bool {
-    let Some((module, _)) = spec.name.split_once('.') else {
+fn proposes(cx: &Ctx, tool: &ToolInfo) -> bool {
+    let Some((module, _)) = tool.name.split_once('.') else {
         return false;
     };
     let Ok(scope) = format!("{module}:write").parse::<Scope>() else {
@@ -282,6 +282,23 @@ impl LoopsRunGate {
         }
     }
 
+    /// [`decide`](Self::decide) for a tool of Wrapt or of one of its own plugins.
+    async fn decide_own(
+        &self,
+        cx: &Ctx,
+        loaded: &Loaded,
+        tool: &ToolInfo,
+        args: &Value,
+    ) -> Result<GateDecision, ToolError> {
+        let limits = &loaded.definition.limits;
+        self.decide(loaded, tool, args, |_| Extra {
+            task: (tool.name == "tasks.create")
+                .then(|| limits.task_creates.unwrap_or(DEFAULT_TASK_CREATES)),
+            proposal: proposes(cx, tool).then(|| limits.proposals.unwrap_or(DEFAULT_PROPOSALS)),
+        })
+        .await
+    }
+
     /// The bookkeeping after a dispatch, the same for a static and a proxied tool.
     async fn settle(
         &self,
@@ -314,13 +331,7 @@ impl RunToolGate for LoopsRunGate {
     ) -> Result<GateDecision, ToolError> {
         let loaded = self.running(run_ref).await?;
         self.recheck_owner(cx, &loaded).await?;
-        let limits = &loaded.definition.limits;
-        self.decide(&loaded, &info_of(spec), args, |_| Extra {
-            task: (spec.name == "tasks.create")
-                .then(|| limits.task_creates.unwrap_or(DEFAULT_TASK_CREATES)),
-            proposal: proposes(cx, spec).then(|| limits.proposals.unwrap_or(DEFAULT_PROPOSALS)),
-        })
-        .await
+        self.decide_own(cx, &loaded, &info_of(spec), args).await
     }
 
     async fn after_call(
@@ -346,9 +357,11 @@ impl RunToolGate for LoopsRunGate {
             .into_iter()
             .find(|n| n.replace('.', "_") == wire_name)
         else {
+            // A tool of our own plugin is no such tool: like one of Wrapt, the run's grant says
+            // whether the run has it.
             return match tool {
-                Some(_) => Err(refuse("The tool is not declared by this loop.")),
-                None => Ok(()),
+                Some(tool) if tool.proxied => Err(refuse("The tool is not declared by this loop.")),
+                _ => Ok(()),
             };
         };
         let principal = cx.principal();
@@ -396,6 +409,9 @@ impl RunToolGate for LoopsRunGate {
     ) -> Result<GateDecision, ToolError> {
         let loaded = self.running(run_ref).await?;
         self.recheck_owner(cx, &loaded).await?;
+        if !tool.proxied {
+            return self.decide_own(cx, &loaded, tool, args).await;
+        }
         let limits = &loaded.definition.limits;
         // A plugin write is a proposal like any agent write: one shared counter.
         self.decide(&loaded, tool, args, |_| Extra {

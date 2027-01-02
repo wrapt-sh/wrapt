@@ -260,6 +260,7 @@
       "EntityChip",
       "EntityLink",
       "EntityRow",
+      "IntegrationLabel",
       "LINK_ROW",
       "LinkRowText",
       "Panel",

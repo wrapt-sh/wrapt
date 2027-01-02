@@ -77,6 +77,11 @@ impl Gate {
         self.health()
     }
 
+    /// Returns when one piece of work at most is under way.
+    pub(crate) async fn only_one(&self) {
+        let _ = self.busy.subscribe().wait_for(|n| *n <= 1).await;
+    }
+
     pub(crate) fn health(&self) -> Health {
         Health {
             mode: self.mode(),

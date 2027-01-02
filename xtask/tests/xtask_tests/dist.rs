@@ -78,6 +78,8 @@ impl Fx {
             r#"{"index.html":{"src":"index.html"},"src/modules/threads/Page.tsx":{"src":"src/modules/threads/Page.tsx"}}"#,
         );
         write(&r.join("fake-bin"), CORE_PROGRAM);
+        // The release builds every program into one folder; the server's archive takes the gateway.
+        write(&r.join("wrapt-gateway"), "#!/bin/sh\n# the gateway\n");
         // One plugin of the core and two that are not, with their real manifests.
         for path in ["threads", "tasks", "analytics"] {
             let file = format!("crates/modules/{path}/wrapt-plugin.json");
@@ -261,12 +263,25 @@ fn server_archive_carries_dist_config_and_optional_compose() {
     let f = files(&a, "wrapt-server");
     assert!(f.contains(&"dist/index.html".to_string()));
     assert!(f.contains(&"config/default.toml".to_string()));
+    // The server starts this program for the terminal of threads, so they come together.
+    assert!(f.contains(&"wrapt-gateway".to_string()), "{f:?}");
+    assert!(f.contains(&"THIRD_PARTY_NOTICES-wrapt-gateway.md".to_string()));
     assert!(!f.iter().any(|f| f.starts_with("config/collect")), "{f:?}");
     assert!(!f.contains(&"compose.selfhost.yaml".to_string()));
 
     let fx = Fx::new(true);
     let a = fx.build("wrapt-server");
     assert!(files(&a, "wrapt-server").contains(&"compose.selfhost.yaml".to_string()));
+}
+
+#[test]
+fn a_server_archive_needs_the_gateway_beside_the_server() {
+    let fx = Fx::new(true);
+    fs::remove_file(fx.root().join("wrapt-gateway")).expect("rm");
+    let e = err_text(assemble(&fx.args("wrapt-server")));
+    assert!(e.contains("wrapt-gateway"), "{e}");
+    // The worker starts no gateway.
+    assemble(&fx.args("wrapt-worker")).expect("worker");
 }
 
 #[test]
@@ -576,6 +591,8 @@ fn check_rejects_each_missing_required_file() {
         ("wrapt-server", "dist"),
         ("wrapt-server", "config"),
         ("wrapt-server", "wrapt-server"),
+        ("wrapt-server", "wrapt-gateway"),
+        ("wrapt-server", "THIRD_PARTY_NOTICES-wrapt-gateway.md"),
     ] {
         let a = fx.build(kind);
         repack(&a, kind, |t| {
@@ -603,6 +620,12 @@ fn check_rejects_foreign_notices() {
         .expect("w");
     });
     assert!(err_text(check(&a, None, fx.root())).contains("THIRD_PARTY_NOTICES.md"));
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        fs::write(t.join("THIRD_PARTY_NOTICES-wrapt-gateway.md"), "others\n").expect("w");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(e.contains("THIRD_PARTY_NOTICES-wrapt-gateway.md"), "{e}");
 }
 
 #[test]
@@ -613,6 +636,16 @@ fn check_rejects_a_non_executable_binary() {
         fs::set_permissions(t.join("wrapt"), fs::Permissions::from_mode(0o644)).expect("chmod");
     });
     assert!(err_text(check(&a, None, fx.root())).contains("executable"));
+    let a = fx.build("wrapt-server");
+    repack(&a, "wrapt-server", |t| {
+        let mode = fs::Permissions::from_mode(0o644);
+        fs::set_permissions(t.join("wrapt-gateway"), mode).expect("chmod");
+    });
+    let e = err_text(check(&a, None, fx.root()));
+    assert!(
+        e.contains("wrapt-gateway") && e.contains("executable"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -710,6 +743,22 @@ fn non_semver_versions_are_refused() {
 
 // ---- T3c ----
 
+const OFFICIAL_URL: &str = "https://github.com/wrapt-sh/marketplace";
+// Public keys made for this test; nobody has the private ones.
+const KEY: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAG/9X++GjPQENh4rw3ijw+Zvar0p2dkeihTnO3SKPIG signing";
+const SPARE: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrK8cCtRyfaVzbDyb129FI1qOlYtlk5QQSzNdNoJsGr spare";
+
+// Of a kind that our index is not signed with.
+const ECDSA: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDG3cOoC/ghQJO9Hy9/xU5fvK0pp0Uil+/Jxi8LeGEQjszb+POZv2njXg8mmtelGza3UASr83tPXSQMBqbjxVGk= other";
+
+/// The file with the official marketplace, as the build takes it in.
+fn official(url: &str, keys: &[&str]) -> String {
+    serde_json::json!({"id": "wrapt-official", "name": "Wrapt", "url": url, "keys": keys})
+        .to_string()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn gate(
     event: &str,
@@ -732,6 +781,7 @@ fn gate(
         publish_var: o(publish_var),
         images_var: o(images_var),
         sha: "0123abcdef".into(),
+        official: official(OFFICIAL_URL, &[KEY, SPARE]),
         ..GateInput::default()
     })
 }
@@ -755,6 +805,167 @@ fn gate_tag_push_table() {
     assert_eq!(flags(&push(Some("false"), Some("true"))), (false, false));
     assert_eq!(flags(&push(Some("TRUE"), None)), (false, false));
     assert_eq!(flags(&push(Some(""), Some(""))), (false, false));
+}
+
+/// Publishes `version` with `official` as the official marketplace of the build.
+fn publish_with(version: &str, official: String) -> anyhow::Result<xtask::dist::Gate> {
+    release_gate(&GateInput {
+        event: "push".into(),
+        ref_type: "tag".into(),
+        ref_name: format!("v{version}"),
+        publish_var: Some("true".into()),
+        sha: "0123abcdef".into(),
+        official,
+        ..GateInput::default()
+    })
+}
+
+/// A Wrapt without the keys can never check what its official marketplace offers.
+#[test]
+fn gate_publishes_no_release_without_the_keys_of_the_official_marketplace() {
+    for version in ["0.2.0", "0.2.1", "0.10.0", "1.0.0"] {
+        let e = err_text(publish_with(version, official(OFFICIAL_URL, &[])));
+        assert!(
+            e.contains("keys") && e.contains("official-marketplace.json"),
+            "{version}: {e}"
+        );
+        let g = publish_with(version, official(OFFICIAL_URL, &[KEY, SPARE])).expect("gate");
+        assert!(g.publish);
+        assert_eq!(g.warnings, Vec::<String>::new());
+    }
+}
+
+/// Before 0.2.0 there is no plugin to install, and a test version is for trying things.
+#[test]
+fn gate_lets_earlier_and_test_versions_out_without_the_keys_and_says_so() {
+    for (version, test) in [
+        ("0.1.0-rc.1", true),
+        ("0.1.0", false),
+        ("0.1.9", false),
+        ("0.2.0-rc.1", true),
+        ("1.0.0-beta.2", true),
+    ] {
+        let g = publish_with(version, official(OFFICIAL_URL, &[])).expect("gate");
+        assert!(g.publish, "{version}");
+        assert_eq!(g.prerelease, test, "{version}");
+        assert_eq!(g.warnings.len(), 1, "{version}: {:?}", g.warnings);
+        let warning = &g.warnings[0];
+        assert!(
+            warning.contains(version) && warning.contains("official marketplace"),
+            "{warning}"
+        );
+        let g = publish_with(version, official(OFFICIAL_URL, &[KEY, SPARE])).expect("gate");
+        assert_eq!(g.warnings, Vec::<String>::new());
+    }
+}
+
+/// A trial of the workflow publishes nothing, so it only says what is missing.
+#[test]
+fn gate_runs_a_trial_without_the_keys() {
+    let g = release_gate(&GateInput {
+        event: "workflow_dispatch".into(),
+        ref_type: "branch".into(),
+        ref_name: "main".into(),
+        version_input: Some("0.2.0".into()),
+        sha: "0123abcdef".into(),
+        official: official(OFFICIAL_URL, &[]),
+        ..GateInput::default()
+    })
+    .expect("gate");
+    assert!(!g.publish);
+    assert_eq!(g.warnings.len(), 1, "{:?}", g.warnings);
+}
+
+/// A file made for a trial does not get into a release, not even into a test version.
+#[test]
+fn gate_refuses_another_official_marketplace() {
+    let keys = [KEY, SPARE];
+    let other_id = official(OFFICIAL_URL, &keys).replace("wrapt-official", "rehearsal");
+    for (file, why) in [
+        (
+            official("https://marketplace.example/wrapt", &keys),
+            "address",
+        ),
+        (other_id, "id"),
+        (official(OFFICIAL_URL, &[KEY]), "one key"),
+        (
+            official(OFFICIAL_URL, &[KEY, &KEY.replace("signing", "spare")]),
+            "the same key twice",
+        ),
+        (String::new(), "no file"),
+    ] {
+        for version in ["0.1.0-rc.1", "0.1.0"] {
+            assert!(
+                publish_with(version, file.clone()).is_err(),
+                "{version}: {why}"
+            );
+        }
+    }
+}
+
+/// A release whose keys check nothing would be as bad as one without them.
+#[test]
+fn gate_refuses_keys_that_check_nothing() {
+    let (kind, blob) = (KEY.split(' ').next(), KEY.split(' ').nth(1));
+    let (kind, blob) = (kind.expect("a kind"), blob.expect("a key"));
+    let short = format!("{kind} {} signing", &blob[..blob.len() - 4]);
+    let long = format!("{kind} {blob}AAAA signing");
+    for (key, why) in [(short, "cut off"), (long, "too long")] {
+        let e = err_text(publish_with(
+            "0.2.0",
+            official(OFFICIAL_URL, &[&key, SPARE]),
+        ));
+        assert!(e.contains("official-marketplace.json"), "{why}: {e}");
+        // The program that checks the signatures says the same.
+        assert!(xtask::dist::read_by_ssh_keygen(&key).is_err(), "{why}");
+    }
+    let e = err_text(publish_with(
+        "0.2.0",
+        official(OFFICIAL_URL, &[ECDSA, SPARE]),
+    ));
+    assert!(e.contains("ssh-ed25519"), "{e}");
+    for key in [KEY, SPARE] {
+        xtask::dist::read_by_ssh_keygen(key).expect("a key");
+    }
+}
+
+/// A warning is shown on the page of the run, and the other lines stay as they are.
+#[test]
+fn a_warning_of_the_gate_is_one_line_for_github() {
+    let g = publish_with("0.1.0-rc.1", official(OFFICIAL_URL, &[])).expect("gate");
+    let shown = xtask::dist::gate_warnings(&g);
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].starts_with("::warning"), "{shown:?}");
+    assert!(!shown[0].contains('\n'), "{shown:?}");
+}
+
+/// The servers of a release have the official marketplace of the commit that is released.
+#[test]
+fn only_a_trial_build_names_another_official_marketplace() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut workflows = 0;
+    for entry in fs::read_dir(root.join(".github/workflows")).expect("workflows") {
+        let path = entry.expect("entry").path();
+        let text = fs::read_to_string(&path).expect("workflow");
+        assert!(
+            !text.contains("WRAPT_OFFICIAL_MARKETPLACE"),
+            "{} builds with another official marketplace",
+            path.display()
+        );
+        workflows += 1;
+    }
+    assert!(workflows > 3);
+    let release = fs::read_to_string(root.join(".github/workflows/release.yml")).expect("release");
+    let build = release
+        .split("- name: Build the binaries")
+        .nth(1)
+        .and_then(|rest| rest.split("- name:").next())
+        .expect("the step that builds");
+    assert!(
+        build.contains(" official-marketplace")
+            && build.contains("crates/services/plugins/impl/official-marketplace.json"),
+        "the step compares what the server prints with the file:\n{build}"
+    );
 }
 
 #[test]
@@ -1015,11 +1226,13 @@ const SERVER_IMAGE: &[(&str, &str)] = &[
     ("usr/local/bin/wrapt-worker", CORE_PROGRAM),
     ("usr/local/bin/wrapt-sandbox", "x"),
     ("usr/local/bin/wrapt", "x"),
+    ("usr/local/bin/wrapt-gateway", "x"),
     ("usr/local/bin/harness-server", "x"),
     ("usr/local/bin/workplace-worker", "x"),
     ("app/config/default.toml", "x"),
     ("app/config/selfhost.toml", "x"),
     ("usr/share/doc/workplace/notices/server.md", "x"),
+    ("usr/share/doc/workplace/notices/gateway.md", "x"),
     ("usr/local/man", "a link of Debian"),
     ("usr/share/doc/ffmpeg/copyright", "x"),
     ("etc/passwd", "x"),
@@ -1068,6 +1281,10 @@ fn image_check_accepts_the_core_and_refuses_every_part_of_a_plugin() {
     );
     let e = err_text(run(&SERVER_IMAGE[1..]));
     assert!(e.contains("/usr/local/bin/wrapt-server is missing"), "{e}");
+    let mut files = SERVER_IMAGE.to_vec();
+    files.retain(|(path, _)| *path != "usr/local/bin/wrapt-gateway");
+    let e = err_text(run(&files));
+    assert!(e.contains("/usr/local/bin/wrapt-gateway is missing"), "{e}");
     let tar = image_tar(&fx, SERVER_IMAGE);
     let e = err_text(run_image_check("wrapt-dbt", &tar, fx.root()));
     assert!(e.contains("wrapt, wrapt-web"), "{e}");
@@ -1411,6 +1628,7 @@ fn gate_leaves_the_desktop_apps_out_unless_their_switch_is_on() {
             desktop_input: input.map(str::to_string),
             desktop_var: var.map(str::to_string),
             sha: "0123abcdef".into(),
+            official: official(OFFICIAL_URL, &[KEY, SPARE]),
             ..GateInput::default()
         })
         .expect("gate")
@@ -1447,6 +1665,7 @@ fn gate_builds_the_desktop_apps_on_a_branch_when_asked() {
         version_input: Some("1.2.3".into()),
         desktop_input: Some("true".into()),
         sha: "0123abcdef".into(),
+        official: official(OFFICIAL_URL, &[KEY, SPARE]),
         ..GateInput::default()
     })
     .expect("gate");
@@ -1461,6 +1680,7 @@ fn gate_marks_a_version_with_a_suffix_as_a_test_version() {
             ref_type: "tag".into(),
             ref_name: tag.into(),
             sha: "0123abcdef".into(),
+            official: official(OFFICIAL_URL, &[KEY, SPARE]),
             ..GateInput::default()
         })
         .expect("gate")
@@ -1479,6 +1699,7 @@ fn gate_prints_one_line_per_output() {
         ref_name: "v1.2.3-rc.1".into(),
         publish_var: Some("true".into()),
         sha: "0123abcdef".into(),
+        official: official(OFFICIAL_URL, &[KEY, SPARE]),
         ..GateInput::default()
     })
     .expect("gate");
@@ -1510,6 +1731,7 @@ fn gate_rejects_bad_tags_and_shas() {
             ref_type: "tag".into(),
             ref_name: "v1.0.0".into(),
             sha: sha.into(),
+            official: official(OFFICIAL_URL, &[KEY, SPARE]),
             ..GateInput::default()
         })
     };

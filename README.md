@@ -121,7 +121,7 @@ A **thread** is one piece of work with one agent. You choose Claude Code, Codex 
 - **It starts with the context.** Type `[[` to bring in another thread or a loop. The agent can look up the rest itself.
 - **It works on a branch.** You see the changed files and the pull request at the top of the thread.
 - **You choose how freely Claude Code works:** full access inside its machine, a check on risky actions, or your approval for every command. Codex and OpenCode always have full access inside theirs.
-- **Chat or console.** Write to the agent, or open its real terminal and take over. On a server installed from a release there is only the chat; the terminal is not there yet.
+- **Chat or console.** Write to the agent, or open its real terminal and take over.
 - **It finds you.** When an agent waits for an answer or an approval, it lands in your Inbox.
 
 ### Where threads run

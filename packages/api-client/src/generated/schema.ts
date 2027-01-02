@@ -7594,7 +7594,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** The plugins of a marketplace's stored index, with the installed versions. */
+    /**
+     * The plugins of a marketplace's stored index, with the installed versions, and what of it needs a
+     *     newer Wrapt.
+     */
     get: operations['marketplaces_plugins'];
     put?: never;
     post?: never;
@@ -24833,6 +24836,12 @@ export interface components {
       /** @description A git URL (see the preview). */
       url: string;
     };
+    /** @description One read of a marketplace. */
+    MarketplaceCheck: {
+      /** @description When it was. */
+      at: components['schemas']['Timestamp'];
+      problem?: components['schemas']['MarketplaceProblem'] | null;
+    };
     /** @description A signing key with its fingerprint, for the admin to approve. */
     MarketplaceKey: {
       /** @description The `SHA256:...` fingerprint, as `ssh-keygen -l` prints it. */
@@ -24840,9 +24849,16 @@ export interface components {
       /** @description The public key line. */
       key: string;
     };
+    /** @description Something in an index that needs a newer Wrapt: this one does not know a field or a value of it. */
+    MarketplaceLeftOut: {
+      /** @description The plugin id. */
+      plugin: string;
+      /** @description The version; absent when it is the whole plugin. */
+      version?: string | null;
+    };
     /** @description `GET /marketplaces`. */
     MarketplaceList: {
-      /** @description Every marketplace that was not removed, first-party first. */
+      /** @description Every marketplace that was not removed, the official one first. */
       items: components['schemas']['MarketplaceView'][];
     };
     /** @description Who runs a marketplace. */
@@ -24879,15 +24895,27 @@ export interface components {
       repository: string;
       /** @description The directory in the repository, empty for the root. */
       subdir: string;
+      /**
+       * @description Where the plugin with this id comes from when it is not from here: another marketplace, or
+       *     `first-party` when it is a part of this build. It cannot be installed from here then.
+       */
+      taken_by?: string | null;
       /** @description `native`, `service` or `content`. */
       tier: string;
+      /**
+       * @description The version to update to: newer than the installed one, and this Wrapt can run it. Empty
+       *     for a plugin that was removed.
+       */
+      update?: string | null;
       /** @description Every version, newest first. */
       versions: components['schemas']['MarketplaceVersion'][];
     };
-    /** @description `GET /marketplaces/{id}/plugins`. */
+    /** @description What a marketplace offers. */
     MarketplacePluginList: {
       /** @description The plugins of the stored index. */
       items: components['schemas']['MarketplacePlugin'][];
+      /** @description What is not offered, because it needs a newer Wrapt. */
+      left_out: components['schemas']['MarketplaceLeftOut'][];
     };
     /** @description What `marketplace_preview` shows before anything is stored. */
     MarketplacePreview: {
@@ -24923,6 +24951,18 @@ export interface components {
        */
       url: string;
     };
+    /** @description Why a marketplace could not be read. */
+    MarketplaceProblem: {
+      /**
+       * @description The code that a refresh by hand is refused with (`fetch_failed`, `index_older`,
+       *     `marketplace_keys_changed`, ...).
+       */
+      code: string;
+      /** @description The facts behind it, such as the two numbers of `index_older`. */
+      details?: Record<string, never> | null;
+      /** @description What is wrong, in a sentence. */
+      message: string;
+    };
     /** @description `POST /marketplaces/{id}:refresh`. */
     MarketplaceRefreshBody: {
       /** @description The new key set's fingerprints, after the admin reviewed them. */
@@ -24933,9 +24973,14 @@ export interface components {
      * @enum {string}
      */
     MarketplaceTrust: 'first-party' | 'verified' | 'unverified';
+    /**
+     * @description Why the official marketplace cannot be used (`409 marketplace_unavailable`).
+     * @enum {string}
+     */
+    MarketplaceUnavailable: 'no_keys' | 'id_taken';
     /** @description What removing a marketplace would meet (`GET /marketplaces/{id}/usage`). */
     MarketplaceUsage: {
-      /** @description The first-party marketplace, which is never removed. */
+      /** @description The official marketplace or the plugins linked into the build: neither is ever removed. */
       first_party: boolean;
       /**
        * Format: int32
@@ -24964,8 +25009,7 @@ export interface components {
     };
     /** @description A marketplace as the admin sees it. */
     MarketplaceView: {
-      /** @description When it was added. */
-      added_at: components['schemas']['Timestamp'];
+      added_at?: components['schemas']['Timestamp'] | null;
       /** @description What it is. */
       description?: string | null;
       /** @description The marketplace id (from its index). */
@@ -24974,6 +25018,7 @@ export interface components {
       index_commit?: string | null;
       /** @description The approved signing keys. */
       keys: components['schemas']['MarketplaceKey'][];
+      last_check?: components['schemas']['MarketplaceCheck'] | null;
       /** @description True when the source is a path or `file://` URL on this machine. */
       local: boolean;
       /** @description The display name. */
@@ -24984,12 +25029,18 @@ export interface components {
       /** @description The branch or tag the index is read from; the default branch when empty. */
       ref_name?: string | null;
       refreshed_at?: components['schemas']['Timestamp'] | null;
+      /**
+       * Format: int64
+       * @description The number of the stored index, which only goes up. Absent for an unsigned marketplace.
+       */
+      serial?: number | null;
       /** @description Whether the index carries a verified signature. */
       signed: boolean;
       /** @description The directory of the index in the repository. */
       subdir: string;
       /** @description The trust level. */
       trust: components['schemas']['MarketplaceTrust'];
+      unavailable?: components['schemas']['MarketplaceUnavailable'] | null;
       /** @description The git URL. */
       url: string;
     };
@@ -26284,6 +26335,11 @@ export interface components {
        */
       database_bytes: number;
       /**
+       * @description The new server does not say how much room its database has. It needs about
+       *     `database_bytes` there as well.
+       */
+      database_space_unknown: boolean;
+      /**
        * Format: int64
        * @description About this many minutes of downtime.
        */
@@ -26293,6 +26349,11 @@ export interface components {
        * @description The installed plugin files.
        */
       plugin_store_bytes: number;
+      /**
+       * @description One of the servers keeps its files in an object store, which does not tell what it has
+       *     free. Nobody checks then whether the copy fits there.
+       */
+      space_unknown: boolean;
       /**
        * Format: int64
        * @description The sum.
@@ -30387,10 +30448,14 @@ export interface components {
       state: components['schemas']['PluginState'];
       /** @description `native`, `service`, `content` or `process`. */
       tier: string;
+      /** @description A newer version in its marketplace that this Wrapt can run, as of the last check. */
+      update?: string | null;
       /** @description The last state change. */
       updated_at: components['schemas']['Timestamp'];
       /** @description The installed version. */
       version: string;
+      /** @description Its marketplace took the installed version back. Left out of the JSON unless true. */
+      withdrawn?: boolean;
     };
     /** @description What a package says about its screens. In the package the paths are relative to [`FOLDER`]. */
     PluginWeb: {
@@ -43729,7 +43794,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
+      /** @description plugins; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44229,7 +44294,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed, attempt_exists, or seal_key_missing */
+      /** @description plugins, attempt_exists, or seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44308,7 +44373,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description plugins_installed, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
+      /** @description plugins, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing */
       409: {
         headers: {
           [name: string]: unknown;
@@ -44666,7 +44731,7 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'];
         };
       };
-      /** @description wrong_state, plugins_installed, checks_failed, or no_sign_in_method */
+      /** @description wrong_state, no_space, plugins, checks_failed, or no_sign_in_method */
       409: {
         headers: {
           [name: string]: unknown;

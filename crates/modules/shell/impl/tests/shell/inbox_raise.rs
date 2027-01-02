@@ -384,8 +384,12 @@ async fn an_event_does_its_part_once_and_in_the_name_of_who_caused_it() {
     let once = || svc.on_event(&cx, event.clone(), vec![told()], vec![OVERDUE.to_owned()]);
     let first = once().await.unwrap();
     assert_eq!(first.raised.len(), 1);
+    // What is late after the event is not ended by the event, also when it is read again.
+    let mut later = draft(OVERDUE, &[user(2)], Some(&a), "late again");
+    later.dedupe_key = Some("again".to_owned());
+    svc.raise(&fx.ctx(1), later).await.unwrap();
     let again = once().await.unwrap();
-    assert_eq!((again.raised.len(), again.dropped), (0, vec![user(2)]));
+    assert_eq!((again.raised.len(), again.dropped), (0, vec![]));
 
     let items = fx.items_of(2).await;
     let state = |title: &str, subject: &str| {
@@ -394,8 +398,9 @@ async fn an_event_does_its_part_once_and_in_the_name_of_who_caused_it() {
             .find(|i| i.title == title && i.subject_ref.as_deref() == Some(subject));
         item.unwrap().state.clone()
     };
-    assert_eq!(items.len(), 3);
+    assert_eq!(items.len(), 4);
     assert_eq!(state("late", &a.reference.to_string()), "resolved");
+    assert_eq!(state("late again", &a.reference.to_string()), "open");
     assert_eq!(state("late", &b.reference.to_string()), "open");
     let (by, from, ahead): (serde_json::Value, Option<uuid::Uuid>, bool) = sqlx::query_as(
         "SELECT actor, source_event_id, created_at > $1 FROM shell.inbox_item WHERE title = 'yours'",

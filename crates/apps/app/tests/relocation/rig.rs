@@ -427,7 +427,7 @@ impl Rig {
             platform.files.store.clone(),
             platform.files.inventory.clone(),
             platform.files.config.bucket_prefix.clone(),
-            app.migrator_options().clone(),
+            wrapt_config::Secret::new(app.migrator_url().expose().to_owned()),
             // The directory the cutover recorded (the settings go with the copy).
             None,
         );

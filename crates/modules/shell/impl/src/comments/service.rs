@@ -176,7 +176,7 @@ pub(crate) struct Prepared {
 
 impl Store {
     /// The module's own comment rule for the subject's reference, if one is registered.
-    fn policy_for(&self, reference: &Ref) -> Option<&Arc<dyn CommentPolicy>> {
+    fn policy_for(&self, reference: &Ref) -> Option<Arc<dyn CommentPolicy>> {
         let wrapt_core::refs::Ref::Key(key) = reference else {
             return None;
         };

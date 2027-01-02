@@ -104,6 +104,12 @@ impl CollabHooks for BoardsHooks {
         }
     }
 
+    async fn finish(&self) {
+        if let Some(viewers) = &self.viewers {
+            viewers.finish().await;
+        }
+    }
+
     fn session_report_interval(&self) -> Duration {
         self.report_interval
     }

@@ -59,9 +59,26 @@ const PG_PASSWORDS: [&str; 3] = [
     "WRAPT_PG_MIGRATOR_PASSWORD",
 ];
 /// Variables of this command's own environment that the server and its agents keep.
-const INHERITED: [&str; 7] = [
-    "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR", "SHELL",
+const INHERITED: [&str; 8] = [
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "SHELL",
+    // Switches the daily look for plugin updates off before the first start.
+    "WRAPT_PLUGINS_CHECK_UPDATES",
 ];
+
+/// What the server gets of this command's environment, which `get` reads.
+pub(super) fn inherited(get: impl Fn(&str) -> Option<String>) -> Vec<(String, String)> {
+    let found = INHERITED.iter().filter_map(|name| {
+        let value = get(name).filter(|v| !v.is_empty())?;
+        Some(((*name).to_owned(), value))
+    });
+    found.collect()
+}
 
 /// How long each bounded wait lasts: an iteration count and the pause between two tries.
 #[derive(Debug, Clone, Copy)]
@@ -324,17 +341,10 @@ pub(super) fn config_from(args: &RunArgs, env: &Env) -> Result<Config, String> {
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
             .ok_or("cannot find the directory of this program: pass --bin-dir")?,
     };
-    let mut inherit = Vec::new();
-    for name in INHERITED {
-        let value = if name == "HOME" {
-            env.var("HOME").map(str::to_owned)
-        } else {
-            std::env::var(name).ok()
-        };
-        if let Some(value) = value.filter(|v| !v.is_empty()) {
-            inherit.push((name.to_owned(), value));
-        }
-    }
+    let inherit = inherited(|name| match name {
+        "HOME" => env.var("HOME").map(str::to_owned),
+        _ => std::env::var(name).ok(),
+    });
     let version = release_version(&bin_dir);
     Ok(Config {
         home,
@@ -1359,6 +1369,10 @@ fn server_cmd(cfg: &Config, ctx: &Ctx) -> Cmd {
         (
             "WRAPT__RELOCATION__PG_BIN_DIR",
             ctx.pg_bin.display().to_string(),
+        ),
+        (
+            "WRAPT__RELOCATION__DATABASE_DIR",
+            home.join("pg").display().to_string(),
         ),
         (
             "WRAPT_CONFIG_DIR",

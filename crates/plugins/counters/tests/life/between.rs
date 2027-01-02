@@ -1,5 +1,5 @@
 //! A program that stands between Wrapt and the real one. When a test asks for it, it loses an
-//! answer of the plugin after the plugin gave it, or lets a call never arrive.
+//! answer of the plugin after the plugin gave it, lets a call never arrive or refuses it.
 //!
 //! It is the test binary itself, running [`a_program_between`].
 
@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::net::UnixStream;
+use wrapt_plugin_link::StartKey;
+use wrapt_plugin_link::sign::{ANSWER, SIGNATURE};
+
+use crate::asked::GOSSIP;
 
 /// Where the program finds what a test asks for.
 const FOLDER: &str = "BETWEEN";
@@ -26,10 +30,18 @@ pub(crate) enum Fate {
     Dropped,
     /// The call waits without an end and never reaches the plugin.
     Waits,
+    /// The plugin refuses the call and says [`GOSSIP`].
+    Refused,
 }
 
 impl Fate {
-    const ALL: [Self; 4] = [Self::Lost, Self::Killed, Self::Dropped, Self::Waits];
+    const ALL: [Self; 5] = [
+        Self::Lost,
+        Self::Killed,
+        Self::Dropped,
+        Self::Waits,
+        Self::Refused,
+    ];
 
     const fn name(self) -> &'static str {
         match self {
@@ -37,6 +49,7 @@ impl Fate {
             Self::Killed => "killed",
             Self::Dropped => "dropped",
             Self::Waits => "waits",
+            Self::Refused => "refused",
         }
     }
 }
@@ -99,8 +112,26 @@ fn fate_of(folder: &Path, path: &str) -> Option<Fate> {
     })
 }
 
+/// The plugin's refusal of the call that begins with `head`.
+fn refusal(key: &StartKey, head: &str) -> String {
+    let mut lines = head.lines().filter_map(|line| line.split_once(": "));
+    let signature = lines.find(|(name, _)| *name == SIGNATURE).unwrap().1;
+    let answer = key.sign_answer(signature, 500);
+    let body = json!({"code": "no_luck", "detail": GOSSIP}).to_string();
+    format!(
+        "HTTP/1.1 500 Internal Server Error\r\n{ANSWER}: {answer}\r\n\
+         content-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
 /// Passes one connection on. Each has one call.
-async fn pass(mut from: UnixStream, inside: &Path, folder: &Path) -> std::io::Result<()> {
+async fn pass(
+    mut from: UnixStream,
+    inside: &Path,
+    folder: &Path,
+    key: &StartKey,
+) -> std::io::Result<()> {
     let mut head = Vec::new();
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
         if from.read_buf(&mut head).await? == 0 {
@@ -112,6 +143,7 @@ async fn pass(mut from: UnixStream, inside: &Path, folder: &Path) -> std::io::Re
     match fate {
         Some(Fate::Dropped) => return Ok(()),
         Some(Fate::Waits) => std::future::pending().await,
+        Some(Fate::Refused) => return from.write_all(refusal(key, &line).as_bytes()).await,
         _ => {}
     }
     let mut to = UnixStream::connect(inside).await?;
@@ -148,6 +180,7 @@ async fn a_program_between() {
     let outside = PathBuf::from(start["plugin_socket"].as_str().unwrap());
     let inside = outside.with_file_name("in");
     start["plugin_socket"] = json!(inside);
+    let key: StartKey = serde_json::from_value(start["key"].clone()).unwrap();
     let mut real = tokio::process::Command::new(env!("CARGO_BIN_EXE_wrapt-plugin-counters"))
         .stdin(Stdio::piped())
         .kill_on_drop(true)
@@ -164,8 +197,8 @@ async fn a_program_between() {
         let listener = wrapt_plugin_link::socket::listen(&outside).unwrap();
         loop {
             let (from, _) = listener.accept().await.unwrap();
-            let (inside, folder) = (inside.clone(), folder.clone());
-            tokio::spawn(async move { pass(from, &inside, &folder).await });
+            let (inside, folder, key) = (inside.clone(), folder.clone(), key.clone());
+            tokio::spawn(async move { pass(from, &inside, &folder, &key).await });
         }
     };
     let ended = tokio::select! {

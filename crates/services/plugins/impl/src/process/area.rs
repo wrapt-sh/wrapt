@@ -13,8 +13,7 @@ use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, ConnectOptions as _, Connection as _, PgConnection};
 use wrapt_config::Secret;
 
-/// What went wrong, in words an administrator can use.
-pub(crate) type Problem = String;
+use super::problem::Problem;
 
 #[derive(Debug, Clone)]
 pub(crate) struct Area {
@@ -23,6 +22,7 @@ pub(crate) struct Area {
     login: String,
 }
 
+/// What the database says counts as words of the plugin: it may quote the plugin's SQL and data.
 fn failed(doing: &str) -> impl Fn(sqlx::Error) -> Problem + '_ {
     move |e| {
         let code = e.as_database_error().and_then(DatabaseError::code);
@@ -33,7 +33,10 @@ fn failed(doing: &str) -> impl Fn(sqlx::Error) -> Problem + '_ {
         } else {
             ""
         };
-        format!("{doing} failed: {e}{advice}")
+        match &code {
+            Some(code) => Problem::with(format!("{doing} failed ({code}){advice}"), e),
+            None => format!("{doing} failed: {e}").into(),
+        }
     }
 }
 
@@ -49,7 +52,8 @@ pub(crate) async fn admin(url: &Secret) -> Result<PgConnection, Problem> {
         .await
         .map_err(failed("connecting as the migrator"))?;
     // Where another login runs the migrations, it made the schemas so far. A plugin's schema is
-    // made by the migrator itself.
+    // made by the migrator itself. Notices name the plugin's tables and would go into the server's
+    // log.
     run(
         &mut conn,
         "DO $$ BEGIN \
@@ -57,7 +61,8 @@ pub(crate) async fn admin(url: &Secret) -> Result<PgConnection, Problem> {
              EXECUTE format('GRANT CREATE ON DATABASE %I TO harness_migrator', current_database()); \
            END IF; \
          END $$; \
-         SET ROLE harness_migrator; SET lock_timeout = '10s'",
+         SET ROLE harness_migrator; SET lock_timeout = '10s'; \
+         SET client_min_messages = error",
     )
     .await
     .map_err(failed("acting as the migrator"))?;
@@ -160,22 +165,26 @@ impl Area {
             return Err(format!(
                 "the database schema {:?} belongs to something else",
                 self.schema
-            ));
+            )
+            .into());
         }
         Ok(())
     }
 
     /// Creates the area. What an interrupted installation left is removed first.
     pub(crate) async fn create(&self, conn: &mut PgConnection) -> Result<(), Problem> {
-        let Self {
-            schema,
-            owner,
-            login,
-        } = self;
         self.drop(conn).await?;
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
+        self.create_roles(&mut tx).await?;
+        self.create_schema(&mut tx).await?;
+        tx.commit().await.map_err(failed("a transaction"))
+    }
+
+    /// The part of [`create`](Self::create) that needs no table of Wrapt.
+    pub(crate) async fn create_roles(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let Self { owner, login, .. } = self;
         run(
-            &mut tx,
+            conn,
             format!(
                 "DO $$ BEGIN \
                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{owner}') THEN \
@@ -184,15 +193,26 @@ impl Area {
                  END $$; \
                  CREATE ROLE \"{login}\" NOLOGIN; \
                  GRANT \"{owner}\", \"{login}\" TO harness_migrator WITH INHERIT FALSE, SET TRUE; \
-                 GRANT \"{owner}\" TO \"{login}\" WITH INHERIT FALSE, SET TRUE; \
-                 CREATE SCHEMA \"{schema}\" AUTHORIZATION \"{owner}\"; \
+                 GRANT \"{owner}\" TO \"{login}\" WITH INHERIT FALSE, SET TRUE"
+            ),
+        )
+        .await
+        .map_err(failed("creating the plugin's roles in the database"))
+    }
+
+    /// The empty schema, with what its owner may point at.
+    pub(crate) async fn create_schema(&self, conn: &mut PgConnection) -> Result<(), Problem> {
+        let Self { schema, owner, .. } = self;
+        run(
+            conn,
+            format!(
+                "CREATE SCHEMA \"{schema}\" AUTHORIZATION \"{owner}\"; \
                  GRANT USAGE ON SCHEMA identity, projects TO \"{owner}\"; \
                  GRANT REFERENCES (id) ON identity.\"user\", projects.project TO \"{owner}\""
             ),
         )
         .await
-        .map_err(failed("creating the plugin's place in the database"))?;
-        tx.commit().await.map_err(failed("a transaction"))
+        .map_err(failed("creating the plugin's place in the database"))
     }
 
     /// Creates the extensions the schema needs. The manifest's check allows only names from a list
@@ -225,12 +245,19 @@ impl Area {
         let mut tx = conn.begin().await.map_err(failed("a transaction"))?;
         let doing = "removing the plugin's place in the database";
         for role in [&self.login, &self.owner] {
-            // What the owner role was given outside the schema, by the role that gave it.
+            // What the owner role was given outside the schema, by the role that gave it. An
+            // instance that is being emptied may have lost those tables already.
             let given = if role == &self.owner {
-                format!(
-                    "REVOKE REFERENCES (id) ON identity.\"user\", projects.project FROM \"{role}\"; \
-                     REVOKE USAGE ON SCHEMA identity, projects FROM \"{role}\"; "
-                )
+                [("identity", "\"user\""), ("projects", "project")]
+                    .map(|(schema, table)| {
+                        format!(
+                            "DO $$ BEGIN IF to_regclass('{schema}.{table}') IS NOT NULL THEN \
+                               REVOKE REFERENCES (id) ON {schema}.{table} FROM \"{role}\"; \
+                               REVOKE USAGE ON SCHEMA {schema} FROM \"{role}\"; \
+                             END IF; END $$; "
+                        )
+                    })
+                    .concat()
             } else {
                 String::new()
             };
@@ -395,7 +422,7 @@ impl Area {
         if itself {
             Ok(())
         } else {
-            Err("the database gives the plugin's login another role".to_owned())
+            Err("the database gives the plugin's login another role".into())
         }
     }
 
@@ -412,7 +439,7 @@ impl Area {
         let doing = "a migration of the plugin";
         let mut migrator = sqlx::migrate::Migrator::new(folder)
             .await
-            .map_err(|e| format!("{doing} cannot be read: {e}"))?;
+            .map_err(|e| Problem::with(format!("{doing} cannot be read"), e))?;
         migrator.dangerous_set_table_name(format!("{}._sqlx_migrations", self.schema));
         migrator
             // The transaction below is the only one that changes this schema.
@@ -423,7 +450,7 @@ impl Area {
         let options: PgConnectOptions = plugin
             .expose()
             .parse()
-            .map_err(|_| "the plugin's database address is not usable".to_owned())?;
+            .map_err(|_| Problem::from("the plugin's database address is not usable"))?;
         let mut conn = options.connect().await.map_err(failed(doing))?;
         let mut tx = conn.begin().await.map_err(failed(doing))?;
         // Only this transaction knows the mark. If a migration ended it, although the check of the
@@ -453,10 +480,13 @@ impl Area {
             (Ok(()), Ok(())) => tx.commit().await.map_err(|e| saved(failed(doing)(e))),
             (Err(e), Ok(())) => {
                 let _ = tx.rollback().await;
-                Err(format!("{doing} failed: {e}").into())
+                Err(Problem::with(format!("{doing} failed"), e).into())
             }
-            (Err(e), Err(_)) => Err(saved(format!("{doing} failed: {e}"))),
-            (Ok(()), Err(e)) => Err(saved(format!("{doing} ended the transaction: {e}"))),
+            (Err(e), Err(_)) => Err(saved(Problem::with(format!("{doing} failed"), e))),
+            (Ok(()), Err(e)) => Err(saved(Problem::with(
+                format!("{doing} ended the transaction"),
+                e,
+            ))),
         }
     }
 
@@ -628,7 +658,7 @@ mod tests {
         run(&mut place.test.admin().acquire().await.unwrap(), sql)
             .await
             .unwrap();
-        let problem = place.open().await.map(drop).unwrap_err();
+        let problem = place.open().await.map(drop).unwrap_err().to_string();
         assert!(problem.contains("`max_connections`"), "{problem}");
         assert!(problem.contains("limit of its own"), "{problem}");
         place.leave().await;
@@ -645,7 +675,7 @@ mod tests {
         run(&mut place.test.admin().acquire().await.unwrap(), sql)
             .await
             .unwrap();
-        let problem = place.open().await.map(drop).unwrap_err();
+        let problem = place.open().await.map(drop).unwrap_err().to_string();
         assert!(problem.contains("another role"), "{problem}");
         let closed: bool =
             sqlx::query_scalar("SELECT NOT rolcanlogin FROM pg_roles WHERE rolname = $1")

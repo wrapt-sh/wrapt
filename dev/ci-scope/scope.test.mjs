@@ -54,6 +54,7 @@ test('files that both sides read run both suites', () => {
 
 test('the event schemas run the Rust suite', () => {
   assert.deepEqual(on('docs/events/product.account.created.v1.json'), ['rust']);
+  assert.deepEqual(on('docs/self-hosting.md'), ['rust']);
 });
 
 test('the self-host and thread image inputs', () => {

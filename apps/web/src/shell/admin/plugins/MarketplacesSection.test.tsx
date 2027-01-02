@@ -11,16 +11,18 @@ import { setDataLayer } from '@/data/current';
 import { handlers } from '@/mocks/handlers';
 import {
   holdMockMarketplace,
+  keepOnlyTheOfficialMarketplace,
   MOCK_FINGERPRINTS,
   mockInstallPlan,
   queueMockMarketplaceRefusal,
   resetMockMarketplaces,
   setMockKeysChanged,
   setMockMarketplacePluginState,
+  setMockOfficial,
   widenMockPlugin,
 } from '@/mocks/marketplaces';
 import { resetMockPlugins } from '@/mocks/plugins';
-import { endMockSession, resetMockState } from '@/mocks/state';
+import { endMockSession, mockState, resetMockState } from '@/mocks/state';
 import { installPlugin, planInstall } from '@/shell/admin/plugins/marketplaces-api';
 import { renderShell, signInMock, type MockSignedIn } from '@/shell/states/test-harness';
 import { maintenanceStore } from '@/shell/system/maintenance-store';
@@ -88,7 +90,6 @@ async function openMarketplaces(user: User) {
   await user.click(screen.getByRole('button', { name: 'Marketplaces' }));
   return within(await screen.findByRole('table', { name: 'Marketplaces' }));
 }
-// The first match: a marketplace's name can also be its chip's label ("Official").
 const rowOf = (scope: Scope, text: string) =>
   within((scope.getAllByText(text)[0] as HTMLElement).closest('tr') as HTMLElement);
 
@@ -100,9 +101,203 @@ async function openMarketplace(user: User, name: string) {
 async function openInstall(user: User, marketplace: string, pluginId: string) {
   const detail = await openMarketplace(user, marketplace);
   const row = rowOf(detail, pluginId);
-  await user.click(row.getByRole('button', { name: /^(Install|Upgrade)$/ }));
-  return within(await screen.findByRole('dialog', { name: /^(Install|Upgrade) / }));
+  await user.click(row.getByRole('button', { name: /^(Install|Update to .*)$/ }));
+  return within(await screen.findByRole('dialog', { name: /^(Install|Update) / }));
 }
+
+describe('Admin › Plugins › Marketplaces: a build without the official keys', () => {
+  const LATER = 'Plugins from Wrapt come with a later version.';
+  beforeEach(() => {
+    setMockOfficial('no_keys');
+  });
+
+  it('says that plugins come later, and offers nothing that cannot work', async () => {
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    const official = rowOf(list, 'Wrapt');
+    expect(official.getByText('https://github.com/wrapt-sh/marketplace')).toBeVisible();
+    expect(official.getByText('Not in use')).toBeVisible();
+    expect(official.queryByRole('button')).toBeNull();
+    expect(screen.getByText(LATER)).toBeVisible();
+    expect(screen.getByText(/You do not have to do anything\./)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add marketplace' })).toBeEnabled();
+  });
+
+  it('says it once when the marketplace is opened, and asks the server for nothing', async () => {
+    const user = userEvent.setup();
+    const detail = await openMarketplace(user, 'Wrapt');
+    expect(detail.getByText(LATER)).toBeVisible();
+    expect(screen.getAllByText(LATER)).toHaveLength(1);
+    expect(detail.queryByRole('table')).toBeNull();
+    expect(detail.queryByText(/0 plugins/)).toBeNull();
+    expect(count('GET', '/api/v1/marketplaces/wrapt-official/plugins')).toBe(0);
+    expect(count('GET', '/api/v1/marketplaces/wrapt-official/pending-builds')).toBe(0);
+  });
+
+  it('does not invite to choose a marketplace while there is none to choose', async () => {
+    keepOnlyTheOfficialMarketplace();
+    const user = userEvent.setup();
+    await openMarketplaces(user);
+    expect(screen.getByText(LATER)).toBeVisible();
+    expect(screen.queryByText(/Choose a marketplace to see its plugins/)).toBeNull();
+    // There is nothing to look for either.
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText('1 marketplace')).toBeVisible();
+  });
+
+  it('says what to do when another marketplace has its id', async () => {
+    setMockOfficial('id_taken');
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    expect(
+      screen.getByText('The official marketplace cannot be used on this server.'),
+    ).toBeVisible();
+    expect(screen.queryByText(LATER)).toBeNull();
+    expect(rowOf(list, 'Wrapt').queryByRole('button')).toBeNull();
+  });
+});
+
+const setDailyCheck = (on: boolean) => {
+  const found = mockState.system.settings.find((s) => s.key === 'plugins.check_updates');
+  if (found) found.effective = on;
+};
+
+describe('Admin › Plugins › Marketplaces: the official marketplace', () => {
+  const REFRESH = '/api/v1/marketplaces/wrapt-official:refresh';
+  it('is official, shows its last check, can be refreshed and not removed', async () => {
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    const row = rowOf(list, 'Wrapt');
+    expect(row.getByText('Official')).toBeVisible();
+    expect(row.getByText('https://github.com/wrapt-sh/marketplace')).toBeVisible();
+    expect(row.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(row.queryByRole('button', { name: 'Remove' })).toBeNull();
+    // It was read before, so the page does not read it again by itself.
+    expect(count('POST', REFRESH)).toBe(0);
+  });
+
+  it('offers for each plugin what can be done with it', async () => {
+    const user = userEvent.setup();
+    const detail = await openMarketplace(user, 'Wrapt');
+    expect(await detail.findByText('5 plugins · list 12 · index at e07b1c5 · Wrapt')).toBeVisible();
+    const tasks = rowOf(detail, 'tasks');
+    expect(tasks.getByText('Part of this build')).toBeVisible();
+    expect(tasks.queryByRole('button')).toBeNull();
+    const ledger = rowOf(detail, 'ledger');
+    expect(ledger.getByText('The publisher withdrew 0.1.0')).toBeVisible();
+    expect(ledger.getByText('0.3.0 needs a newer Wrapt')).toBeVisible();
+    expect(ledger.getByRole('button', { name: 'Update to 0.2.0' })).toBeEnabled();
+    const surveys = rowOf(detail, 'survey-forms');
+    expect(surveys.getByText('Up to date')).toBeVisible();
+    expect(surveys.queryByRole('button')).toBeNull();
+    const bookings = rowOf(detail, 'bookings');
+    expect(bookings.getByRole('button', { name: 'Install' })).toBeEnabled();
+    expect(bookings.getByText(/· program$/)).toBeVisible();
+    expect(detail.getByText(/^Not shown, because they need a newer Wrapt:/)).toHaveTextContent(
+      'floor-plans',
+    );
+  });
+
+  it('installs and updates a test version that somebody chose, and chooses none itself', async () => {
+    const user = userEvent.setup();
+    const detail = await openMarketplace(user, 'Wrapt');
+    const choose = async (title: string, version: string) => {
+      const row = rowOf(detail, 'stocktaking');
+      expect(row.getByText('Only test versions so far')).toBeVisible();
+      await user.click(row.getByRole('button', { name: 'Choose a version' }));
+      const drawer = within(await screen.findByRole('dialog', { name: title }));
+      const list = drawer.getByRole('combobox', { name: 'Version' });
+      expect(list).toHaveDisplayValue('Choose a version');
+      const plans = count('POST', '/api/v1/plugins:plan');
+      await user.selectOptions(list, version);
+      await drawer.findByRole('region', { name: 'Pinned source' });
+      // Nothing was asked about a version that nobody chose.
+      expect(count('POST', '/api/v1/plugins:plan')).toBe(plans + 1);
+      return drawer;
+    };
+    const first = await choose('Install Stocktaking', '0.1.0-rc.1');
+    await user.click(first.getByRole('checkbox', { name: 'I reviewed these permissions' }));
+    await user.click(first.getByRole('button', { name: 'Install 0.1.0-rc.1' }));
+    expect(await screen.findByText('Stocktaking 0.1.0-rc.1 is installed')).toBeVisible();
+
+    const next = await choose('Update Stocktaking', '0.1.0-rc.2');
+    await user.click(next.getByRole('button', { name: 'Update to 0.1.0-rc.2' }));
+    expect(await screen.findByText('Stocktaking 0.1.0-rc.2 is updated')).toBeVisible();
+    expect(bodyOf('POST', '/api/v1/plugins/stocktaking:upgrade')).toMatchObject({
+      version: '0.1.0-rc.2',
+    });
+    expect(await rowOf(detail, 'stocktaking').findByText('Up to date')).toBeVisible();
+  });
+
+  it('is read once by itself when nobody read it yet', async () => {
+    setMockOfficial('unread');
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    await waitFor(() => {
+      expect(rowOf(list, 'Wrapt').getByText('5')).toBeVisible();
+    });
+    expect(count('POST', REFRESH)).toBe(1);
+  });
+
+  it('is not read by itself when the daily check is off', async () => {
+    setMockOfficial('unread');
+    setDailyCheck(false);
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    expect(
+      await screen.findByRole('checkbox', { name: 'Look for new versions once a day' }),
+    ).not.toBeChecked();
+    expect(rowOf(list, 'Wrapt').getByText('Not read yet')).toBeVisible();
+    await user.click(list.getByText('Wrapt'));
+    const detail = within(await screen.findByRole('region', { name: 'Wrapt marketplace' }));
+    expect(detail.getByText(/This marketplace was not read yet\./)).toBeVisible();
+    expect(detail.queryByRole('table')).toBeNull();
+    expect(count('POST', REFRESH)).toBe(0);
+  });
+
+  it('does not try again by itself when the first read failed', async () => {
+    setMockOfficial('unread');
+    queueMockMarketplaceRefusal('refresh', 'index_signature_invalid');
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    await waitFor(() => {
+      expect(count('POST', REFRESH)).toBe(1);
+    });
+    expect(await rowOf(list, 'Wrapt').findByText('Not read yet')).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count('POST', REFRESH)).toBe(1);
+  });
+
+  it('keeps the list when the last check failed, and says why and from when it is', async () => {
+    setMockOfficial('older');
+    const user = userEvent.setup();
+    const list = await openMarketplaces(user);
+    const row = rowOf(list, 'Wrapt');
+    expect(row.getByText('Last check failed')).toBeVisible();
+    expect(row.getByText(/^List from /)).toBeVisible();
+    await user.click(row.getByText('Wrapt'));
+    const detail = within(await screen.findByRole('region', { name: 'Wrapt marketplace' }));
+    expect(detail.getByText('This list is older than the one Wrapt already has.')).toBeVisible();
+    expect(detail.getByText(/It has the number 11, and Wrapt has number 12\./)).toBeVisible();
+    expect(await detail.findByRole('button', { name: 'Install' })).toBeEnabled();
+  });
+
+  it('switches the daily check off and on, and says what it contacts', async () => {
+    const user = userEvent.setup();
+    await openMarketplaces(user);
+    const box = await screen.findByRole('checkbox', { name: 'Look for new versions once a day' });
+    expect(box).toBeChecked();
+    expect(screen.getByText(/reads the list of each marketplace above/)).toBeVisible();
+    await user.click(box);
+    await waitFor(() => {
+      expect(box).not.toBeChecked();
+    });
+    await user.click(box);
+    await waitFor(() => {
+      expect(box).toBeChecked();
+    });
+  });
+});
 
 describe('Admin › Plugins › Marketplaces: the tab', () => {
   it('asks for nothing marketplace-related while the Installed tab is open', async () => {
@@ -129,11 +324,7 @@ describe('Admin › Plugins › Marketplaces: the tab', () => {
       'true',
     );
     expect(screen.getByText('4 marketplaces')).toBeVisible();
-    const official = rowOf(list, 'Built into this Wrapt build');
-    expect(official.getByText('Built into this Wrapt build')).toBeVisible();
-    expect(official.getByText('Built in')).toBeVisible();
-    expect(official.getByRole('button', { name: 'Refresh' })).toBeDisabled();
-    expect(official.getByRole('button', { name: 'Remove' })).toBeDisabled();
+    expect(rowOf(list, 'Wrapt').getByText('Official')).toBeVisible();
     const acme = rowOf(list, 'Acme plugins');
     expect(acme.getByText('Signed')).toBeVisible();
     expect(acme.getByText('https://git.plugins.example/acme-plugins @ main')).toBeVisible();
@@ -160,21 +351,13 @@ describe('Admin › Plugins › Marketplaces: the tab', () => {
     // The installed version and the version's own tag.
     expect(digest.getAllByText('1.0.0')).toHaveLength(2);
     expect(digest.getByText('1.3.0 · incompatible')).toBeVisible();
-    expect(digest.getByText('1.0.1 · yanked')).toBeVisible();
-    expect(digest.getByRole('button', { name: 'Upgrade' })).toBeEnabled();
+    expect(digest.getByText('1.0.1 · withdrawn')).toBeVisible();
+    expect(digest.getByRole('button', { name: 'Update to 1.1.0' })).toBeEnabled();
     const ledger = rowOf(detail, 'acme.dark-ledger');
     expect(await ledger.findByText('Not installed')).toBeVisible();
     expect(ledger.getByRole('button', { name: 'Install' })).toBeEnabled();
     await user.click(detail.getByRole('button', { name: /All marketplaces/ }));
     expect(screen.queryByRole('region', { name: 'Acme plugins marketplace' })).toBeNull();
-  });
-
-  it('shows the official plugins as linked into the build, not installable', async () => {
-    const user = userEvent.setup();
-    const detail = await openMarketplace(user, 'Official');
-    const tasks = rowOf(detail, 'tasks');
-    expect(tasks.getByText('Linked into the build')).toBeVisible();
-    expect(tasks.getByRole('button', { name: 'Managed' })).toBeDisabled();
   });
 });
 
@@ -316,6 +499,19 @@ describe('Admin › Plugins › Marketplaces: refresh and remove', () => {
     await user.click(rowOf(list, name).getByRole('button', { name: 'Refresh' }));
     return within(await screen.findByRole('dialog', { name: `Refresh ${name}` }));
   }
+
+  it('says for the official marketplace which keys are used', async () => {
+    const dialog = await openRefresh(userEvent.setup(), 'Wrapt');
+    expect(dialog.getByText(/checks it with the keys that are part of Wrapt\./)).toBeVisible();
+  });
+
+  it('says the same before the official marketplace was ever read', async () => {
+    setMockOfficial('unread');
+    setDailyCheck(false);
+    const dialog = await openRefresh(userEvent.setup(), 'Wrapt');
+    expect(dialog.getByText(/checks it with the keys that are part of Wrapt\./)).toBeVisible();
+    expect(dialog.queryByText(/unsigned/)).toBeNull();
+  });
 
   it('refreshes with an empty body', async () => {
     const user = userEvent.setup();
@@ -551,7 +747,7 @@ describe('Admin › Plugins › Marketplaces: the install drawer', () => {
     });
   });
 
-  it('shows the upgrade diff with the widened rows marked and the removed ones struck', async () => {
+  it('shows the diff of an update with the widened rows marked and the removed ones struck', async () => {
     const user = userEvent.setup();
     const drawer = await openInstall(user, 'Acme plugins', 'acme.sales-digest');
     expect(await drawer.findByText('Marketplace signed, tag v1.1.0 verified')).toBeVisible();
@@ -572,7 +768,7 @@ describe('Admin › Plugins › Marketplaces: the install drawer', () => {
     expect(perms.getByText('crm:read').parentElement).not.toHaveTextContent('Widened');
     expect(region(drawer, 'Needs').getByText('Satisfied (0.1.0)')).toBeVisible();
     await user.click(drawer.getByRole('checkbox', { name: 'I reviewed these permissions' }));
-    await user.click(drawer.getByRole('button', { name: 'Upgrade 1.1.0' }));
+    await user.click(drawer.getByRole('button', { name: 'Update to 1.1.0' }));
     await waitFor(() => {
       expect(count('POST', '/api/v1/plugins/acme.sales-digest:upgrade')).toBe(1);
     });
@@ -580,10 +776,10 @@ describe('Admin › Plugins › Marketplaces: the install drawer', () => {
     expect(body['version']).toBe('1.1.0');
     expect(typeof body['approve']).toBe('string');
     expect(count('POST', '/api/v1/plugins:install')).toBe(0);
-    expect(await screen.findByText('Sales digest pack 1.1.0 is upgraded')).toBeVisible();
+    expect(await screen.findByText('Sales digest pack 1.1.0 is updated')).toBeVisible();
   });
 
-  it('refuses an incompatible or yanked version at the plan, with its copy, and keeps Install off', async () => {
+  it('refuses an incompatible or withdrawn version at the plan, with its copy, and keeps Install off', async () => {
     const user = userEvent.setup();
     const drawer = await openInstall(user, 'Acme plugins', 'acme.sales-digest');
     await drawer.findByText('Marketplace signed, tag v1.1.0 verified');
@@ -591,15 +787,15 @@ describe('Admin › Plugins › Marketplaces: the install drawer', () => {
     expect(
       within(select).getByRole('option', { name: '1.3.0 (incompatible)' }),
     ).toBeInTheDocument();
-    expect(within(select).getByRole('option', { name: '1.0.1 (yanked)' })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: '1.0.1 (withdrawn)' })).toBeInTheDocument();
     expect(within(select).getByRole('option', { name: '1.1.0 (latest)' })).toBeInTheDocument();
     await user.selectOptions(select, '1.3.0');
     const alert = await drawer.findByRole('alert');
     expect(alert).toHaveTextContent('This version does not fit this Wrapt.');
-    expect(drawer.getByRole('button', { name: 'Upgrade 1.3.0' })).toBeDisabled();
+    expect(drawer.getByRole('button', { name: 'Update to 1.3.0' })).toBeDisabled();
     await user.selectOptions(select, '1.0.1');
     await waitFor(() => {
-      expect(drawer.getByRole('alert')).toHaveTextContent('This version was yanked.');
+      expect(drawer.getByRole('alert')).toHaveTextContent('This version was withdrawn.');
     });
   });
 
@@ -803,7 +999,7 @@ describe('Admin › Plugins › Marketplaces: review binding, privileges note, r
       expect(screen.queryByRole('dialog', { name: /^Install/ })).toBeNull();
     });
 
-    // An update that asks for nothing new says it too: pressing Upgrade is the decision.
+    // An update that asks for nothing new says it too: pressing Update is the decision.
     for (const [id, needsApproval] of [
       ['acme.dark-ledger', true],
       ['acme.sales-digest', false],
@@ -820,17 +1016,17 @@ describe('Admin › Plugins › Marketplaces: review binding, privileges note, r
       const detail = within(
         await screen.findByRole('region', { name: 'Acme plugins marketplace' }),
       );
-      await user.click(rowOf(detail, id).getByRole('button', { name: /^(Install|Upgrade)$/ }));
-      const drawer = within(await screen.findByRole('dialog', { name: /^(Install|Upgrade) / }));
+      await user.click(rowOf(detail, id).getByRole('button', { name: /^(Install|Update to .*)$/ }));
+      const drawer = within(await screen.findByRole('dialog', { name: /^(Install|Update) / }));
       const said = await drawer.findByText(says, { selector: 'span' });
       expect(said).toBeVisible();
-      const decision = drawer.getByRole('button', { name: /^(Install|Upgrade) \d/ });
+      const decision = drawer.getByRole('button', { name: /^(Install|Update to) \d/ });
       expect(
         said.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       await user.click(drawer.getByRole('button', { name: 'Cancel' }));
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: /^(Install|Upgrade) / })).toBeNull();
+        expect(screen.queryByRole('dialog', { name: /^(Install|Update) / })).toBeNull();
       });
     }
   });

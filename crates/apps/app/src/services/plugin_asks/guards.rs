@@ -10,9 +10,12 @@ use wrapt_core::id::UserId;
 use wrapt_core::principal::{Principal, PrincipalKind, ProjectSet, Role};
 use wrapt_core::refs::{HumanKey, Ref};
 use wrapt_core::remote::Lost;
+use wrapt_files::FilesPrivacy;
+use wrapt_files_api::{FilesError, OwnerErasure, RecordFiles};
 use wrapt_graph::{Graph, Records, RecordsError, Resolution};
 use wrapt_identity::{People, PeopleError, Person, PersonBrief};
 use wrapt_projects_api::{ProjectDirectory, ProjectsError, ResolvedProject, UserProjects};
+use wrapt_search_api::{SearchError, SearchRequest, SearchResults, SearchService};
 use wrapt_shell::ShellRegistry;
 use wrapt_shell_api::{
     GateOutcome, InboxDraft, InboxEvent, InboxService, Proposal, ProposalDraft, ProposalService,
@@ -23,6 +26,8 @@ use super::asker::{Accepted, Asker, Standing};
 
 /// How many items one event may make.
 const MOST_DRAFTS: usize = 50;
+/// Of how many records the files are deleted in one call.
+const MOST_OWNERS: usize = 100;
 
 /// People as the caller sees them: a guest knows the members of their own groups.
 pub(super) struct SeenPeople<'a> {
@@ -152,6 +157,71 @@ impl Records for SeenRecords<'_> {
             record.shared_project_ids.retain(|p| projects.contains(*p));
         }
         Ok(found)
+    }
+}
+
+/// The files of the plugin's own records. What belongs to somebody else is not there for it.
+pub(super) struct OwnFiles<'a> {
+    pub files: &'a FilesPrivacy,
+    pub accepted: &'a Accepted,
+}
+
+impl OwnFiles<'_> {
+    async fn own(&self, cx: &Ctx, ids: &[Uuid], files: bool) -> Result<Vec<Uuid>, FilesError> {
+        if ids.len() > MOST_OWNERS {
+            let most = format!("ask for the files of {MOST_OWNERS} records at most");
+            return Err(FilesError::Conflict(most));
+        }
+        let module = &self.accepted.module;
+        self.files.of_module(cx, module, ids, files).await
+    }
+}
+
+#[async_trait]
+impl RecordFiles for OwnFiles<'_> {
+    async fn erase(&self, cx: &Ctx, owners: &[Uuid]) -> Result<OwnerErasure, FilesError> {
+        let own = self.own(cx, owners, false).await?;
+        self.files.erase(cx, &own).await
+    }
+
+    async fn retire(&self, cx: &Ctx, file: Uuid) -> Result<OwnerErasure, FilesError> {
+        if self.own(cx, &[file], true).await?.is_empty() {
+            return Ok(OwnerErasure::default());
+        }
+        self.files.retire(cx, file).await
+    }
+
+    async fn is_image_of(
+        &self,
+        cx: &Ctx,
+        file: Uuid,
+        owner: &str,
+        filename: &str,
+    ) -> Result<bool, FilesError> {
+        Ok(!self.own(cx, &[file], true).await?.is_empty()
+            && self.files.is_image_of(cx, file, owner, filename).await?)
+    }
+}
+
+/// The search, for the kinds of record that the plugin brings.
+pub(super) struct OwnSearch<'a> {
+    pub search: &'a dyn SearchService,
+    /// The types of its records.
+    pub kinds: Vec<&'static str>,
+}
+
+#[async_trait]
+impl SearchService for OwnSearch<'_> {
+    async fn query(&self, cx: &Ctx, req: SearchRequest) -> Result<SearchResults, SearchError> {
+        // Without kinds it would be everything.
+        let asked = req.kinds.as_deref().unwrap_or_default();
+        if asked.is_empty() || !asked.iter().all(|kind| self.kinds.contains(&kind.as_str())) {
+            return Err(SearchError::invalid(
+                "/kinds",
+                "a plugin searches its own kinds of record",
+            ));
+        }
+        self.search.query(cx, req).await
     }
 }
 

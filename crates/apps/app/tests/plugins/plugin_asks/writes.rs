@@ -14,6 +14,63 @@ fn rename(task: &str, key: &str) -> Value {
     })
 }
 
+/// The files that are still there, by name.
+const FILES: &str = "SELECT count(*) FROM files.object WHERE status = 'ready' AND filename = ";
+
+#[tokio::test]
+async fn a_plugin_deletes_only_files_of_its_own_records() {
+    let w = World::new().await;
+    let program = Program::new(&w.api, ALL, &[]);
+    let tom = w.cx(TOM).await;
+    let (one, other) = (w.task("One", "here").await, w.task("Other", "here").await);
+    let note = w.note("Plans", "here").await;
+    w.file("tasks", "task", (&one.0, one.1), "one.pdf").await;
+    w.file("tasks", "task", (&other.0, other.1), "other.pdf")
+        .await;
+    w.file("notes", "note", (&note.0, note.1), "note.pdf").await;
+    let id = async |name: &str| -> Uuid {
+        sqlx::query_scalar("SELECT id FROM files.object WHERE filename = $1")
+            .bind(name)
+            .fetch_one(w.api.t.test.admin())
+            .await
+            .unwrap()
+    };
+    let there = async |name: &str| w.count(&format!("{FILES}'{name}'")).await == 1;
+    let (of_other, of_note) = (id("other.pdf").await, id("note.pdf").await);
+
+    sqlx::query("UPDATE files.object SET purpose = 'image' WHERE filename <> 'one.pdf'")
+        .execute(w.api.t.test.admin())
+        .await
+        .unwrap();
+    let image = async |file: Uuid, owner: &str, filename: &str| {
+        let question = json!({"file": file, "owner": owner, "filename": filename});
+        program
+            .ok(Who::Itself, "record-files/is_image_of", question)
+            .await
+    };
+    assert_eq!(image(of_other, &other.0, "other.pdf").await, true);
+    assert_eq!(image(of_other, &one.0, "other.pdf").await, false);
+    assert_eq!(image(of_note, &note.0, "note.pdf").await, false, "a note's");
+
+    // It is the plugin's own work, whoever asked it for something.
+    let owners = json!({"owners": [one.1, note.1]});
+    let done = program.ok(Who::Asking(&tom), "record-files/erase", owners);
+    assert_eq!(done.await["erased"], 1);
+    assert!(!there("one.pdf").await);
+    assert!(there("other.pdf").await && there("note.pdf").await);
+    for (file, erased) in [(of_note, 0), (of_other, 1), (of_other, 1)] {
+        let question = json!({"file": file});
+        let done = program.ok(Who::Itself, "record-files/retire", question);
+        assert_eq!(done.await["erased"], erased);
+    }
+    assert!(there("note.pdf").await && !there("other.pdf").await);
+
+    let many: Vec<Uuid> = (0..101).map(|_| Uuid::now_v7()).collect();
+    let path = "record-files/erase";
+    let error = program.error(Who::Itself, path, json!({"owners": many}));
+    assert!(error.await.contains("100 records"));
+}
+
 const PROPOSALS: &str = "SELECT count(*) FROM shell.proposal";
 
 #[tokio::test]
@@ -131,6 +188,15 @@ async fn only_an_agent_that_asks_writes_without_a_review() {
     assert!(done["applied"].is_object(), "{done}");
     let by = "SELECT count(*) FROM shell.proposal WHERE proposer->>'type' = 'agent'";
     assert_eq!(w.count(by).await, 1);
+
+    // An agent whose changes need a review gets one, also while it is asking.
+    let (other, _) = w.task("Other", "here").await;
+    let text = name("review", "sb-fictional-3").await;
+    let clock: std::sync::Arc<dyn wrapt_core::Clock> = w.api.t.clock.clone();
+    let cx = program.opened(&text).ctx(clock).unwrap();
+    let draft = json!({"draft": rename(&other, "reviewed")});
+    let waits = program.ok(Who::Asking(&cx), "proposals/gate", draft).await;
+    assert!(waits["proposed"].is_string(), "{waits}");
 }
 
 fn item(type_id: &str, about: Option<&str>) -> Value {

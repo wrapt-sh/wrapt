@@ -58,6 +58,10 @@ pub struct RelocationConfig {
     /// `/usr/lib/postgresql/17/bin`); `PATH` when unset.
     #[serde(default)]
     pub pg_bin_dir: Option<PathBuf>,
+    /// The folder of the database, on a computer where `wrapt` runs Postgres itself: a move
+    /// checks that it has room there. Unset, nobody can tell.
+    #[serde(default)]
+    pub database_dir: Option<PathBuf>,
     /// The most ciphertext bytes of one bundle part.
     #[serde(default = "default_part_bytes")]
     pub part_bytes: u64,
@@ -261,6 +265,7 @@ impl Default for RelocationConfig {
         Self {
             seal_key: None,
             pg_bin_dir: None,
+            database_dir: None,
             part_bytes: DEFAULT_PART_BYTES,
             freeze_timeout_s: DEFAULT_FREEZE_TIMEOUT_S,
             servers: ServersConfig::default(),

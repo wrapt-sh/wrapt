@@ -187,6 +187,9 @@ pub enum ServerCommand {
     /// Print the event catalog (every type and version with its JSON Schema) as JSON. Needs no
     /// configuration, environment or database.
     Events,
+    /// Print the official marketplace this build has: its address and its keys. The release compares
+    /// it with the file in the repository. Needs no configuration, environment or database.
+    OfficialMarketplace,
     /// Announce this build's release to clients on other releases (GO1 runs it after the SPA is published).
     AnnounceRelease,
     /// Manage service accounts (the egress tier's credential).
@@ -416,7 +419,10 @@ async fn run_server(command: ServerCommand) -> Result<(), CliError> {
     let name = command_name(&command);
     if matches!(
         command,
-        ServerCommand::Console { .. } | ServerCommand::Events | ServerCommand::Openapi
+        ServerCommand::Console { .. }
+            | ServerCommand::Events
+            | ServerCommand::Openapi
+            | ServerCommand::OfficialMarketplace
     ) {
         return Ok(run_static_command(command).await?);
     }
@@ -433,6 +439,11 @@ async fn run_static_command(command: ServerCommand) -> Result<(), String> {
         );
         print!("{}", ca.private_key);
         println!("{}", ca.public_key);
+        return Ok(());
+    }
+
+    if matches!(command, ServerCommand::OfficialMarketplace) {
+        print!("{}", wrapt_plugins::OFFICIAL_MARKETPLACE);
         return Ok(());
     }
 
@@ -458,6 +469,7 @@ async fn run_static_command(command: ServerCommand) -> Result<(), String> {
 async fn run_app_command(app: App, command: ServerCommand) -> Result<(), String> {
     match command {
         ServerCommand::Openapi
+        | ServerCommand::OfficialMarketplace
         | ServerCommand::Events
         | ServerCommand::Console { .. }
         | ServerCommand::Move { .. } => Ok(()),
@@ -1011,20 +1023,24 @@ pub async fn serve_with(
     ));
     // The supervisor's drain at shutdown needs the sandbox listener (a reused loopback one is the
     // controller's way to the core): it keeps serving until the supervisor is done.
-    // Two supervisors share it (the managed local runner and the Lima runner): it is done when
-    // both are.
+    // Three supervisors share it (the managed local runner, the Lima runner and the terminal's
+    // gateway): it is done when all are.
     let supervisor_done = CancellationToken::new();
     let local_done = CancellationToken::new();
     let lima_done = CancellationToken::new();
+    // The terminal's gateway says through it which terminals ended.
+    let terminal_done = CancellationToken::new();
     {
-        let (local, lima, all) = (
+        let (local, lima, terminal, all) = (
             local_done.clone(),
             lima_done.clone(),
+            terminal_done.clone(),
             supervisor_done.clone(),
         );
         tokio::spawn(async move {
             local.cancelled().await;
             lima.cancelled().await;
+            terminal.cancelled().await;
             all.cancel();
         });
     }
@@ -1115,6 +1131,22 @@ pub async fn serve_with(
         ));
     } else {
         local_done.cancel();
+    }
+    // The terminal (ADR-0053): its gateway is a child of the server's and uses the same listener.
+    if let Some(terminal) = app.platform.terminal.clone() {
+        let platform = std::sync::Arc::new((*app.platform).clone());
+        let listener = managed_listener.clone();
+        let done = terminal_done.clone();
+        tasks.push(Task::new(
+            "terminal",
+            move |token: CancellationToken| async move {
+                crate::terminal::gateway::run(terminal, platform, listener, token).await;
+                done.cancel();
+                Ok::<(), String>(())
+            },
+        ));
+    } else {
+        terminal_done.cancel();
     }
     // The Lima runner (OV4i): its own supervisor and lock, the same listener. While its phase is
     // `off` it only reads the setting.
@@ -1232,6 +1264,7 @@ fn command_name(command: &ServerCommand) -> &'static str {
         ServerCommand::Seed(_) => "wrapt-server seed",
         ServerCommand::Fixtures { .. } => "wrapt-server fixtures",
         ServerCommand::Openapi => "wrapt-server openapi",
+        ServerCommand::OfficialMarketplace => "wrapt-server official-marketplace",
         ServerCommand::Events => "wrapt-server events",
         ServerCommand::AnnounceRelease => "wrapt-server announce-release",
         ServerCommand::ServiceAccounts { .. } => "wrapt-server service-accounts",

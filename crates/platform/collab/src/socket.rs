@@ -5,7 +5,9 @@
 //! WebSocket. It authenticates after the upgrade with the realtime layer's [`AuthSession`]
 //! (close 4401 or 1013), then serves the frames of [`crate::wire`]:
 //!
-//! * `join` authorizes the document through [`CollabAuthority::verdicts`] (one consistent read)
+//! * `join` asks again who the caller is (rights taken away a moment ago open nothing; without an
+//!   answer the document is closed with `capacity`, and the client tries it again later), then
+//!   authorizes the document through [`CollabAuthority::verdicts`] (one consistent read)
 //!   and joins the document's actor; `joined`, the server's SyncStep1 and the other sessions'
 //!   awareness states follow, and the actor's messages for the session are held until then.
 //! * Sync frames go to the actor. Over 60 per second the socket **stops reading** (nothing is
@@ -44,7 +46,7 @@ use wrapt_core::auth::{Authenticator, Credentials};
 use wrapt_core::id::UserId;
 use wrapt_core::principal::Principal;
 use wrapt_realtime::RealtimeConfig;
-use wrapt_realtime::handshake::{AuthSession, RecheckBus, RecheckTarget, credentials};
+use wrapt_realtime::handshake::{AuthSession, Recheck, RecheckBus, RecheckTarget, credentials};
 
 use crate::actor::{DocHandle, JoinInfo};
 use crate::authority::{AccessEvent, DocAccess, Verdict};
@@ -657,6 +659,22 @@ impl Conn {
             return self
                 .send_control(sink, note, &wire::error("too_many_notes"))
                 .await;
+        }
+        // The last check may be seconds old, and a document nobody has open yet gets no notice of
+        // a change either: whoever opens one is asked for again.
+        (self.socket.evict_cached_user)(UserId::from_uuid(self.user));
+        match self.auth.recheck().await {
+            Err(end) => return Err(End::Close(end.close_code().code())),
+            Ok(Recheck::Unavailable) => {
+                return self
+                    .send_control(sink, note, &wire::closed(ClosedReason::Capacity))
+                    .await;
+            }
+            Ok(Recheck::Changed) => {
+                self.access_generation += 1;
+                self.reevaluate(sink).await?;
+            }
+            Ok(Recheck::Unchanged) => {}
         }
         let tag = self.next_tag;
         self.next_tag += 1;
@@ -1357,12 +1375,44 @@ mod tests {
         // The authority opens every document; the store is not there, so the load fails.
         let server = server(Mode::Valid, true, None).await;
         let mut ws = connect(server.addr, PATH).await.unwrap();
-        let join = wire::encode_frame(
-            FrameKind::Control,
-            Uuid::now_v7(),
-            &serde_json::to_vec(&serde_json::json!({"t": "join"})).unwrap(),
-        );
+        join(&mut ws, Uuid::now_v7()).await;
+        assert_eq!(close_code(&mut ws).await, 1013);
+    }
+
+    async fn join(ws: &mut Client, note: Uuid) {
+        let join = wire::control_frame(note, &serde_json::json!({"t": "join"}));
         ws.send(ClientMessage::Binary(join.into())).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_join_asks_who_the_caller_is_now() {
+        let server = server(Mode::Valid, true, None).await;
+        let mut ws = connect(server.addr, PATH).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        server.auth.set(Mode::Revoked);
+        // Nothing says that the caller changed, and the next tick is seconds away.
+        join(&mut ws, Uuid::now_v7()).await;
+        assert_eq!(close_code(&mut ws).await, 4401);
+    }
+
+    #[tokio::test]
+    async fn a_join_opens_nothing_while_nobody_says_who_the_caller_is() {
+        let server = server(Mode::Valid, true, None).await;
+        let mut ws = connect(server.addr, PATH).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        server.auth.set(Mode::Unavailable);
+        let note = Uuid::now_v7();
+        join(&mut ws, note).await;
+        let answer = timeout(Duration::from_secs(5), ws.next()).await.unwrap();
+        let Some(Ok(ClientMessage::Binary(answer))) = answer else {
+            panic!("the socket stays open: {answer:?}");
+        };
+        // The browser tries this document again later; the others on the socket stay open.
+        let wanted = wire::control_frame(note, &wire::closed(ClosedReason::Capacity));
+        assert_eq!(&answer[..], &wanted[..]);
+        // With an answer the join goes on, here to a store that is not there.
+        server.auth.set(Mode::Valid);
+        join(&mut ws, note).await;
         assert_eq!(close_code(&mut ws).await, 1013);
     }
 

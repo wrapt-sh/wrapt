@@ -14,6 +14,7 @@ use wrapt_core::principal::{Principal, PrincipalKind};
 use wrapt_core::refs::Ref;
 use wrapt_core::time::Timestamp;
 use wrapt_db::Tx;
+use wrapt_events::{EventId, dedupe};
 use wrapt_graph::ResolveState;
 use wrapt_shell_api::events::{INBOX_ITEM_CREATED, INBOX_ITEM_RESOLVED};
 use wrapt_shell_api::events::{InboxItemCreatedV1, InboxItemResolvedV1};
@@ -583,9 +584,19 @@ impl InboxService for Store {
         for draft in &drafts {
             validate(deps, draft)?;
         }
+        let Some(a_type) = drafts.iter().map(|d| &d.type_id).chain(&ends).next() else {
+            return Ok(RaiseOutcome::default());
+        };
+        // Once for each plugin, which is the first part of its types: several may read an event.
+        let module = a_type.split('.').next().unwrap_or_default();
+        let reader = format!("{}:{module}", super::consumer::INBOX_ITEMS);
         let mut tx = Tx::begin(&deps.db, crate::SCHEMA, cx)
             .await
             .map_err(internal)?;
+        let new = dedupe(&mut tx, &reader, EventId::from_uuid(event.id));
+        if !new.await.map_err(internal)? {
+            return Ok(RaiseOutcome::default());
+        }
         if !ends.is_empty() {
             let items = repo::resolve_by_subject(
                 &mut tx,

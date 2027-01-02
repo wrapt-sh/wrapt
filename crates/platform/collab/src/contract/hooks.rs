@@ -76,6 +76,34 @@ pub async fn the_document_hook_repairs_on_load_and_after_updates_and_the_repair_
     assert_eq!(other.text(), "# good idea");
 }
 
+/// Takes its time for every change, so the next one is there before it is done.
+pub(super) struct Slow;
+
+impl DocumentHook for Slow {
+    fn on_load(&self, _: &mut Doc) {}
+
+    fn after_update(&self, _: &mut Doc, _: Option<i64>) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+pub async fn a_document_that_never_rests_is_saved_all_the_time(h: &dyn Wrapt) {
+    let note = h.create_doc().await;
+    let mut config = fast();
+    config.document_hook = Some(Arc::new(Slow));
+    let collab = Collab::leader(h, config).await;
+    let mut client = Client::new(note, person(2));
+    client.join(collab.registry(), true, false).await;
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(1) {
+        client.insert(0, "x").await;
+    }
+    client.pump();
+    // It takes one change every five milliseconds and saves every sixty.
+    let (sent, saved) = (client.sent, client.persisted);
+    assert!(saved > 20, "{saved} of {sent} changes are saved");
+}
+
 struct AfterFlush {
     calls: AtomicUsize,
     fail_first: AtomicUsize,

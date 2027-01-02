@@ -22,7 +22,7 @@ pub(crate) struct Real {
     pub(crate) fx: Fx,
     pub(crate) docs: Arc<YrsDocs>,
     token: CancellationToken,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), wrapt_collab::NotSaved>>>,
 }
 
 impl Real {

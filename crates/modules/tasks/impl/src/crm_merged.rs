@@ -202,6 +202,30 @@ pub(crate) async fn apply_repoint(
     crate::unmerged::lock_merge(tx, repoint.record)
         .await
         .map_err(retryable)?;
+    let losers = |pairs: &[(String, String)]| -> Vec<String> {
+        pairs.iter().map(|(from, _)| from.clone()).collect()
+    };
+    let (from_fields, from_sources) = (losers(&repoint.fields), losers(&repoint.sources));
+    if from_fields.is_empty() && from_sources.is_empty() {
+        return Ok(0);
+    }
+    // Locked: a concurrent user edit finishes first and the row is re-checked against
+    // its new version (READ COMMITTED), so the patch below is built from current values.
+    let rows = sqlx::query(
+        "SELECT id, number, type_key, platform_project_id, custom, source_ref FROM tasks.task \
+         WHERE deleted_at IS NULL AND (source_ref = ANY($1) OR EXISTS ( \
+           SELECT 1 FROM jsonb_each_text(custom) e WHERE e.value = ANY($2))) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(&from_sources)
+    .bind(&from_fields)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(retryable)?;
+    // Most merges change no task. Then the Directory, which may be another program, is not asked.
+    if rows.is_empty() {
+        return Ok(0);
+    }
     if let Some(reads) = &service.deps.directory_reads
         && reads
             .merge_undone(acx, repoint.record)
@@ -219,24 +243,6 @@ pub(crate) async fn apply_repoint(
     for (from, into) in &repoint.sources {
         sources.insert(from.clone(), canonical(service, tx, into).await?);
     }
-    let from_fields: Vec<String> = fields.keys().cloned().collect();
-    let from_sources: Vec<String> = sources.keys().cloned().collect();
-    if from_fields.is_empty() && from_sources.is_empty() {
-        return Ok(0);
-    }
-    // Locked: a concurrent user edit finishes first and the row is re-checked against
-    // its new version (READ COMMITTED), so the patch below is built from current values.
-    let rows = sqlx::query(
-        "SELECT id, number, type_key, platform_project_id, custom, source_ref FROM tasks.task \
-         WHERE deleted_at IS NULL AND (source_ref = ANY($1) OR EXISTS ( \
-           SELECT 1 FROM jsonb_each_text(custom) e WHERE e.value = ANY($2))) \
-         ORDER BY id FOR UPDATE",
-    )
-    .bind(&from_sources)
-    .bind(&from_fields)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(retryable)?;
     let mut changed = 0;
     for row in rows {
         let id: Uuid = row.try_get("id").map_err(retryable)?;

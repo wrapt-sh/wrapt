@@ -22,7 +22,7 @@ use wrapt_core::time::Clock;
 use wrapt_db::Db;
 use wrapt_relocation::client::{
     ClientError, Connected, HelloParams, MemorySeqStore, ProtocolClient, Reply, Retry, SeqStore,
-    Transport, WireRequest, WireResponse, connect, connect_checked,
+    Transport, WireRequest, WireResponse, connect, connect_checked, connect_with_features,
 };
 use wrapt_relocation::crypto::{
     Fingerprint, Key32, Sealer, SetupCode, SetupKey, b64_encode, hex_encode, sha256, wrap_dk,
@@ -37,9 +37,10 @@ use wrapt_relocation::target::{
 };
 use wrapt_relocation::wire::{part_path, receive_path};
 use wrapt_relocation_api::protocol::{
-    BeginBundleRequestV1, BeginBundleResponseV1, CommitRequestV1, DiscardRequestV1, DiscardThen,
-    FileProviderV1, FinishBundleRequestV1, PartResponseV1, ProviderTestResultV1, ReceiveStatusV1,
-    RunnerLinksV1, SignInSettingsV1, StateResponseV1, TargetFactsV1,
+    BeginBundleRequestV1, BeginBundleResponseV1, CommitRequestV1, ComputerV1, DiscardRequestV1,
+    DiscardThen, DiskV1, FEATURE_COMPUTER, FileProviderV1, FinishBundleRequestV1, PartResponseV1,
+    ProviderTestResultV1, ReceiveStatusV1, RunnerLinksV1, SignInSettingsV1, StateResponseV1,
+    TargetFactsV1,
 };
 use wrapt_testkit::{TestDb, manual_clock};
 
@@ -53,6 +54,7 @@ struct HostState {
     consumed: Vec<Uuid>,
     audits: Vec<String>,
     links: Option<RunnerLinksV1>,
+    computer: Option<ComputerV1>,
 }
 
 struct Host {
@@ -124,10 +126,14 @@ impl TargetHost for Host {
                 magic_link: false,
             },
             runner_links: None,
+            computer: None,
         })
     }
     async fn runner_links(&self) -> Option<RunnerLinksV1> {
         self.state.lock().unwrap().links.clone()
+    }
+    async fn computer(&self) -> Option<ComputerV1> {
+        self.state.lock().unwrap().computer.clone()
     }
     async fn audit(&self, action: &str, _details: serde_json::Value) {
         self.state.lock().unwrap().audits.push(action.to_owned());
@@ -624,6 +630,29 @@ async fn hello_states_the_runner_direction_and_an_older_answer_counts_as_none() 
 }
 
 #[tokio::test]
+async fn hello_states_the_computer_to_a_source_that_asks() {
+    let w = World::new().await;
+    let mac = ComputerV1 {
+        platform: "aarch64-apple-darwin".to_owned(),
+        protocol: 0,
+        plugins: Some(DiskV1 { id: 1, free: 5 }),
+        files: Some(DiskV1 { id: 1, free: 5 }),
+        database: Some(DiskV1 { id: 2, free: 7 }),
+    };
+    w.host.state.lock().unwrap().computer = Some(mac.clone());
+    let asks = [FEATURE_COMPUTER];
+    let connected = connect_with_features(&w.wire, CODE, &w.params(), &asks)
+        .await
+        .unwrap();
+    assert_eq!(connected.facts.computer.as_ref(), Some(&mac));
+
+    // An earlier source gets the answer that it can verify.
+    let w = World::new().await;
+    w.host.state.lock().unwrap().computer = Some(mac);
+    assert_eq!(w.connect().await.facts.computer, None);
+}
+
+#[tokio::test]
 async fn a_valid_hello_and_claim_fence_the_target_and_ask_for_a_restart() {
     let w = World::new().await;
     let connected = w.connect().await;
@@ -957,6 +986,7 @@ impl Transport for EarlierTarget {
                 },
                 fresh: true,
                 runner_links: None,
+                computer: None,
                 target_key: None,
                 mac_t: String::new(),
             };
@@ -2518,6 +2548,71 @@ async fn an_abort_stops_the_running_restore_before_it_empties() {
     go.notify_one();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(late.load(Ordering::SeqCst), 0);
+}
+
+/// A restore with a file under way: writing it goes on when the restore is stopped.
+struct WritingRestore {
+    started: Arc<tokio::sync::Notify>,
+    go: Arc<Mutex<Option<std::sync::mpsc::Receiver<()>>>>,
+    written: Arc<AtomicUsize>,
+}
+
+#[async_trait]
+impl RestorePipeline for WritingRestore {
+    async fn run(&self, job: RestoreJob) {
+        let go = self.go.lock().unwrap().take().unwrap();
+        let written = self.written.clone();
+        let file = job.tasks.spawn_blocking(move || {
+            let _ = go.recv();
+            written.fetch_add(1, Ordering::SeqCst);
+        });
+        self.started.notify_one();
+        let _ = file.await;
+        std::future::pending::<()>().await;
+    }
+}
+
+async fn discard_while_a_file_is_written(then: DiscardThen) {
+    let started = Arc::new(tokio::sync::Notify::new());
+    let written = Arc::new(AtomicUsize::new(0));
+    let (go, waits) = std::sync::mpsc::channel();
+    let pipeline = Arc::new(WritingRestore {
+        started: started.clone(),
+        go: Arc::new(Mutex::new(Some(waits))),
+        written: written.clone(),
+    });
+    let w = World::with_pipeline(RecordingRestore::default(), pipeline).await;
+    let connected = w.connect().await;
+    let seq = MemorySeqStore::default();
+    let client = w.client(&connected, &seq);
+    begin(&client, &connected, 1).await;
+    put(&client, &connected, 0, b"zero").await;
+    finish(&client, &connected, 1).await;
+    started.notified().await;
+
+    let path = receive_path(&connected.receive_id.to_string(), ":discard");
+    let discard = client.write("POST", &path, json(&DiscardRequestV1 { then }), &[]);
+    let meanwhile = async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // Nothing is deleted while something may still arrive.
+        let before = w.empties.load(Ordering::SeqCst);
+        go.send(()).unwrap();
+        assert_eq!(before, 0, "the server was emptied while a file was written");
+    };
+    let (reply, ()) = tokio::join!(discard, meanwhile);
+    assert_eq!(reply.unwrap().status, 200);
+    assert_eq!(written.load(Ordering::SeqCst), 1);
+    assert_eq!(w.empties.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_server_is_emptied_for_a_retry_after_the_last_file_is_written() {
+    discard_while_a_file_is_written(DiscardThen::Retry).await;
+}
+
+#[tokio::test]
+async fn a_server_is_emptied_for_a_release_after_the_last_file_is_written() {
+    discard_while_a_file_is_written(DiscardThen::Release).await;
 }
 
 #[tokio::test]

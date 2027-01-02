@@ -37,7 +37,10 @@ use wrapt_core::principal::PrincipalKind;
 use wrapt_core::remote::{Lost, Unserved};
 use wrapt_core::time::Clock;
 use wrapt_core::{Actor, Ctx, ErrorCode, HasErrorCode as _};
-use wrapt_files_api::{FilesService, RemoteFilesService, serve_files_service};
+use wrapt_files::FilesPrivacy;
+use wrapt_files_api::{
+    FilesService, RemoteFilesService, RemoteRecordFiles, serve_files_service, serve_record_files,
+};
 use wrapt_graph::{Graph, Records, RemoteRecords, serve_records};
 use wrapt_identity::{Identity, RemotePeople, serve_people};
 use wrapt_integrations_api::domain::{GithubApi, RemoteGithubApi, serve_github_api};
@@ -48,16 +51,21 @@ use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_plugins::{CoreSide, Offer, Plugins};
 use wrapt_projects::Projects;
 use wrapt_projects_api::{RemoteProjectDirectory, serve_project_directory};
+use wrapt_search::{Search, SearchDeps};
+use wrapt_search_api::{RemoteSearchService, SearchService, serve_search_service};
 use wrapt_settings::{SettingPatch, Settings, SettingsError};
 use wrapt_shell::ShellRegistry;
 use wrapt_shell_api::{
-    InboxService, ProposalService, RemoteInboxService, RemoteProposalService,
-    RemoteSavedViewReader, RemoteTimeZones, SavedViewReader, TimeZones, serve_inbox_service,
-    serve_proposal_service, serve_saved_view_reader, serve_time_zones,
+    CommentCounts, InboxService, ProposalService, RemoteCommentCounts, RemoteInboxService,
+    RemoteProposalService, RemoteSavedViewReader, RemoteTimeZones, SavedViewReader, TimeZones,
+    serve_comment_counts, serve_inbox_service, serve_proposal_service, serve_saved_view_reader,
+    serve_time_zones,
 };
 
 use self::asker::{Accepted, Asker, MOST_PLUGINS, way_ends};
-use self::guards::{OwnInbox, OwnProposals, OwnViews, SeenPeople, SeenProjects, SeenRecords};
+use self::guards::{
+    OwnFiles, OwnInbox, OwnProposals, OwnSearch, OwnViews, SeenPeople, SeenProjects, SeenRecords,
+};
 use crate::Platform;
 use crate::actor::IdentityActorGuard;
 
@@ -121,11 +129,12 @@ impl IntoResponse for Refused {
     }
 }
 
-/// The review queue and the Inbox.
+/// The review queue, the Inbox and the comments.
 pub(super) struct Shell {
     registry: Arc<ShellRegistry>,
     proposals: Arc<dyn ProposalService>,
     inbox: Arc<dyn InboxService>,
+    comments: Arc<dyn CommentCounts>,
 }
 
 /// What answers.
@@ -136,6 +145,8 @@ pub(super) struct Services {
     clock: Arc<dyn Clock>,
     zones: Arc<dyn TimeZones>,
     files: Arc<dyn FilesService>,
+    record_files: FilesPrivacy,
+    search: Arc<dyn SearchService>,
     github: Arc<dyn GithubApi>,
     views: Arc<dyn SavedViewReader>,
     graph: Graph,
@@ -153,7 +164,7 @@ pub(super) struct Services {
 pub(crate) struct Core(Arc<Services>);
 
 impl Core {
-    /// Without `shell` there are no proposals and no Inbox.
+    /// Without `shell` there are no proposals, no Inbox and no comments.
     pub(crate) fn new(platform: &Platform, shell: Option<&Arc<ShellRegistry>>) -> Self {
         let gate = platform.plugin_gate.clone();
         let hidden = gate.clone();
@@ -168,6 +179,16 @@ impl Core {
                 platform.zone_cache.clone(),
             ),
             files: wrapt_files::service(platform.files_deps()),
+            record_files: FilesPrivacy::new(platform.files_deps()),
+            search: {
+                let hidden = gate.clone();
+                let search = Search::new(SearchDeps {
+                    db: platform.db.clone(),
+                    graph: platform.graph.clone(),
+                    projects: Some(Arc::new(platform.projects.clone())),
+                });
+                Arc::new(search.with_hidden_modules(Arc::new(move || hidden.disabled_modules())))
+            },
             github: platform.github_api(),
             views: wrapt_shell::saved_view_reader(platform.db.clone()),
             graph: platform.graph.clone(),
@@ -182,6 +203,7 @@ impl Core {
                     registry: registry.clone(),
                     proposals: services.proposals(),
                     inbox: services.inbox(),
+                    comments: wrapt_shell::comment_counts(services.comments()),
                 }
             }),
             settings: platform.settings.clone(),
@@ -417,6 +439,26 @@ impl Door {
                 let cx = asker.cx_for_titles(s)?;
                 serve_records(&SeenRecords(&*s.records), &cx, method, arguments).await
             }
+            RemoteRecordFiles::CONTRACT => {
+                let files = OwnFiles {
+                    files: &s.record_files,
+                    accepted,
+                };
+                serve_record_files(&files, &self.cx_of_plugin()?, method, arguments).await
+            }
+            RemoteCommentCounts::CONTRACT => {
+                let counts = &*s.shell()?.comments;
+                serve_comment_counts(counts, &cx, method, arguments).await
+            }
+            RemoteSearchService::CONTRACT => {
+                let registry = s.graph.registry();
+                let specs = accepted.prefixes.iter().filter_map(|p| registry.prefix(p));
+                let search = OwnSearch {
+                    search: &*s.search,
+                    kinds: specs.map(|spec| spec.entity_type).collect(),
+                };
+                serve_search_service(&search, &cx, method, arguments).await
+            }
             RemoteProposalService::CONTRACT => {
                 let proposals = OwnProposals {
                     proposals: &*s.shell()?.proposals,
@@ -585,7 +627,7 @@ impl Services {
         self.shell.as_ref().ok_or_else(|| {
             Refused::new(
                 ErrorCode::ServiceUnavailable,
-                "This process of Wrapt has no review queue and no Inbox.",
+                "This process of Wrapt has no review queue, no Inbox and no comments.",
             )
         })
     }

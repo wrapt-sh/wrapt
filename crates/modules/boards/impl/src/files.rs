@@ -15,7 +15,10 @@ use uuid::Uuid;
 use wrapt_authz::Action;
 use wrapt_boards_api::{AgentPolicy, BoardsError};
 use wrapt_core::Ctx;
-use wrapt_files_api::{AttachmentAction, AttachmentPolicy, Owner, PolicyDenial};
+use wrapt_core::time::Clock;
+use wrapt_files_api::{
+    AttachmentAction, AttachmentPolicy, FilesError, Owner, OwnerErasure, PolicyDenial, RecordFiles,
+};
 
 use crate::BoardsDeps;
 use crate::repo::Which;
@@ -55,8 +58,7 @@ impl FilesErasure {
     }
 }
 
-/// Erases every file owned by the given boards. The composition root implements it over the
-/// files service's privacy operations, so this crate depends only on its own trait.
+/// Erases every file owned by the given boards. [`board_files`] is the one over the files service.
 ///
 /// Implementations are idempotent, keep files under a legal hold and treat store failures as
 /// pending work for their own sweeper. An `Err` means the request itself could not be recorded.
@@ -93,6 +95,67 @@ pub trait FilesEraser: Send + Sync {
 
 /// The file name the web client gives a generated board thumbnail.
 pub const THUMBNAIL_FILE_NAME: &str = "board-thumbnail.png";
+
+/// The files of boards, as the files service keeps them. What Boards does here it does for itself,
+/// whoever has deleted the board.
+#[must_use]
+pub fn board_files(files: Arc<dyn RecordFiles>, clock: Arc<dyn Clock>) -> Arc<dyn FilesEraser> {
+    Arc::new(BoardFiles { files, clock })
+}
+
+struct BoardFiles {
+    files: Arc<dyn RecordFiles>,
+    clock: Arc<dyn Clock>,
+}
+
+impl BoardFiles {
+    fn cx(&self, why: &'static str) -> Ctx {
+        Ctx::system(why, self.clock.clone())
+    }
+}
+
+fn done(answer: Result<OwnerErasure, FilesError>) -> Result<FilesErasure, FilesEraseError> {
+    let done = answer.map_err(|e| FilesEraseError(e.to_string()))?;
+    Ok(FilesErasure {
+        erased: done.erased,
+        retained_on_hold: done.retained_on_hold,
+        pending: done.purge_pending,
+        tracked_until: done.tracked_until,
+    })
+}
+
+impl FilesEraser for BoardFiles {
+    fn erase_owners<'a>(
+        &'a self,
+        owner_ids: &'a [Uuid],
+    ) -> BoxFuture<'a, Result<FilesErasure, FilesEraseError>> {
+        Box::pin(async move { done(self.files.erase(&self.cx("boards.purge"), owner_ids).await) })
+    }
+
+    fn retire<'a>(&'a self, file_id: Uuid) -> BoxFuture<'a, Result<FilesErasure, FilesEraseError>> {
+        Box::pin(async move {
+            done(
+                self.files
+                    .retire(&self.cx("boards.thumbnail"), file_id)
+                    .await,
+            )
+        })
+    }
+
+    fn is_board_thumbnail<'a>(
+        &'a self,
+        file_id: Uuid,
+        board_key: &'a str,
+    ) -> BoxFuture<'a, Result<bool, FilesEraseError>> {
+        Box::pin(async move {
+            let cx = self.cx("boards.thumbnail");
+            let asked = self
+                .files
+                .is_image_of(&cx, file_id, board_key, THUMBNAIL_FILE_NAME);
+            asked.await.map_err(|e| FilesEraseError(e.to_string()))
+        })
+    }
+}
 
 /// An eraser for a process or a test that has no files service: nothing to erase.
 #[derive(Debug, Clone, Copy, Default)]

@@ -6,11 +6,12 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
-use wrapt_authz::{module_readable, module_writable};
+use wrapt_authz::{ProjectFacts, module_readable, module_writable, project_visible};
 use wrapt_core::error::HasErrorCode;
+use wrapt_core::principal::Principal;
 use wrapt_core::refs::{Prefix, Ref};
 use wrapt_core::{Clock, Ctx, ErrorCode, Timestamp};
-use wrapt_db::{DbError, Schema, Tx};
+use wrapt_db::{Db, DbError, Schema, Tx};
 use wrapt_events::{
     AclSnapshot, ActivityDescriber, ActivityDraft, Emitter, Event, EventDraft, EventId, EventSpec,
     EventsError, ModuleEvents, Subject,
@@ -23,7 +24,7 @@ use wrapt_settings::SettingKey;
 use crate::MODULE;
 use crate::work::{ADD, AddArgs};
 
-const SCHEMA: Schema = Schema::new(MODULE);
+pub(crate) const SCHEMA: Schema = Schema::new(MODULE);
 pub(crate) const PREFIX: Prefix = Prefix::new("CNT");
 pub(crate) const CREATED: &str = "counters.counter.created";
 pub(crate) const CHANGED: &str = "counters.counter.changed";
@@ -195,6 +196,12 @@ type Result<T> = std::result::Result<T, CountersError>;
 #[derive(Clone)]
 pub(crate) struct Counters(Host);
 
+/// Whether the caller reaches what belongs to `project`: a member does, unless the plugin is
+/// switched off there. A counter without a project is there for everybody.
+pub(crate) fn reaches(who: &Principal, project: Option<Uuid>) -> bool {
+    project.is_none_or(|p| project_visible(who, MODULE, &ProjectFacts::in_project(p)))
+}
+
 impl Counters {
     pub(crate) fn new(host: &Host) -> Self {
         Self(host.clone())
@@ -202,6 +209,10 @@ impl Counters {
 
     pub(crate) async fn begin(&self, cx: &Ctx) -> Result<Tx> {
         Ok(Tx::begin(&self.0.db, SCHEMA, cx).await?)
+    }
+
+    pub(crate) fn db(&self) -> &Db {
+        &self.0.db
     }
 
     pub(crate) fn clock(&self) -> Arc<dyn Clock> {
@@ -252,10 +263,9 @@ impl Counters {
         .fetch_all(&mut *tx)
         .await?;
         tx.commit().await?;
-        let projects = &cx.principal().projects;
         Ok(all
             .into_iter()
-            .filter(|c| c.project_id.is_none_or(|p| projects.contains(p)))
+            .filter(|c| reaches(cx.principal(), c.project_id))
             .collect())
     }
 
@@ -266,9 +276,7 @@ impl Counters {
         name: &str,
         project_id: Option<Uuid>,
     ) -> Result<(Uuid, Counter)> {
-        if !module_writable(cx.principal(), MODULE)
-            || project_id.is_some_and(|p| !cx.principal().projects.contains(p))
-        {
+        if !module_writable(cx.principal(), MODULE) || !reaches(cx.principal(), project_id) {
             return Err(CountersError::Forbidden);
         }
         // Where projects are kept apart, a counter without one would be open to everybody.
@@ -351,9 +359,8 @@ impl Counters {
                 .bind(key)
                 .fetch_optional(&mut *tx)
                 .await?;
-        let projects = &cx.principal().projects;
         let counter_id = match found {
-            Some((id, project)) if project.is_none_or(|p| projects.contains(p)) => id,
+            Some((id, project)) if reaches(cx.principal(), project) => id,
             _ => return Err(CountersError::NotFound),
         };
         let jobs = self

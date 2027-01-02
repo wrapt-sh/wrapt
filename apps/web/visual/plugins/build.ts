@@ -1,7 +1,7 @@
 /**
  * Builds what `run-time.visual.ts` compares, into `dist-visual-plugins/`: a Wrapt without plugins
- * into which the page loads Tasks and Counters (`run-time`), and the same Wrapt with Tasks in its
- * build (`built-in`). `installed.json` is what the start data says about the plugins.
+ * into which the page loads Tasks, Boards and Counters (`run-time`), and the same Wrapt with Tasks
+ * and Boards in its build (`built-in`). `installed.json` is what the start data says about the plugins.
  *
  * `--release` leaves the mock server out, for `measure.ts`.
  */
@@ -40,8 +40,11 @@ async function buildApp(outDir: string, mode: string, withoutPlugins: boolean): 
   });
 }
 
-/** A lock file that calls Tasks a part of the core, for the build that has it inside. */
-function lockWithTasks(folder: string): string {
+/** Our plugins whose screens are compared. */
+const OURS = ['tasks', 'boards'];
+
+/** A lock file that calls them a part of the core, for the build that has them inside. */
+function lockWithOurs(folder: string): string {
   const lock = JSON.parse(readFileSync(defaultLockFile(root), 'utf8')) as {
     plugins: { id: string; path: string }[];
   };
@@ -49,7 +52,7 @@ function lockWithTasks(folder: string): string {
     const manifest = JSON.parse(
       readFileSync(join(repository, path, 'wrapt-plugin.json'), 'utf8'),
     ) as { plugin: object };
-    if (id === 'tasks') manifest.plugin = { ...manifest.plugin, core: true };
+    if (OURS.includes(id)) manifest.plugin = { ...manifest.plugin, core: true };
     mkdirSync(join(folder, path), { recursive: true });
     writeFileSync(join(folder, path, 'wrapt-plugin.json'), JSON.stringify(manifest));
   }
@@ -64,7 +67,7 @@ async function buildWorld(world: World, outDir: string, mode: string): Promise<v
   if (world === 'built-in') {
     const temporary = mkdtempSync(join(tmpdir(), 'wrapt-plugins-'));
     try {
-      await generateCore(root, { lockFile: lockWithTasks(temporary) });
+      await generateCore(root, { lockFile: lockWithOurs(temporary) });
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }
@@ -75,6 +78,7 @@ async function buildWorld(world: World, outDir: string, mode: string): Promise<v
   await buildApp(join(outDir, world), mode, true);
   const at = (id: string, version: string) => join(outDir, world, 'plugins', id, version);
   const tasks = await buildAppPlugin('tasks', at('tasks', '1.0.0'));
+  const boards = await buildAppPlugin('boards', at('boards', '1.0.0'));
   const counters = await buildPluginWeb({
     root: join(repository, 'packages/plugin-web-sdk/examples/counters/web'),
     outDir: at('counters', '1.0.0'),
@@ -83,6 +87,7 @@ async function buildWorld(world: World, outDir: string, mode: string): Promise<v
     join(outDir, 'installed.json'),
     JSON.stringify([
       servedAs({ id: 'tasks', name: 'Tasks', version: '1.0.0' }, tasks),
+      servedAs({ id: 'boards', name: 'Boards', version: '1.0.0' }, boards),
       servedAs({ id: 'counters', name: 'Counters', version: '1.0.0' }, counters),
     ]),
   );

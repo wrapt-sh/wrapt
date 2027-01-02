@@ -13,7 +13,8 @@ use crate::{PendingBuildItem, PluginState};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "kebab-case")]
 pub enum MarketplaceTrust {
-    /// The monorepo's own plugins, linked into the build (the UI's "official").
+    /// The official marketplace: its address and its keys are part of Wrapt. The id `first-party`
+    /// is something else, the plugins that are linked into a build from source.
     FirstParty,
     /// Added with approved signing keys: the index and the tags are signature-checked.
     Verified,
@@ -107,8 +108,32 @@ pub struct MarketplacePlugin {
     pub latest_version: Option<String>,
     /// The installed version when this plugin is installed from this marketplace.
     pub installed_version: Option<String>,
+    /// The version to update to: newer than the installed one, and this Wrapt can run it. Empty
+    /// for a plugin that was removed.
+    pub update: Option<String>,
+    /// Where the plugin with this id comes from when it is not from here: another marketplace, or
+    /// `first-party` when it is a part of this build. It cannot be installed from here then.
+    pub taken_by: Option<String>,
     /// Every version, newest first.
     pub versions: Vec<MarketplaceVersion>,
+}
+
+/// Something in an index that needs a newer Wrapt: this one does not know a field or a value of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceLeftOut {
+    /// The plugin id.
+    pub plugin: String,
+    /// The version; absent when it is the whole plugin.
+    pub version: Option<String>,
+}
+
+/// What a marketplace offers.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplacePluginList {
+    /// The plugins of the stored index.
+    pub items: Vec<MarketplacePlugin>,
+    /// What is not offered, because it needs a newer Wrapt.
+    pub left_out: Vec<MarketplaceLeftOut>,
 }
 
 /// A marketplace as the admin sees it.
@@ -140,10 +165,48 @@ pub struct MarketplaceView {
     pub plugin_count: usize,
     /// The commit the stored index was read at.
     pub index_commit: Option<String>,
+    /// The number of the stored index, which only goes up. Absent for an unsigned marketplace.
+    pub serial: Option<u64>,
     /// The last successful refresh.
     pub refreshed_at: Option<Timestamp>,
-    /// When it was added.
-    pub added_at: Timestamp,
+    /// When it was added. Empty for an official marketplace that was never there.
+    pub added_at: Option<Timestamp>,
+    /// Why nothing can be read or installed from it. Only the official marketplace has this.
+    pub unavailable: Option<MarketplaceUnavailable>,
+    /// The last time it was read, by hand or by the daily check. Empty when it never was.
+    pub last_check: Option<MarketplaceCheck>,
+}
+
+/// One read of a marketplace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceCheck {
+    /// When it was.
+    pub at: Timestamp,
+    /// Why it did not work; what was known before stays. Only administrators are told.
+    pub problem: Option<MarketplaceProblem>,
+}
+
+/// Why a marketplace could not be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct MarketplaceProblem {
+    /// The code that a refresh by hand is refused with (`fetch_failed`, `index_older`,
+    /// `marketplace_keys_changed`, ...).
+    pub code: String,
+    /// What is wrong, in a sentence.
+    pub message: String,
+    /// The facts behind it, such as the two numbers of `index_older`.
+    #[schema(value_type = Option<Object>)]
+    pub details: Option<serde_json::Value>,
+}
+
+/// Why the official marketplace cannot be used (`409 marketplace_unavailable`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MarketplaceUnavailable {
+    /// This build of Wrapt has no keys for it.
+    NoKeys,
+    /// Plugins were installed from another marketplace with the same id.
+    IdTaken,
 }
 
 /// Where a marketplace lives.
@@ -243,7 +306,7 @@ pub struct UsagePlugin {
 /// What removing a marketplace would meet (`GET /marketplaces/{id}/usage`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct MarketplaceUsage {
-    /// The first-party marketplace, which is never removed.
+    /// The official marketplace or the plugins linked into the build: neither is ever removed.
     pub first_party: bool,
     /// Every plugin of the marketplace that is not purged; each blocks the removal.
     pub plugins: Vec<UsagePlugin>,
@@ -276,14 +339,16 @@ pub trait MarketplacesService: Send + Sync {
     ///
     /// # Errors
     /// `Forbidden`, `Refused` (`marketplace_keys_not_approved`, `index_signature_*`,
-    /// `marketplace_id_taken`, ...).
+    /// `marketplace_id_taken`, and, when it comes back with its keys, `index_older` and
+    /// `index_number_reused`).
     async fn marketplace_add(
         &self,
         cx: &Ctx,
         input: AddMarketplace,
     ) -> Result<MarketplaceView, PluginsError>;
 
-    /// Every marketplace that was not removed, first-party first.
+    /// Every marketplace that was not removed, the official one first. It is there also in a build
+    /// that cannot use it; `first-party` only in a build that has plugins linked in.
     ///
     /// # Errors
     /// `Forbidden`.
@@ -295,7 +360,8 @@ pub trait MarketplacesService: Send + Sync {
     /// `Forbidden`, `NotFound`.
     async fn marketplace_get(&self, cx: &Ctx, id: &str) -> Result<MarketplaceView, PluginsError>;
 
-    /// The plugins of a marketplace's stored index, with the installed versions.
+    /// The plugins of a marketplace's stored index, with the installed versions, and what of it
+    /// needs a newer Wrapt.
     ///
     /// # Errors
     /// `Forbidden`, `NotFound`.
@@ -303,7 +369,7 @@ pub trait MarketplacesService: Send + Sync {
         &self,
         cx: &Ctx,
         id: &str,
-    ) -> Result<Vec<MarketplacePlugin>, PluginsError>;
+    ) -> Result<MarketplacePluginList, PluginsError>;
 
     /// The native plugins an admin was asked to build from this marketplace, newest request
     /// first, with their steps. Admin only.

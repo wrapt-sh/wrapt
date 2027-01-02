@@ -58,6 +58,7 @@ mod invites;
 mod maintenance;
 mod move_gate;
 mod platform;
+mod plugin_sockets;
 pub(crate) mod plugins;
 pub(crate) mod purge;
 mod refs;
@@ -352,6 +353,19 @@ pub fn app_with_extensions(
     let doc = openapi::finish(parts.openapi);
     platform.plugins.bind_core_paths(core_paths(&doc));
 
+    let forward = plugins::Forward {
+        plugins: platform.plugins.clone(),
+        sockets: realtime.as_ref().map(|realtime| {
+            Arc::new(plugin_sockets::Sockets {
+                authenticator: Arc::new(platform.identity.clone()),
+                realtime: realtime.config().clone(),
+                recheck: platform.user_recheck.clone(),
+                clock: platform.clock.clone(),
+                places: plugin_sockets::Places::default(),
+            })
+        }),
+    };
+
     let router = parts
         .router
         .route_layer(axum::middleware::from_fn_with_state(
@@ -379,9 +393,9 @@ pub fn app_with_extensions(
         // template and the Helm chart. Public and secret-free, outside the OpenAPI document.
         .merge(wrapt_relocation::servers::assets_router())
         // The paths of our own plugins that are not in this build say so.
-        .merge(crate::absent::router(&platform.plugins))
+        .merge(crate::absent::router(&forward))
         // The paths of plugins that are programs of their own.
-        .merge(plugins::router(platform.plugins.clone()))
+        .merge(plugins::router(forward))
         .merge(problems::router());
     // The media origin is authorized by its grant token, not by a session: a plain router
     // outside the OpenAPI document. With the local backend it lives on the blob origin (OS3c D8).
@@ -395,6 +409,18 @@ pub fn app_with_extensions(
     let router = match &realtime {
         Some(realtime) => router.merge(realtime.router()),
         None => router,
+    };
+    // The terminal of an installation merges here for the same reasons.
+    let router = match (&realtime, &platform.terminal) {
+        (Some(realtime), Some(terminal)) => router.merge(crate::terminal::socket::router(
+            crate::terminal::socket::Deps {
+                gateway: terminal.gateway.clone(),
+                authenticator: Arc::new(platform.identity.clone()),
+                realtime: realtime.config().clone(),
+                recheck: platform.user_recheck.clone(),
+            },
+        )),
+        _ => router,
     };
     let router = extensions
         .into_iter()

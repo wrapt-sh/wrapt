@@ -24,6 +24,17 @@ pub enum CollabError {
     Hook(String),
 }
 
+/// What a runtime that was told to stop cannot promise. Nothing that a client was told is saved is
+/// lost; changes that wait are sent again by the clients that made them, as long as they are there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, thiserror::Error)]
+#[error("{documents} documents are not saved (and late writes of the module: {late_writes})")]
+pub struct NotSaved {
+    /// Documents whose last changes are not saved, or of which nobody knows it.
+    pub documents: usize,
+    /// Whether the module still writes something by itself.
+    pub late_writes: bool,
+}
+
 impl From<DbError> for CollabError {
     fn from(error: DbError) -> Self {
         Self::Db(error.to_string())

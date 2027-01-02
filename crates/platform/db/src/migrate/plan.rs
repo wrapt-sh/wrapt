@@ -229,7 +229,7 @@ impl MigrationPlan {
     }
 
     /// Every schema of functions in the plan with the crate that fills it, in run order.
-    pub(crate) fn api_schemas(&self) -> impl Iterator<Item = (&Schema, &str)> {
+    pub fn api_schemas(&self) -> impl Iterator<Item = (&Schema, &str)> {
         self.specs
             .iter()
             .zip(&self.api)

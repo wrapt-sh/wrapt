@@ -41,6 +41,7 @@ serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
@@ -54,7 +55,6 @@ workspace-hack = { version = "0.1", path = "../../../../workspace-hack" }
 wrapt-boards-api = { path = "../api", features = ["fake"] }
 wrapt-collab = { path = "../../../platform/collab", features = ["contract"] }
 wrapt-realtime = { path = "../../../platform/realtime" }
-tokio-util.workspace = true
 tracing-subscriber.workspace = true
 wrapt-http = { path = "../../../platform/http", features = ["testing"] }
 wrapt-testkit = { path = "../../../platform/testkit", features = ["events", "jobs"] }

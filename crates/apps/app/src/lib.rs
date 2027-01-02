@@ -57,6 +57,7 @@ mod setup_env;
 mod setup_sources;
 mod startup;
 pub mod supervise;
+pub mod terminal;
 mod wiring;
 pub mod worker;
 
@@ -90,3 +91,4 @@ pub use wiring::{
     App, AttachmentPolicies, FilesHandle, LocalBlob, Overrides, Platform, ProcessRole,
     Registration, build, build_with,
 };
+pub use wrapt_plugins::OfficialMarketplace;

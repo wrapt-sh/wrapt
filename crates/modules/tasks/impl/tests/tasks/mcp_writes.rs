@@ -109,12 +109,12 @@ impl wrapt_shell_api::SavedViewReader for NoViews {
         Ok(None)
     }
 }
-fn tools(fx: &Fx) -> Vec<wrapt_mcp_api::ToolSpec> {
+pub(super) fn tools(fx: &Fx) -> Vec<wrapt_mcp_api::ToolSpec> {
     let late = wrapt_tasks::LateTools::new();
     late.set(fx.deps.clone(), std::sync::Arc::new(NoViews));
     wrapt_tasks::mcp_tools(late)
 }
-async fn call(
+pub(super) async fn call(
     tools: &[wrapt_mcp_api::ToolSpec],
     cx: &Ctx,
     name: &str,

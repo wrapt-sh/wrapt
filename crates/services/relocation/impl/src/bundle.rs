@@ -70,6 +70,10 @@ pub enum EntryKind {
     PluginFile,
     /// The end summary, JSON.
     End,
+    /// The package of a plugin that is a program of its own.
+    Package,
+    /// The database dump of such a plugin: its schema alone.
+    PluginDb,
 }
 
 impl EntryKind {
@@ -81,6 +85,8 @@ impl EntryKind {
             EntryKind::Object => 4,
             EntryKind::PluginFile => 5,
             EntryKind::End => 6,
+            EntryKind::Package => 7,
+            EntryKind::PluginDb => 8,
         }
     }
 
@@ -92,13 +98,18 @@ impl EntryKind {
             4 => EntryKind::Object,
             5 => EntryKind::PluginFile,
             6 => EntryKind::End,
+            7 => EntryKind::Package,
+            8 => EntryKind::PluginDb,
             _ => return None,
         })
     }
 
     /// Whether the entry starts with a JSON header.
     fn has_meta(self) -> bool {
-        matches!(self, EntryKind::Object | EntryKind::PluginFile)
+        matches!(
+            self,
+            EntryKind::Object | EntryKind::PluginFile | EntryKind::Package | EntryKind::PluginDb
+        )
     }
 }
 
@@ -118,6 +129,13 @@ pub struct ObjectMeta {
 pub struct PluginFileMeta {
     /// The path relative to the plugin store.
     pub path: String,
+}
+
+/// The JSON header of a `package` and of a `plugin_db` entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginMeta {
+    /// The plugin's id. It is one of the manifest's.
+    pub id: String,
 }
 
 /// The `end` entry: counts and byte totals, checked against what was read.
@@ -717,9 +735,18 @@ mod tests {
         w.write_entry(EntryKind::PluginFile, Some(&pf), &pattern(300, 9))
             .await
             .unwrap();
+        let plugin = serde_json::to_value(PluginMeta {
+            id: "counters".into(),
+        })
+        .unwrap();
+        for kind in [EntryKind::Package, EntryKind::PluginDb] {
+            w.write_entry(kind, Some(&plugin), b"its part")
+                .await
+                .unwrap();
+        }
         let (sink, stats, summary) = w.finish().await.unwrap();
         assert!(stats.parts > 20, "{} parts", stats.parts);
-        assert_eq!(summary.entries, 6);
+        assert_eq!(summary.entries, 8);
         assert_eq!(summary.objects, 2);
         assert_eq!(summary.plugin_files, 1);
         assert!(sink.parts.iter().all(|p| p.len() <= part_bytes));
@@ -750,6 +777,8 @@ mod tests {
                 EntryKind::Object,
                 EntryKind::Object,
                 EntryKind::PluginFile,
+                EntryKind::Package,
+                EntryKind::PluginDb,
                 EntryKind::End
             ]
         );
@@ -762,13 +791,17 @@ mod tests {
         assert_eq!(entries[3].1, b"hello");
         assert_eq!(entries[4].1, b"");
         assert_eq!(entries[5].1, pattern(300, 9));
-        let end = BundleReader::<MemoryParts>::parse_end(&entries[6].1).unwrap();
-        assert_eq!(end.entries, 6);
+        for part in &entries[6..8] {
+            assert_eq!(part.0.meta.as_ref().unwrap()["id"], "counters");
+            assert_eq!(part.1, b"its part");
+        }
+        let end = BundleReader::<MemoryParts>::parse_end(&entries[8].1).unwrap();
+        assert_eq!(end.entries, 8);
         // Payload bytes include the JSON headers of objects and plugin files.
         assert!(end.bytes >= 14 + 2 + 5_000 + 5 + 300);
         assert_eq!(
             entries.iter().map(|(h, _)| h.index).collect::<Vec<_>>(),
-            [0, 1, 2, 3, 4, 5, 6]
+            [0, 1, 2, 3, 4, 5, 6, 7, 8]
         );
     }
 
@@ -943,6 +976,7 @@ mod tests {
             one_time_link_users: vec!["0193f1c2-0000-7000-8000-000000000009".into()],
             origin_inventory: None,
             left_homes: None,
+            plugins: Vec::new(),
         };
         let json = serde_json::to_string(&manifest).unwrap();
         assert_eq!(serde_json::from_str::<Manifest>(&json).unwrap(), manifest);

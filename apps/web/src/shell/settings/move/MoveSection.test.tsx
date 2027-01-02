@@ -151,13 +151,13 @@ describe('Move Wrapt: local mode and connecting', () => {
     expect(screen.getByLabelText('Setup link from the server')).toBeVisible();
   });
 
-  it('names the plugins that keep Wrapt from moving, as the server says it', async () => {
+  it('names the plugin that keeps Wrapt from moving, as the server says it', async () => {
     const user = userEvent.setup();
     const detail =
-      'Wrapt cannot take these plugins along yet: Counters. To move, purge them first.';
+      'Counters is being installed, updated or deleted. Wait until that is done, then move.';
     server.use(
       http.post('/api/v1/admin/move/target\\:connect', () =>
-        problemJson(409, 'conflict', { reason: 'plugins_installed', detail }),
+        problemJson(409, 'conflict', { reason: 'plugins', detail }),
       ),
     );
     await open('connect');
@@ -204,6 +204,13 @@ describe('Move Wrapt: the checks', () => {
     expect(screen.getByText('Database 1.2 GB · Files 8.4 GB')).toBeVisible();
     expect(screen.getByText('3 running threads will be suspended')).toBeVisible();
     expect(screen.getByText('ClickHouse analytics')).toBeVisible();
+  });
+
+  it('says when nobody can check whether the copy fits', async () => {
+    await open('checks-s3');
+    const text = /Wrapt cannot see how much room is left in a file storage such as S3/;
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(screen.getByText(/its database. It needs about 1.2 GB there as well/)).toBeVisible();
   });
 
   it('Deactivate asks first, then deactivates the person', async () => {

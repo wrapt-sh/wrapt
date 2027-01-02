@@ -9,6 +9,7 @@ pub mod directory;
 pub mod git;
 pub mod manifest;
 pub mod marketplace;
+pub mod official;
 pub mod package;
 mod proc;
 pub mod process;

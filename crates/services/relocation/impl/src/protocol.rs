@@ -32,17 +32,20 @@ use axum::response::Response;
 use axum::routing::{any, get, post};
 use bytes::Bytes;
 use sqlx::Row;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, Timestamp};
 use wrapt_db::{Db, Tx};
-use wrapt_relocation_api::protocol::FEATURE_SOURCE_PROOF;
 use wrapt_relocation_api::protocol::{
     BeginBundleRequestV1, BeginBundleResponseV1, ClaimRequestV1, ClaimResponseV1, CommitRequestV1,
     DiscardRequestV1, DiscardThen, FailureV1, FinishBundleRequestV1, HEADER_ANSWER_MAC, HEADER_MAC,
     HEADER_NONCE, HEADER_RECEIVE, HEADER_SEQ, HelloRequestV1, HelloResponseV1, PartResponseV1,
     ProtocolErrorV1, ProviderTestRequestV1, ProviderTestResultV1, PublicStatusV1, ReceiveStatusV1,
     StateResponseV1, TargetKeyV1,
+};
+use wrapt_relocation_api::protocol::{
+    FEATURE_COMPUTER, FEATURE_RUNNER_LINKS, FEATURE_SOURCE_PROOF,
 };
 use wrapt_relocation_api::{FailureReason, PROTOCOL, ReceiveState, Step};
 
@@ -92,9 +95,17 @@ pub struct TargetServices {
     reexec: Arc<dyn Reexec>,
     hellos: Mutex<HashMap<Uuid, PendingHello>>,
     /// The running restore of each receive, so a discard can stop it before it empties.
-    runs: Mutex<HashMap<Uuid, tokio::task::JoinHandle<()>>>,
+    runs: Mutex<HashMap<Uuid, Run>>,
     /// Held by the task that empties this server, for as long as it lives.
     emptying: Arc<tokio::sync::Mutex<()>>,
+}
+
+/// A restore that was started, as one of `tasks` with all that it started itself
+/// ([`RestoreJob::tasks`]).
+#[derive(Clone)]
+struct Run {
+    restore: tokio::task::AbortHandle,
+    tasks: TaskTracker,
 }
 
 /// How long a discard waits for a cancelled restore to wind down before it gives up (the discard
@@ -154,33 +165,44 @@ impl TargetServices {
     /// Starts the restore of `job` in the background and keeps its handle.
     fn start_restore(&self, job: RestoreJob) {
         let id = job.receive_id;
+        let tasks = job.tasks.clone();
         let restore = Arc::clone(&self.restore);
-        let handle = tokio::spawn(async move { restore.run(job).await });
+        let task = tasks.spawn(async move { restore.run(job).await });
+        let run = Run {
+            restore: task.abort_handle(),
+            tasks,
+        };
         let old = self
             .runs
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, handle);
+            .insert(id, run);
         if let Some(old) = old {
-            old.abort();
+            old.restore.abort();
         }
     }
 
     /// Cancels the restore of `id`, if one runs in this process, and waits until it is gone: its
-    /// future is dropped (the child processes it started are killed with it). A discard calls this
-    /// before it empties, so the old run cannot write into the emptied target.
+    /// future is dropped (the child processes it started are killed with it), and what it had begun
+    /// to write is finished. A discard calls this before it empties, so the old run cannot write
+    /// into the emptied target.
     async fn stop_restore(&self, id: Uuid) -> Result<(), RelocationError> {
-        let handle = self
-            .runs
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&id);
-        let Some(handle) = handle else {
+        let runs = || {
+            self.runs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        };
+        let Some(run) = runs().get(&id).cloned() else {
             return Ok(());
         };
-        handle.abort();
-        match tokio::time::timeout(RESTORE_STOP_WAIT, handle).await {
-            Ok(_) => Ok(()),
+        run.restore.abort();
+        run.tasks.close();
+        match tokio::time::timeout(RESTORE_STOP_WAIT, run.tasks.wait()).await {
+            Ok(()) => {
+                runs().remove(&id);
+                Ok(())
+            }
+            // It stays known: the next request has to wait for it too.
             Err(_) => Err(RelocationError::Invalid(
                 "the running restore did not stop in time".into(),
             )),
@@ -432,6 +454,8 @@ async fn build_hello(
         )));
     }
     let receive_id = Uuid::now_v7().to_string();
+    // Only what the source asked for: an older one gets exactly the answer it verifies.
+    let asked = |feature: &str| request.features.iter().any(|f| f == feature);
     let mut answer = HelloResponseV1 {
         receive_id,
         target_nonce: b64_encode(&nonce),
@@ -441,13 +465,13 @@ async fn build_hello(
         file_providers: facts.file_providers,
         sign_in: facts.sign_in,
         fresh: true,
-        // Only for a source that asked: an older one gets exactly the answer it verifies.
-        runner_links: if request
-            .features
-            .iter()
-            .any(|f| f == wrapt_relocation_api::protocol::FEATURE_RUNNER_LINKS)
-        {
+        runner_links: if asked(FEATURE_RUNNER_LINKS) {
             services.host.runner_links().await
+        } else {
+            None
+        },
+        computer: if asked(FEATURE_COMPUTER) {
+            services.host.computer().await
         } else {
             None
         },
@@ -698,11 +722,14 @@ async fn record_claim(
     .await?;
     notify_mode(&mut tx, "receiving").await?;
     tx.commit().await?;
+    // The audit trail takes no addresses, so it names the host.
+    let origin = url::Url::parse(&pending.source_origin).ok();
+    let source = origin.as_ref().and_then(url::Url::host_str);
     services
         .host
         .audit(
             "move.claimed",
-            serde_json::json!({"receive_id": receive_id, "source_origin": pending.source_origin}),
+            serde_json::json!({"receive_id": receive_id, "source": source}),
         )
         .await;
     Ok(())
@@ -1474,6 +1501,7 @@ async fn finish(
             dk,
             db: services.db.clone(),
             clock: Arc::clone(&services.clock),
+            tasks: TaskTracker::new(),
         })),
     })
 }

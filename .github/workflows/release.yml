@@ -188,6 +188,9 @@ jobs:
           for program in wrapt wrapt-server wrapt-worker; do
             [ "$("target/$TARGET/release/$program" --version)" = "$program $WRAPT_RELEASE" ]
           done
+          # The official marketplace that `release-gate` looked at, and not one of a trial build.
+          "target/$TARGET/release/wrapt-server" official-marketplace |
+            diff - crates/services/plugins/impl/official-marketplace.json
       - name: Assemble and check the archives
         env:
           VERSION: ${{ needs.plan.outputs.version }}

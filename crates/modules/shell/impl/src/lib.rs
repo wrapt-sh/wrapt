@@ -58,8 +58,8 @@ pub use ask::{
     AskRuntime, ask_availability, ask_decision,
 };
 pub use comments::{
-    COMMENT_MENTION, COMMENT_REPLY, COMMENTS_MERGED, comment_service, comments_merged_consumer,
-    delete_comments_of_gone_subjects, register_shell_types,
+    COMMENT_MENTION, COMMENT_REPLY, COMMENTS_MERGED, comment_counts, comment_service,
+    comments_merged_consumer, delete_comments_of_gone_subjects, register_shell_types,
 };
 pub use delivery::{
     Delivered, DeliveryChannel, DeliveryError, InAppChannel, Notice, effective_channels,

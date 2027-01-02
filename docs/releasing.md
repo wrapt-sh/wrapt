@@ -21,6 +21,8 @@ One time, before the first release:
 For every release (here `v0.2.0`; try a new pipeline with `v0.2.0-rc.1` first, which is marked as a test version and never becomes "latest"):
 
 1. Choose a commit on `main` whose `CI` and `licences` runs are green, and `selfhost-boot` with its jobs `notices` and `upgrade`. (`upgrade` takes a server of the newest release to this commit. Until the first release it passes and says that there is nothing to upgrade from.) Move "Unreleased" in `CHANGELOG.md` under the version.
+   From `v0.2.0` on, the file `crates/services/plugins/impl/official-marketplace.json` has the two public keys of our marketplace (`ssh-ed25519`), the one that signs and the spare. They become a part of this version, and nobody can add them to it later: without them it could never install a plugin from us. The run refuses such a release. For `v0.1.x`, which installs no plugins from our marketplace yet, and for every test version it only warns.
+   A release that takes a key away, because it was lost or stolen, also names the last good index of the marketplace: `"checkpoint": {"serial": …, "sha256": "…"}`, the number in `wrapt-marketplace.json` and the SHA-256 of that file. Then no older index, and nothing that was signed with the stolen key, counts any more.
 2. Tag that commit and push the tag: `git tag -a v0.2.0 -m "Wrapt 0.2.0" <commit> && git push origin v0.2.0`.
 3. Wait for the `release` run, up to three hours. If a job fails, run the failed jobs again: the Debian packages come from other people's servers. When `images-check` or "Check the archives" fails with "parts that are not Wrapt itself", do not run it again. Something of a plugin got into the build, and the message names it.
 4. Open the **draft** release. It has **55 files**: 24 archives (6 for each of 4 targets), 2 `…-source.tar` files, a `.sha256` for each of these 26, `SHA256SUMS`, `install.sh` and `install.ps1`. There is **nothing named `wrapt-collect-…`, `wrapt-dbt-…`, `wrapt-desktop-…` or `toolchain-…` and no `wrapt.rb`**. Count them with `gh release view v0.2.0 --json assets --jq '.assets | length'`. In the run, the jobs `desktop` and `cask` are skipped and every other job is green.
@@ -75,7 +77,7 @@ For each of Linux x86_64 and aarch64 (gnu) and macOS arm64 and x86_64, an archiv
 
 | Binary | Targets | Extra contents |
 |---|---|---|
-| `wrapt-server` | all four | `config/`, `dist/` (the web app; `[web] dir = "dist"` is stamped into `config/default.toml`), `compose.selfhost.yaml` (OS3d; `docs/self-hosting.md`) |
+| `wrapt-server` | all four | `wrapt-gateway` with its notices (the server starts it for the terminal of threads), `config/`, `dist/` (the web app; `[web] dir = "dist"` is stamped into `config/default.toml`), `compose.selfhost.yaml` (OS3d; `docs/self-hosting.md`) |
 | `wrapt-worker` | all four | `config/`, `dist/` |
 | `wrapt` | all four | none |
 | `wrapt-sandbox`, `wrapt-threadd` | all four | none |
@@ -159,6 +161,8 @@ The last job, `publish`, is the only one that can write to the registry (`images
 2. Set `RELEASE_THREAD_IMAGE_ENABLED` = `true` (Settings, Secrets and variables, Actions, Variables), and run it on `main`.
 3. After the first time: the package `wrapt-thread` starts **private**. Make it public, as in step 6 of the checklist.
 4. The summary of the run has the two lines for `config/default.toml`: the section `[threads.pairing]` and its `thread_image = "…"`. They go into a pull request of their own, and the next release uses the image. The file has no such section yet; the next time, change the line in it. The command for a Linux machine, the servers at a cloud provider and Kubernetes read it there. Do not put the line under `[runners.lima]`, which has a key with the same name: the VM that Wrapt sets up on a Mac takes that image as it is and does not add Claude Code, OpenCode, Bun and `cargo-binstall`, so those agents would not start there.
+
+**When to publish it again:** before a release that changes `images/thread` or one of the two programs of this repository that the image contains, `wrapt-threadd` and `wrapt`. Without a new image, threads miss that change.
 
 When it stops at a vulnerability, move the pin in `images/thread/versions.toml` and run it again. When a source package cannot be found, run it again; Ubuntu's snapshot server is slow at times. When only `publish` fails, start that job again on the same day.
 

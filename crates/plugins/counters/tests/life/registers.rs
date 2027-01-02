@@ -9,7 +9,7 @@ use wrapt_realtime::CollectionSpec;
 
 use crate::own;
 use crate::watch::Watch;
-use crate::world::{ID, Server, Version, Who, World};
+use crate::world::{ID, OFFICIAL, Server, Version, Who, World};
 
 /// What `server` says about `reference`.
 async fn asked(server: &Server, reference: &str) -> Value {
@@ -192,7 +192,7 @@ async fn a_program_does_not_take_what_belongs_to_others() {
 /// Our own plugins have kinds of link with a short name. That gives them nobody else's.
 #[tokio::test(flavor = "multi_thread")]
 async fn one_of_ours_has_short_kinds_of_link_and_takes_none_of_others() {
-    let mut world = World::new().await;
+    let mut world = World::with_official().await;
     world.id = "tasks";
     world.prefixes = vec!["T"];
     let (more, fine) = (greedy("ours and more"), greedy("ours"));
@@ -224,7 +224,8 @@ async fn one_of_ours_has_short_kinds_of_link_and_takes_none_of_others() {
     assert_eq!(status, 409, "{refused}");
     assert_eq!(refused["module_code"], "first_party_managed", "{refused}");
 
-    world.trusts("first-party").await;
+    world.publish_official(&[]).await;
+    world.from = OFFICIAL;
     let (status, refused) = world.install("0.1.0").await;
     assert!((400..600).contains(&status), "{status} {refused}");
     let text = refused.to_string();

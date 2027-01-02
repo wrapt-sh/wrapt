@@ -112,9 +112,7 @@ export const ConnectionLost: Story = {
   render: () => <Demo scenario="lost" />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByText('Console connection lost; the agent keeps working'),
-    ).toBeVisible();
+    await expect(await canvas.findByText('No connection to the terminal.')).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible();
   },
 };

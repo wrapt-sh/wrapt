@@ -51,7 +51,7 @@ impl ProjectionTrigger for Recorder {
 pub(crate) struct Running {
     pub(crate) rt: CollabRuntime,
     token: CancellationToken,
-    task: Option<tokio::task::JoinHandle<()>>,
+    task: Option<tokio::task::JoinHandle<Result<(), wrapt_collab::NotSaved>>>,
 }
 
 impl Running {

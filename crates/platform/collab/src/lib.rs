@@ -56,7 +56,7 @@ pub use compact::{
 pub use config::CollabConfig;
 pub use ddl::ddl;
 pub use deps::CollabDeps;
-pub use error::CollabError;
+pub use error::{CollabError, NotSaved};
 pub use hooks::{
     CollabHooks, CommitFault, CommitSite, DocumentHook, FlushEvent, HandledRequest, RequestCx,
     RequestHandler, SessionCounts, SyntheticAwareness,
@@ -64,7 +64,7 @@ pub use hooks::{
 pub use leader::{
     CollabRuntime, Fence, FenceError, FencedTx, LeaderState, StepDown, UpdateGate, UpdateHold,
 };
-pub use loader::{LoadOptions, LoadedDocument, build_document, load_document};
+pub use loader::{LoadOptions, LoadedDocument, build_document, load_document, unzip};
 pub use ops::{DocOps, DocRequest, OpError, purge_requests};
 pub use pg::{DocMeta, PgCollabStore, Watermark};
 pub use registry::{DocRegistry, OpenError, Retire};

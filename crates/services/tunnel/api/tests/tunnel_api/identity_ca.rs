@@ -131,6 +131,8 @@ fn ca_pem_roundtrip_and_key_mismatch_refused() {
     let restored = TunnelCa::from_pem(&ca.cert_pem(), &ca.key_pem()).unwrap();
     assert_eq!(restored.cert_pem(), ca.cert_pem());
     assert_eq!(restored.key_pem(), ca.key_pem());
+    assert_eq!(ca.since().as_second(), now().as_second());
+    assert_eq!(restored.since(), ca.since());
     let client = restored.issue_client(&identity(), now()).unwrap();
     assert_eq!(
         identity_from_cert_der(&der_from_pem(&client.cert_pem)).unwrap(),

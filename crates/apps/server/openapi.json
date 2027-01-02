@@ -7196,7 +7196,7 @@
             }
           },
           "409": {
-            "description": "plugins_installed; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again",
+            "description": "plugins; a retry with the same Idempotency-Key of an AWS or own-server creation (its answer is never kept); the name is taken; or the provider needs the account connected again",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7814,7 +7814,7 @@
             }
           },
           "409": {
-            "description": "plugins_installed, attempt_exists, or seal_key_missing",
+            "description": "plugins, attempt_exists, or seal_key_missing",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7908,7 +7908,7 @@
             }
           },
           "409": {
-            "description": "plugins_installed, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing",
+            "description": "plugins, attempt_exists, or the new server refused: target_not_fresh, unknown_code, target_older, source_older, bucket_prefix_mismatch, target_unreachable, bad_mac, bad_proof, seal_key_missing",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8323,7 +8323,7 @@
             }
           },
           "409": {
-            "description": "wrong_state, plugins_installed, checks_failed, or no_sign_in_method",
+            "description": "wrong_state, no_space, plugins, checks_failed, or no_sign_in_method",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28751,7 +28751,7 @@
         "tags": [
           "plugins"
         ],
-        "summary": "The plugins of a marketplace's stored index, with the installed versions.",
+        "summary": "The plugins of a marketplace's stored index, with the installed versions, and what of it needs a\nnewer Wrapt.",
         "operationId": "marketplaces_plugins",
         "parameters": [
           {
@@ -80452,6 +80452,30 @@
         },
         "additionalProperties": false
       },
+      "MarketplaceCheck": {
+        "type": "object",
+        "description": "One read of a marketplace.",
+        "required": [
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/Timestamp",
+            "description": "When it was."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketplaceProblem",
+                "description": "Why it did not work; what was known before stays. Only administrators are told."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "MarketplaceKey": {
         "type": "object",
         "description": "A signing key with its fingerprint, for the admin to approve.",
@@ -80470,6 +80494,26 @@
           }
         }
       },
+      "MarketplaceLeftOut": {
+        "type": "object",
+        "description": "Something in an index that needs a newer Wrapt: this one does not know a field or a value of it.",
+        "required": [
+          "plugin"
+        ],
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "description": "The plugin id."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version; absent when it is the whole plugin."
+          }
+        }
+      },
       "MarketplaceList": {
         "type": "object",
         "description": "`GET /marketplaces`.",
@@ -80482,7 +80526,7 @@
             "items": {
               "$ref": "#/components/schemas/MarketplaceView"
             },
-            "description": "Every marketplace that was not removed, first-party first."
+            "description": "Every marketplace that was not removed, the official one first."
           }
         }
       },
@@ -80580,9 +80624,23 @@
             "type": "string",
             "description": "The directory in the repository, empty for the root."
           },
+          "taken_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the plugin with this id comes from when it is not from here: another marketplace, or\n`first-party` when it is a part of this build. It cannot be installed from here then."
+          },
           "tier": {
             "type": "string",
             "description": "`native`, `service` or `content`."
+          },
+          "update": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version to update to: newer than the installed one, and this Wrapt can run it. Empty\nfor a plugin that was removed."
           },
           "versions": {
             "type": "array",
@@ -80595,9 +80653,10 @@
       },
       "MarketplacePluginList": {
         "type": "object",
-        "description": "`GET /marketplaces/{id}/plugins`.",
+        "description": "What a marketplace offers.",
         "required": [
-          "items"
+          "items",
+          "left_out"
         ],
         "properties": {
           "items": {
@@ -80606,6 +80665,13 @@
               "$ref": "#/components/schemas/MarketplacePlugin"
             },
             "description": "The plugins of the stored index."
+          },
+          "left_out": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceLeftOut"
+            },
+            "description": "What is not offered, because it needs a newer Wrapt."
           }
         }
       },
@@ -80709,6 +80775,31 @@
         },
         "additionalProperties": false
       },
+      "MarketplaceProblem": {
+        "type": "object",
+        "description": "Why a marketplace could not be read.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The code that a refresh by hand is refused with (`fetch_failed`, `index_older`,\n`marketplace_keys_changed`, ...)."
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The facts behind it, such as the two numbers of `index_older`."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong, in a sentence."
+          }
+        }
+      },
       "MarketplaceRefreshBody": {
         "type": "object",
         "description": "`POST /marketplaces/{id}:refresh`.",
@@ -80732,6 +80823,14 @@
           "unverified"
         ]
       },
+      "MarketplaceUnavailable": {
+        "type": "string",
+        "description": "Why the official marketplace cannot be used (`409 marketplace_unavailable`).",
+        "enum": [
+          "no_keys",
+          "id_taken"
+        ]
+      },
       "MarketplaceUsage": {
         "type": "object",
         "description": "What removing a marketplace would meet (`GET /marketplaces/{id}/usage`).",
@@ -80744,7 +80843,7 @@
         "properties": {
           "first_party": {
             "type": "boolean",
-            "description": "The first-party marketplace, which is never removed."
+            "description": "The official marketplace or the plugins linked into the build: neither is ever removed."
           },
           "pending_builds": {
             "type": "integer",
@@ -80817,13 +80916,19 @@
           "local",
           "signed",
           "keys",
-          "plugin_count",
-          "added_at"
+          "plugin_count"
         ],
         "properties": {
           "added_at": {
-            "$ref": "#/components/schemas/Timestamp",
-            "description": "When it was added."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Timestamp",
+                "description": "When it was added. Empty for an official marketplace that was never there."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": [
@@ -80849,6 +80954,17 @@
               "$ref": "#/components/schemas/MarketplaceKey"
             },
             "description": "The approved signing keys."
+          },
+          "last_check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketplaceCheck",
+                "description": "The last time it was read, by hand or by the daily check. Empty when it never was."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "local": {
             "type": "boolean",
@@ -80892,6 +81008,15 @@
               }
             ]
           },
+          "serial": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The number of the stored index, which only goes up. Absent for an unsigned marketplace.",
+            "minimum": 0
+          },
           "signed": {
             "type": "boolean",
             "description": "Whether the index carries a verified signature."
@@ -80903,6 +81028,17 @@
           "trust": {
             "$ref": "#/components/schemas/MarketplaceTrust",
             "description": "The trust level."
+          },
+          "unavailable": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MarketplaceUnavailable",
+                "description": "Why nothing can be read or installed from it. Only the official marketplace has this."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "url": {
             "type": "string",
@@ -84036,7 +84172,9 @@
           "buckets",
           "plugin_store_bytes",
           "total_bytes",
-          "downtime_minutes"
+          "downtime_minutes",
+          "space_unknown",
+          "database_space_unknown"
         ],
         "properties": {
           "buckets": {
@@ -84052,6 +84190,10 @@
             "description": "The database.",
             "minimum": 0
           },
+          "database_space_unknown": {
+            "type": "boolean",
+            "description": "The new server does not say how much room its database has. It needs about\n`database_bytes` there as well."
+          },
           "downtime_minutes": {
             "type": "integer",
             "format": "int64",
@@ -84063,6 +84205,10 @@
             "format": "int64",
             "description": "The installed plugin files.",
             "minimum": 0
+          },
+          "space_unknown": {
+            "type": "boolean",
+            "description": "One of the servers keeps its files in an object store, which does not tell what it has\nfree. Nobody checks then whether the copy fits there."
           },
           "total_bytes": {
             "type": "integer",
@@ -95497,6 +95643,13 @@
             "type": "string",
             "description": "`native`, `service`, `content` or `process`."
           },
+          "update": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A newer version in its marketplace that this Wrapt can run, as of the last check."
+          },
           "updated_at": {
             "$ref": "#/components/schemas/Timestamp",
             "description": "The last state change."
@@ -95504,6 +95657,10 @@
           "version": {
             "type": "string",
             "description": "The installed version."
+          },
+          "withdrawn": {
+            "type": "boolean",
+            "description": "Its marketplace took the installed version back. Left out of the JSON unless true."
           }
         }
       },

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use sqlx::Row;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 use wrapt_core::Ctx;
 use wrapt_core::time::{Clock, Timestamp};
@@ -110,6 +111,10 @@ pub trait TargetHost: Send + Sync {
     async fn runner_links(&self) -> Option<wrapt_relocation_api::protocol::RunnerLinksV1> {
         None
     }
+    /// The computer this server runs on. `None` for a host that runs no plugins or does not say.
+    async fn computer(&self) -> Option<wrapt_relocation_api::protocol::ComputerV1> {
+        None
+    }
     /// Issues the one-time links of a move for `users` with this server's own origin (plan D6
     /// step 10): the admin reset-link kind, 24 hours.
     ///
@@ -174,6 +179,9 @@ pub struct RestoreJob {
     pub db: Db,
     /// The clock.
     pub clock: Arc<dyn Clock>,
+    /// Work that goes on when the restore is stopped, such as files that are being written. Start
+    /// it here: what empties the target waits for it, so nothing arrives afterwards.
+    pub tasks: TaskTracker,
 }
 
 impl RestoreJob {

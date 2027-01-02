@@ -15,7 +15,9 @@ pub mod wire;
 mod zones;
 
 pub use comments::{
-    Comment, CommentAnchor, CommentId, CommentPage, CommentPolicy, CommentService, NewComment,
+    Comment, CommentAnchor, CommentCounts, CommentId, CommentPage, CommentPolicy, CommentService,
+    NewComment, RemoteCommentCounts, RemoteCommentPolicy, serve_comment_counts,
+    serve_comment_policy,
 };
 pub use error::ShellError;
 pub use inbox::{

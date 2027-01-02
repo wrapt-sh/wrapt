@@ -5,13 +5,15 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Request, header};
 use serde_json::Value;
 use uuid::Uuid;
+use wrapt_app::ProcessRole;
 use wrapt_core::id::UserId;
 use wrapt_http::HttpApp;
 use wrapt_identity::{SeedUser, SignInMethod, StartSession};
 
+use crate::boards_form::{self, Boards, Engine};
 use crate::support::spec::Spec;
 use crate::support::{
-    APP_ORIGIN, MAYA, TOM, TestApp, app_with, authenticate, http_app, load_fixture_people, send,
+    self, APP_ORIGIN, MAYA, TOM, TestApp, authenticate, http_app, load_fixture_people, send,
 };
 
 /// A fictional member, in addition to Maya (admin) and Tom (member).
@@ -51,6 +53,7 @@ impl Reply {
 
 pub struct Api {
     pub t: TestApp,
+    pub boards: Boards,
     pub app: HttpApp,
     pub spec: Spec,
     pub maya: Browser,
@@ -59,58 +62,17 @@ pub struct Api {
     pub gus: Browser,
 }
 
-/// The collaboration leader of the app under test, running until [`Collab::stop`].
-pub struct Collab {
-    token: tokio_util::sync::CancellationToken,
-    task: tokio::task::JoinHandle<()>,
-}
-
-impl Collab {
-    pub async fn stop(self) {
-        self.token.cancel();
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(20), self.task).await;
-    }
-}
-
 impl Api {
-    /// Runs the server extensions' tasks (the collaboration leaders) and waits until Boards'
-    /// runtime leads.
-    pub async fn start_collab(&self) -> Collab {
-        let tasks: Vec<_> = self
-            .t
-            .app
-            .server_extensions()
-            .into_iter()
-            .flat_map(|extension| extension.tasks)
-            .collect();
-        let token = tokio_util::sync::CancellationToken::new();
-        let task = {
-            let token = token.clone();
-            tokio::spawn(async move {
-                let _ = wrapt_app::supervise::supervise(
-                    token,
-                    std::time::Duration::from_secs(10),
-                    tasks,
-                )
-                .await;
-            })
-        };
-        for _ in 0..200 {
-            let led: Option<i64> =
-                sqlx::query_scalar("SELECT epoch FROM boards.collab_leader WHERE id = 1")
-                    .fetch_optional(self.t.test.admin())
-                    .await
-                    .unwrap();
-            if led.is_some() {
-                return Collab { token, task };
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-        panic!("the boards collaboration runtime never led");
+    /// Runs the engine that has the open boards.
+    pub async fn start_collab(&self) -> Engine {
+        self.boards.engine(&self.t).await
     }
 
     pub async fn new() -> Self {
-        let t = app_with(vec![]).await;
+        let test = boards_form::database().await;
+        support::grant_platform_roles(&test).await;
+        let config = support::config(&test, &[]);
+        let t = support::build_on(test, config, ProcessRole::Server, vec![]).await;
         load_fixture_people(&t).await;
         t.app
             .platform
@@ -142,19 +104,21 @@ impl Api {
             .sync_registry(t.test.db(), &system)
             .await
             .unwrap();
-        let app = http_app(&t);
-        let spec = Spec::new(&wrapt_app::http::document(&t.app).unwrap());
         t.app
             .jobs
             .sync(t.test.db(), &system, wrapt_jobs::Generation(1))
             .await
             .unwrap();
+        let boards = Boards::start(&t).await;
+        let app = http_app(&t);
+        let spec = Spec::new(&boards.document(&t));
         let maya = login(&t, MAYA).await;
         let tom = login(&t, TOM).await;
         let ann = login(&t, ANN).await;
         let gus = login(&t, GUS).await;
         Self {
             t,
+            boards,
             app,
             spec,
             maya,
@@ -276,7 +240,7 @@ impl Api {
         .execute(self.t.test.admin())
         .await
         .unwrap();
-        self.t.app.platform.settings.load().await.unwrap();
+        self.boards.knows_the_settings(&self.t).await;
     }
 }
 

@@ -16,7 +16,9 @@ mod counters;
 #[path = "../../../../services/plugins/impl/tests/support/market.rs"]
 mod market;
 mod packages;
+mod pages;
 mod plugin;
+mod target;
 mod world;
 
 mod answers;
@@ -26,6 +28,9 @@ mod contacts;
 mod crash;
 mod data;
 mod install;
+mod journey;
+mod live;
+mod moves;
 mod own;
 mod purge;
 mod refused;

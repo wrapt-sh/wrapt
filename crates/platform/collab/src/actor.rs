@@ -15,6 +15,10 @@
 //!   backoff (after 30 s of failures the sockets close with 1013). A failure *of* `COMMIT` leaves
 //!   the outcome unknown, so the actor retires (sessions close with 1013) and the next join loads
 //!   the truth from Postgres.
+//! * **Stop.** A drain does not wait for the mailbox. It saves what the document holds at that
+//!   moment, retries a failed write until its deadline and ends the actor. Frames that are still in
+//!   the mailbox or arrive later are not acknowledged, so their clients send them again. The handle
+//!   of an ended document knows whether everything was saved.
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -24,7 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio::time::{Instant, sleep_until};
+use tokio::time::{Instant, sleep_until, timeout_at};
 use uuid::Uuid;
 use wrapt_doc_format::yjs;
 use yrs::updates::decoder::Decode;
@@ -65,6 +69,9 @@ pub(crate) struct ActorStats {
     pub(crate) busy: AtomicBool,
     /// The highest `doc_update.seq` the document includes.
     pub(crate) doc_seq: std::sync::atomic::AtomicI64,
+    /// Whether the actor ended and everything the document held is saved. Never set by one that
+    /// broke.
+    pub(crate) saved: AtomicBool,
 }
 
 /// The actor is gone (unloaded, retired or stepped down); open the document again.
@@ -102,6 +109,12 @@ pub(crate) enum ActorMsg {
     Exec(Box<ExecJob>),
 }
 
+/// The order to save what the document holds and to end.
+pub(crate) struct Drain {
+    until: Instant,
+    ended: oneshot::Sender<()>,
+}
+
 /// A server operation for the actor (plan D10): the request, who asks, and the `doc_request` row
 /// that carries it when it came through the queue.
 pub(crate) struct ExecJob {
@@ -125,6 +138,9 @@ pub struct DocHandle {
     pub(crate) note: Uuid,
     pub(crate) generation: u64,
     pub(crate) tx: mpsc::Sender<ActorMsg>,
+    /// Apart from the mailbox, which may be full of changes: they are not saved yet, and their
+    /// clients send them again.
+    drains: mpsc::Sender<Drain>,
     pub(crate) stats: Arc<ActorStats>,
 }
 
@@ -242,6 +258,21 @@ impl DocHandle {
         answer.await.map_err(|_| DocGone)
     }
 
+    /// Whether the actor ended and everything the document held is saved.
+    pub(crate) fn is_saved(&self) -> bool {
+        self.stats.saved.load(Ordering::SeqCst)
+    }
+
+    /// Saves what the document holds and ends its actor, or gives up when `until` has passed.
+    /// [`is_saved`](Self::is_saved) then tells what came of it.
+    pub(crate) async fn drain(&self, until: Instant) {
+        let (ended, answer) = oneshot::channel();
+        if let Ok(Ok(())) = timeout_at(until, self.drains.send(Drain { until, ended })).await {
+            // The actor looks at the time itself; this is for one that hangs.
+            let _ = timeout_at(until + Duration::from_millis(500), answer).await;
+        }
+    }
+
     /// The document's full state as one Yjs v1 update.
     ///
     /// # Errors
@@ -322,6 +353,8 @@ struct Actor {
     synthetic: Vec<(Instant, AwarenessEntry)>,
     /// When the hook last heard the session counts, for the periodic report.
     last_report: Instant,
+    /// The actor ends, and something it held is not saved or nobody knows.
+    unsaved: bool,
 }
 
 /// Starts the actor of a loaded document.
@@ -334,6 +367,7 @@ pub(crate) fn spawn(
     on_exit: Box<dyn FnOnce() + Send>,
 ) -> DocHandle {
     let (tx, rx) = mpsc::channel(shared.config.mailbox.max(1));
+    let (drains, drain) = mpsc::channel(1);
     let stats = Arc::new(ActorStats::default());
     stats.bytes.store(loaded.state_bytes, Ordering::Relaxed);
     stats.doc_seq.store(loaded.doc_seq, Ordering::Relaxed);
@@ -375,6 +409,7 @@ pub(crate) fn spawn(
         stats: Arc::clone(&stats),
         last_human: None,
         synthetic: Vec::new(),
+        unsaved: false,
     };
     // The normalizer's load-time repairs are buffered like any update and saved by the first
     // flush.
@@ -383,9 +418,10 @@ pub(crate) fn spawn(
         note,
         generation,
         tx,
+        drains,
         stats,
     };
-    tokio::spawn(actor.run(rx, retire, on_exit));
+    tokio::spawn(actor.run(rx, drain, retire, on_exit));
     handle
 }
 
@@ -400,11 +436,15 @@ impl Actor {
     async fn run(
         mut self,
         mut rx: mpsc::Receiver<ActorMsg>,
+        mut drain: mpsc::Receiver<Drain>,
         mut retire: watch::Receiver<Option<Retire>>,
         on_exit: Box<dyn FnOnce() + Send>,
     ) {
         loop {
             let wake = self.next_wakeup();
+            let flush_due = self.inflight.is_none()
+                && !self.buffer.is_empty()
+                && self.next_flush_at <= Instant::now();
             let ended = tokio::select! {
                 biased;
                 changed = retire.changed() => {
@@ -419,12 +459,26 @@ impl Actor {
                 done = poll_inflight(&mut self.inflight), if self.inflight.is_some() => {
                     self.on_flush_done(done)
                 }
+                Some(Drain { until, ended }) = drain.recv() => {
+                    let _ = timeout_at(until, self.drain()).await;
+                    self.retire(Retire::StepDown);
+                    self.tell_whether_saved();
+                    rx.close();
+                    let _ = ended.send(());
+                    true
+                }
+                // Before the next message: the mailbox of a busy document is never empty.
+                () = std::future::ready(()), if flush_due => {
+                    self.start_flush();
+                    false
+                }
                 msg = rx.recv() => match msg {
                     Some(ActorMsg::Exec(job)) => {
                         let Answer { reply, result, ended } = self.exec(job).await;
                         if ended {
                             // First the mailbox, then the answer: who asks again right away
                             // then loads the document anew instead of queueing here.
+                            self.tell_whether_saved();
                             rx.close();
                         }
                         let _ = reply.send(result);
@@ -451,8 +505,16 @@ impl Actor {
         self.stats.bytes.store(0, Ordering::Relaxed);
         self.stats.sessions.store(0, Ordering::Relaxed);
         self.stats.busy.store(false, Ordering::Relaxed);
+        self.tell_whether_saved();
         rx.close();
-        on_exit();
+        // Otherwise the next stop has to hear of it.
+        if !self.unsaved {
+            on_exit();
+        }
+    }
+
+    fn tell_whether_saved(&self) {
+        self.stats.saved.store(!self.unsaved, Ordering::SeqCst);
     }
 
     fn run_on_load(&mut self) {
@@ -1006,6 +1068,7 @@ impl Actor {
                 true
             }
             Err(FlushError::Lost) => {
+                self.unsaved = true;
                 self.retire(Retire::StepDown);
                 true
             }
@@ -1049,6 +1112,26 @@ impl Actor {
             }
             if failed {
                 return Err(false);
+            }
+        }
+    }
+
+    /// Writes until nothing is buffered or in flight. The caller limits the time.
+    async fn drain(&mut self) {
+        loop {
+            if self.inflight.is_none() {
+                if self.buffer.is_empty() {
+                    return;
+                }
+                self.start_flush();
+            }
+            let done = poll_inflight(&mut self.inflight).await;
+            let failed = matches!(done.result, Err(FlushError::Certain));
+            if self.on_flush_done(done) {
+                return;
+            }
+            if failed {
+                sleep_until(self.next_flush_at).await;
             }
         }
     }
@@ -1182,6 +1265,8 @@ impl Actor {
 
     fn retire(&mut self, reason: Retire) {
         tracing::debug!(note = %self.note, ?reason, "the document actor retires");
+        self.unsaved |=
+            reason == Retire::Uncertain || !self.buffer.is_empty() || self.inflight.is_some();
         self.close_all_sockets(reason.close_code());
         self.buffer.clear();
         self.inflight = None;

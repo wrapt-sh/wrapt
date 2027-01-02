@@ -13,12 +13,14 @@ mod http_market;
 mod http_service;
 mod install;
 mod marketplace;
+mod official;
 mod policy;
 mod privacy;
 mod process;
 mod repo;
 mod service;
 mod service_tier;
+mod updates;
 
 use wrapt_db::Schema;
 use wrapt_db::migrate::MigratorSpec;
@@ -26,12 +28,15 @@ use wrapt_db::migrate::MigratorSpec;
 pub use catalog::{CatalogEntry, PluginCatalog};
 pub use http::routes;
 pub use http_service::service_routes;
+pub use official::{OFFICIAL_MARKETPLACE, official_marketplace};
 pub use policy::{DEFAULT_STORE_DIR, PluginsPolicy, StaticPolicy};
 pub use privacy::{PluginsPrivacy, privacy_entry};
 pub use process::{
-    CallError, CoreSide, KeptProgram, Offer, OffersHook, OwnRecord, PluginCall, PluginCarrier,
+    CallError, CoreSide, Destination, Hold, Instance, KeptProgram, MoveProblem, Mover, Offer,
+    OffersHook, OwnRecord, PROGRAMS, Place, PluginCall, PluginCarrier, PluginSocket,
     ProcessPrivacy, ProcessTools, Programs, ProgramsDeps, SchemaDumps, SharedData, ShellParts,
-    WeakPrograms, described_settings, forward_routes, kept_programs, lasting,
+    WeakPrograms, WebSocketPath, arriving_folder, delete_packages, described_settings, drop_places,
+    forward_routes, kept_programs, lasting, places_in, this_server,
 };
 pub use service::{ChangeHook, CorePath, InstalledPlugin, Plugins, PluginsDeps};
 pub use service_tier::{
@@ -41,6 +46,9 @@ pub use service_tier::{
     WebhookAccess, WebhooksDisabledV1, module_events, retry_delay_secs, service_tool_handler,
     webhook_consumer,
 };
+
+pub use updates::ChecksReport;
+pub use wrapt_plugin_sdk::official::{Checkpoint, OfficialMarketplace};
 
 /// The schema this crate owns.
 pub const SCHEMA: Schema = Schema::new("plugins");

@@ -293,6 +293,8 @@ pub(super) async fn search(deps: &Deps, call: ToolCall) -> Result<ToolOutput, To
     }
 }
 
+/// The sub-tasks of `key`. They are in its project, and the tool has no argument for one: so it
+/// asks in every project the caller reaches, which also works for a caller of several.
 async fn children(
     service: &Service,
     cx: &Ctx,
@@ -316,7 +318,7 @@ async fn children(
     loop {
         let page = flat(
             service
-                .list_tasks(cx, query.clone(), options.clone(), None)
+                .list_tasks(cx, query.clone(), options.clone(), Some("all"))
                 .await
                 .map_err(|error| query_error(&error))?,
         )?;

@@ -21,7 +21,7 @@ pub(crate) const ADD: JobSpec = JobSpec {
     critical: false,
 };
 
-/// Forgets old events. It also runs while the plugin is off or removed.
+/// Forgets old events and tidies the notes. It also runs while the plugin is off or removed.
 pub(crate) const TIDY: JobSpec = JobSpec {
     kind: "counters.tidy",
     ..ADD
@@ -64,7 +64,11 @@ pub(crate) struct Tidy(pub Counters);
 
 impl JobHandler for Tidy {
     fn run<'a>(&'a self, job: &'a JobCtx) -> BoxFuture<'a, Result<(), JobError>> {
-        Box::pin(async move { self.0.tidy(job.cx()).await.map_err(|e| failed(&e)) })
+        Box::pin(async move {
+            self.0.tidy(job.cx()).await.map_err(|e| failed(&e))?;
+            let folded = self.0.fold_notes().await;
+            folded.map_err(|e| JobError::retryable(e.to_string()))
+        })
     }
 }
 

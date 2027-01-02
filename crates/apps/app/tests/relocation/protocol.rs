@@ -68,6 +68,21 @@ async fn finish(c: &ProtocolClient, connected: &Connected, parts: u32) -> Reply 
 }
 
 #[tokio::test]
+async fn the_audit_trail_says_from_where_a_move_comes() {
+    let t = Target::new().await;
+    t.connect().await;
+    let details: Vec<serde_json::Value> =
+        sqlx::query_scalar("SELECT details FROM audit.entry WHERE action = 'move.claimed'")
+            .fetch_all(t.t.test.admin())
+            .await
+            .unwrap();
+    let [details] = details.as_slice() else {
+        panic!("one entry: {details:?}");
+    };
+    assert_eq!(details["source"], "old.example");
+}
+
+#[tokio::test]
 async fn a_server_that_is_set_up_is_not_fresh() {
     // The fixture world has an administrator: setup is complete.
     let w = World::new().await;

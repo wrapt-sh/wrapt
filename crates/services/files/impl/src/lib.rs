@@ -37,7 +37,7 @@ pub use events::module_events;
 pub use http::routes;
 pub use jobs::{sweep_job, sweep_schedule};
 pub use media_origin::media_origin;
-pub use privacy::{FilesPrivacy, OwnerErasure, privacy_entry};
+pub use privacy::{FilesPrivacy, privacy_entry};
 pub use service::{FilesDeps, service};
 pub use store::local::blob::blob_router;
 pub use store::local::sweep::{SweepReport, spawn_sweeper};
@@ -45,6 +45,7 @@ pub use store::{
     BucketSetup, ByteStream, LocalDiskStore, ObjectEntry, ObjectHead, ObjectStore, ObjectStream,
     S3Store, StoreError, StoreResult, StoredPart, UnavailableStore, ensure_buckets,
 };
+pub use wrapt_files_api::OwnerErasure;
 
 /// The schema this crate owns.
 pub const SCHEMA: Schema = Schema::new("files");

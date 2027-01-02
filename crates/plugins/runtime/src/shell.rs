@@ -1,11 +1,12 @@
-//! The plugin's part of the review queue and the Inbox: what it registers, and what Wrapt asks it.
+//! The plugin's part of the review queue, the Inbox and the comments: what it registers, and what
+//! Wrapt asks it.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::post;
 use http::StatusCode;
@@ -14,10 +15,13 @@ use wrapt_plugin_link::wire::{InboxType, ReviewKind};
 use wrapt_plugin_link::{CallerOf, IdempotencyKey};
 use wrapt_shell_api::wire::{ConditionAnswer, ReviewAnswer, ReviewCall, ReviewStep};
 use wrapt_shell_api::{
-    ApplyError, ApplyHandler, ConditionCheck, ConditionItem, InboxTypeSpec, Lifecycle,
+    ApplyError, ApplyHandler, CommentPolicy, ConditionCheck, ConditionItem, InboxTypeSpec,
+    Lifecycle, serve_comment_policy,
 };
 
 use crate::builder::{Host, PluginBuilder};
+use crate::contracts::answer_of;
+use crate::data::nothing;
 use crate::gate::Work;
 use crate::replies::Fingerprint;
 use crate::serve::{Plugin, Refused, Served, context, input, once, system, unavailable};
@@ -27,6 +31,9 @@ use crate::serve::{Plugin, Refused, Served, context, input, once, system, unavai
 pub(crate) struct Shell {
     handlers: BTreeMap<&'static str, Arc<dyn ApplyHandler>>,
     conditions: BTreeMap<&'static str, Arc<dyn ConditionCheck>>,
+    comments: Option<Arc<dyn CommentPolicy>>,
+    /// The prefixes of records where the plugin has a say in who may comment.
+    pub(crate) commented: Vec<String>,
     pub(crate) review_kinds: Vec<ReviewKind>,
     pub(crate) inbox_types: Vec<InboxType>,
 }
@@ -38,6 +45,10 @@ impl Shell {
         for handler in plugin.apply_handlers.drain(..).flat_map(|f| f(host)) {
             shell.review_kinds.push(described_kind(&*handler));
             shell.handlers.insert(handler.kind(), handler);
+        }
+        if let Some((prefixes, policy)) = plugin.comments.take() {
+            shell.commented = prefixes.iter().map(|p| (*p).to_owned()).collect();
+            shell.comments = Some(policy(host));
         }
         shell.conditions = plugin.conditions.drain(..).flat_map(|f| f(host)).collect();
         for spec in &plugin.inbox_types {
@@ -92,7 +103,9 @@ fn described_type(spec: &InboxTypeSpec) -> InboxType {
 
 /// The paths of the review queue and the Inbox below the contract's base path.
 pub(crate) fn router() -> Router<Arc<Served>> {
-    let mut router = Router::new().route("/inbox/check", post(check));
+    let mut router = Router::new()
+        .route("/inbox/check", post(check))
+        .route("/comments-policy/{method}", post(comments));
     for step in [
         "validate",
         "validate-approval",
@@ -105,6 +118,25 @@ pub(crate) fn router() -> Router<Arc<Served>> {
         router = router.route(&format!("/review/{step}"), post(review));
     }
     router
+}
+
+/// The caller is the person who comments, after Wrapt's own check of the record.
+async fn comments(
+    State(plugin): Plugin,
+    Path(method): Path<String>,
+    who: CallerOf,
+    body: Bytes,
+) -> Result<Response, Refused> {
+    let cx = context(&who, &plugin.host.clock)?;
+    let _known = plugin.host.core.hold(&who);
+    let policy = plugin.shell.comments.clone();
+    let policy = policy.ok_or_else(|| nothing("rule for comments"))?;
+    let _busy = match plugin.gate.enter(Work::Read) {
+        Ok(busy) => busy,
+        Err(mode) => return Ok(unavailable(mode)),
+    };
+    let said = serve_comment_policy(&*policy, &cx, &method, &body).await;
+    Ok(answer_of(said))
 }
 
 async fn review(

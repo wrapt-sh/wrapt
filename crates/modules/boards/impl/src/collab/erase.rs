@@ -52,8 +52,9 @@ fn corrupt(error: impl std::fmt::Display) -> DocsError {
 fn fold(snapshot: Option<&[u8]>, updates: &[Vec<u8>]) -> Result<yrs::Doc, DocsError> {
     let doc = yjs::new_doc(None);
     if let Some(state) = snapshot.filter(|s| !s.is_empty()) {
-        let plain =
-            zstd::bulk::decompress(state, wrapt_boards_api::MAX_DOC_BYTES).map_err(corrupt)?;
+        // The loader's bound, not the size limit of a board: a document that grew past that
+        // limit is read-only and still holds names.
+        let plain = wrapt_collab::unzip(state).map_err(corrupt)?;
         apply(&doc, &plain)?;
     }
     for bytes in updates {
