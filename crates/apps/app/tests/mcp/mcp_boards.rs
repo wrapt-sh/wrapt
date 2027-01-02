@@ -38,8 +38,10 @@ impl std::ops::Deref for World {
 impl World {
     async fn new() -> Self {
         let test = boards_form::database().await;
-        let of = documents::World::on(test, wrapt_app::ProcessRole::Server).await;
+        let mut of = documents::World::on(test, wrapt_app::ProcessRole::Server).await;
         let boards = Boards::start(&of.t).await;
+        // A token has the rights that there were when it was made.
+        of.token = support::mcp::pat(&of.t, support::MAYA).await;
         Self { of, boards }
     }
 

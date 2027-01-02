@@ -116,10 +116,11 @@ export function coreHandlers(all: HttpHandler[]): HttpHandler[] {
       ) as Record<string, unknown> | unknown[];
       if (area === 'bootstrap') {
         // A plugin without a `web` part has its screens in this build, as a module like any other.
-        const { modules } = body as unknown as { modules: string[] };
+        const { modules, features } = body as unknown as { modules: string[]; features: string[] };
         const inBuild = mockInstalled().filter((p) => !p.web && !modules.includes(p.id));
         Object.assign(body, {
           plugins: mockInstalled(),
+          features: [...new Set([...features, ...mockInstalled().map((p) => `${p.id}.enabled`)])],
           modules: [...modules, ...inBuild.map((p) => p.id)],
         });
       }
