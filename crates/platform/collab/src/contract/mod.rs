@@ -161,6 +161,7 @@ macro_rules! contract_scenarios {
             ops::old_request_rows_are_deleted_and_recent_ones_kept
             hooks::the_document_hook_repairs_on_load_and_after_updates_and_the_repair_is_flushed
             hooks::after_flush_runs_in_the_flush_transaction_and_a_failure_rolls_it_back
+            hooks::a_document_that_never_rests_is_saved_all_the_time
         }
     };
 }

@@ -427,6 +427,9 @@ impl Actor {
     ) {
         loop {
             let wake = self.next_wakeup();
+            let flush_due = self.inflight.is_none()
+                && !self.buffer.is_empty()
+                && self.next_flush_at <= Instant::now();
             let ended = tokio::select! {
                 biased;
                 changed = retire.changed() => {
@@ -440,6 +443,11 @@ impl Actor {
                 }
                 done = poll_inflight(&mut self.inflight), if self.inflight.is_some() => {
                     self.on_flush_done(done)
+                }
+                // Before the next message: the mailbox of a busy document is never empty.
+                () = std::future::ready(()), if flush_due => {
+                    self.start_flush();
+                    false
                 }
                 msg = rx.recv() => match msg {
                     Some(ActorMsg::Exec(job)) => {

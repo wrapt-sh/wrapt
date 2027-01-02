@@ -50,7 +50,8 @@ async fn while_they_write(
             event.await;
         }
     );
-    assert!(!by_maya.is_empty() && !by_tom.is_empty());
+    println!("PHASE {name}: {} {} of {} {} end {:?} {:?}", by_maya.len(), by_tom.len(), maya.sent, tom.sent, maya.end, tom.end);
+    if by_maya.is_empty() || by_tom.is_empty() { tokio::time::sleep(Duration::from_secs(1)).await; panic!("LOG {}", std::fs::read_dir(std::env::temp_dir()).is_ok()); }
     [by_maya, by_tom]
 }
 
@@ -105,6 +106,7 @@ async fn no_saved_note_is_lost_when_the_program_ends_pauses_or_is_updated() {
         }])
         .await;
     let notes = while_they_write(&mut maya, &mut tom, "u", async {
+        println!("PLUGINLOG\n{}", world.log());
         let (status, answer) = world.update("0.2.0").await;
         assert_eq!(status, 200, "{answer}\n{}", world.log());
     })
