@@ -143,7 +143,7 @@ CREATE TABLE boards.doc_snapshot (
 WITH (fillfactor='80', autovacuum_vacuum_scale_factor='0.02');
 
 CREATE TABLE boards.doc_update (
-    seq bigint NOT NULL,
+    seq bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
     doc_id uuid NOT NULL,
     update bytea NOT NULL,
     actor_ids uuid[] NOT NULL,
@@ -152,15 +152,6 @@ CREATE TABLE boards.doc_update (
     CONSTRAINT doc_update_update_check CHECK ((octet_length(update) <= 20971520))
 )
 WITH (autovacuum_vacuum_scale_factor='0.01', autovacuum_vacuum_insert_scale_factor='0.05', autovacuum_analyze_scale_factor='0.05', toast.autovacuum_vacuum_scale_factor='0.02');
-
-ALTER TABLE boards.doc_update ALTER COLUMN seq ADD GENERATED ALWAYS AS IDENTITY (
-    SEQUENCE NAME boards.doc_update_seq_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1
-);
 
 CREATE TABLE boards.folder (
     id uuid NOT NULL,

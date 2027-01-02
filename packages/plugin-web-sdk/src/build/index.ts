@@ -107,7 +107,11 @@ export async function checkTypes(root: string): Promise<void> {
   if (code !== 0) throw new PluginBuildError(out.trimEnd());
 }
 
-function config({ outDir, inApp, takes }: PluginBuildOptions, root: string, plugin: string): InlineConfig {
+function config(
+  { outDir, inApp, takes }: PluginBuildOptions,
+  root: string,
+  plugin: string,
+): InlineConfig {
   return {
     configFile: false,
     root,
