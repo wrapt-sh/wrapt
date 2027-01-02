@@ -146,6 +146,9 @@ macro_rules! contract_scenarios {
             shutdown::a_cancelled_runtime_leaves_no_backend_and_no_task_behind
             shutdown::a_stop_saves_every_document_even_at_the_second_attempt
             shutdown::a_stop_that_cannot_save_a_document_says_so
+            shutdown::a_stop_tells_once_of_a_document_that_ended_badly_before
+            shutdown::a_stop_tells_of_what_a_lost_leadership_left_unsaved
+            shutdown::a_document_that_was_opened_again_is_saved_like_every_other
             shutdown::a_stop_waits_for_what_the_module_still_writes
             shutdown::a_stop_does_not_wait_for_what_people_still_send
             shutdown::a_document_that_is_being_opened_does_not_outlive_the_stop

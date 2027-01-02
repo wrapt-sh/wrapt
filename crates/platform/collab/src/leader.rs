@@ -414,7 +414,6 @@ impl CollabRuntime {
             inner.fence.lose(epoch);
             inner.registry.retire_all(Retire::StepDown).await;
         }
-        let mut unsaved = 0;
         while !token.is_cancelled() {
             let Some((mut conn, epoch)) = inner.wait_for_leadership(&token).await else {
                 break;
@@ -450,7 +449,7 @@ impl CollabRuntime {
                 end
             };
             let graceful = matches!(end, LeadEnd::Cancelled);
-            unsaved = inner.step_down(conn, epoch, graceful).await;
+            inner.step_down(conn, epoch, graceful).await;
             if !graceful {
                 // A short pause so a flapping database does not spin the loop.
                 tokio::select! {
@@ -463,7 +462,7 @@ impl CollabRuntime {
             Some(hooks) => timeout(LATE_WRITES, hooks.finish()).await.is_err(),
             None => false,
         };
-        let documents = unsaved.max(inner.registry.drained().await);
+        let documents = inner.registry.unsaved();
         if documents > 0 || late_writes {
             return Err(NotSaved {
                 documents,
@@ -608,16 +607,15 @@ impl Inner {
         }
     }
 
-    /// Ends the leadership. Answers how many documents a graceful end could not save.
-    async fn step_down(&self, mut conn: PgConnection, epoch: i64, graceful: bool) -> usize {
-        let mut unsaved = 0;
+    /// Ends the leadership.
+    async fn step_down(&self, mut conn: PgConnection, epoch: i64, graceful: bool) {
         if graceful {
             let patience = self.config.graceful_flush_timeout;
-            unsaved = self.registry.drain(patience).await;
+            self.registry.drain(patience).await;
         }
         self.fence.lose(epoch);
         self.registry.retire_all(Retire::StepDown).await;
-        self.registry.drained().await;
+        self.registry.drained();
         let _ = self.stepped_down.send(StepDown { epoch });
         if graceful {
             let unlock = timeout(
@@ -638,7 +636,6 @@ impl Inner {
             graceful,
             "this process stopped leading the collaboration"
         );
-        unsaved
     }
 }
 

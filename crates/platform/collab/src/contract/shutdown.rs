@@ -6,21 +6,24 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
+use yrs::{Doc, GetString, Transact};
 
 use super::Wrapt;
 use super::hooks::Slow;
 use super::ops::{config_with, writer};
-use super::support::{Client, Collab, fast, person, stored_text, update_rows};
+use super::support::{
+    Client, Collab, eventually, fast, lock_backend, person, stored_text, terminate, update_rows,
+};
 use crate::authority::DocId;
 use crate::config::CollabConfig;
 use crate::error::NotSaved;
-use crate::hooks::{CollabHooks, CommitFault, CommitSite};
+use crate::hooks::{CollabHooks, CommitFault, CommitSite, DocumentHook};
 use crate::ops::{DocOps, DocRequest};
 use crate::registry::OpenError;
 
@@ -158,6 +161,102 @@ pub async fn a_stop_that_cannot_save_a_document_says_so(h: &dyn Wrapt) {
     client.join(next.registry(), true, true).await;
     client.await_persisted(1, Duration::from_secs(5)).await;
     assert_eq!(stored_text(h, lost).await, "lost");
+}
+
+/// A document can end badly before the stop: its actor breaks, or nobody knows what became of a
+/// commit.
+struct Broken;
+
+impl DocumentHook for Broken {
+    fn on_load(&self, _: &mut Doc) {}
+
+    fn after_update(&self, doc: &mut Doc, _: Option<i64>) {
+        let text = doc.get_or_insert_text("t").get_string(&doc.transact());
+        assert!(!text.contains('!'), "the contract breaks this actor");
+    }
+}
+
+/// The first flush commits and reports a failure.
+#[derive(Default)]
+struct Unclear(AtomicBool);
+
+impl CollabHooks for Unclear {
+    fn commit_fault(&self, site: CommitSite, _: DocId) -> CommitFault {
+        if site == CommitSite::Flush && !self.0.swap(true, Ordering::SeqCst) {
+            return CommitFault::FailAfterCommit;
+        }
+        CommitFault::None
+    }
+}
+
+fn breaks() -> CollabConfig {
+    CollabConfig {
+        // Nothing is saved before the actor breaks.
+        flush_interval: Duration::from_secs(60),
+        document_hook: Some(Arc::new(Broken)),
+        ..fast()
+    }
+}
+
+fn unclear() -> CollabConfig {
+    CollabConfig {
+        hooks: Some(Arc::new(Unclear::default())),
+        ..fast()
+    }
+}
+
+/// Somebody writes in a document, and its actor ends without having saved it.
+async fn ended_badly(h: &dyn Wrapt, collab: &Collab) -> Client {
+    let mut client = Client::new(h.create_doc().await, person(1));
+    client.join(collab.registry(), true, false).await;
+    client.insert(0, "a").await;
+    client.insert(1, "!").await;
+    let gone = || collab.registry().open_documents() == 0;
+    eventually(Duration::from_secs(5), gone).await;
+    client.pump();
+    assert_eq!(client.persisted, 0);
+    client
+}
+
+pub async fn a_stop_tells_once_of_a_document_that_ended_badly_before(h: &dyn Wrapt) {
+    for config in [breaks(), unclear()] {
+        let mut collab = Collab::leader(h, config).await;
+        ended_badly(h, &collab).await;
+        let unsaved = NotSaved {
+            documents: 1,
+            late_writes: false,
+        };
+        assert_eq!(collab.stopped().await, Err(unsaved));
+
+        // One broken document does not refuse every stop from now on.
+        let end = CancellationToken::new();
+        let (again, ()) = tokio::join!(collab.rt.run(end.clone()), async {
+            eventually(Duration::from_secs(10), || collab.rt.is_leader()).await;
+            end.cancel();
+        });
+        assert_eq!(again, Ok(()));
+    }
+}
+
+pub async fn a_stop_tells_of_what_a_lost_leadership_left_unsaved(h: &dyn Wrapt) {
+    let mut collab = Collab::leader(h, troubled(0, Duration::ZERO)).await;
+    let mut client = Client::new(h.create_doc().await, person(1));
+    client.join(collab.registry(), true, false).await;
+    client.insert(0, "a").await;
+    let mut lost = collab.rt.subscribe_stepped_down();
+    terminate(h, lock_backend(h).await.unwrap()).await;
+    lost.recv().await.unwrap();
+    assert_eq!(collab.stopped().await.unwrap_err().documents, 1);
+}
+
+pub async fn a_document_that_was_opened_again_is_saved_like_every_other(h: &dyn Wrapt) {
+    let mut collab = Collab::leader(h, unclear()).await;
+    let mut client = ended_badly(h, &collab).await;
+    client.reconnect();
+    client.join(collab.registry(), true, true).await;
+    client.await_persisted(1, Duration::from_secs(5)).await;
+    collab.stop().await;
+    assert_eq!(stored_text(h, client.target).await, "a!");
 }
 
 pub async fn a_stop_waits_for_what_the_module_still_writes(h: &dyn Wrapt) {

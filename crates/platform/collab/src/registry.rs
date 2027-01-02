@@ -279,32 +279,56 @@ impl DocRegistry {
         futures_util::future::join_all(flushes).await;
     }
 
-    /// Saves and ends every open document before the leadership ends, and answers how many have
-    /// changes that are not saved. Until [`drained`](Self::drained) no document opens.
-    pub(crate) async fn drain(&self, patience: Duration) -> usize {
+    /// Saves and ends every open document before the leadership ends. Until
+    /// [`drained`](Self::drained) no document opens.
+    pub(crate) async fn drain(&self, patience: Duration) {
         let until = Instant::now() + patience;
         self.inner.draining.store(true, Ordering::SeqCst);
-        let saved = self.slots().into_iter().map(|(_, slot)| async move {
+        let ends = self.slots().into_iter().map(|(_, slot)| async move {
             // A document that is being read at this moment does not open when it is there: it has
             // nothing to save.
             let handle = match timeout_at(until, slot.handle.lock()).await {
                 Ok(guard) => guard.clone(),
                 Err(_) => None,
             };
-            match handle {
-                Some(handle) => handle.drain(until).await,
-                None => true,
+            if let Some(handle) = handle {
+                handle.drain(until).await;
             }
         });
-        let saved = futures_util::future::join_all(saved).await;
-        saved.into_iter().filter(|saved| !saved).count()
+        futures_util::future::join_all(ends).await;
     }
 
-    /// The leadership has ended; the next one opens documents again. Answers how many documents
-    /// are still open although they were told to end, and may still write.
-    pub(crate) async fn drained(&self) -> usize {
+    /// The leadership has ended; the next one opens documents again.
+    pub(crate) fn drained(&self) {
         self.inner.draining.store(false, Ordering::SeqCst);
-        self.live_handles().await.len()
+    }
+
+    /// How many documents a stop cannot vouch for: they are still open although they were told to
+    /// end, and may still write, or they ended without having saved everything, whenever that was,
+    /// and nobody opened them since. It tells of the second kind only once.
+    pub(crate) fn unsaved(&self) -> usize {
+        let mut unsaved = 0;
+        let mut docs = self
+            .inner
+            .docs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        docs.retain(|_, slot| {
+            // One that is being read has nothing to save.
+            let Ok(mut guard) = slot.handle.try_lock() else {
+                return true;
+            };
+            let open = guard.as_ref().is_some_and(|h| !h.is_gone());
+            if guard.as_ref().is_some_and(|h| !h.is_saved()) {
+                unsaved += 1;
+            }
+            if !open {
+                *guard = None;
+            }
+            drop(guard);
+            open || Arc::strong_count(slot) > 1
+        });
+        unsaved
     }
 
     /// Flushes every open document, then ends every actor: sockets close with 1013 and no Yjs

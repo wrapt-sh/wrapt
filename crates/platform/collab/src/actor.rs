@@ -16,8 +16,7 @@
 //!   the outcome unknown, so the actor retires (sessions close with 1013) and the next join loads
 //!   the truth from Postgres.
 //! * **Stop.** A drain does not wait for the mailbox. It saves what the document holds at that
-//!   moment, retries a failed write until its deadline, says whether everything is saved and ends
-//!   the actor. Frames that are still in the mailbox or arrive later are not acknowledged, so their
+//!   moment, retries a failed write until its deadline and ends the actor. Frames that are still in the mailbox or arrive later are not acknowledged, so their
 //!   clients send them again.
 
 use std::collections::{HashMap, HashSet};
@@ -69,6 +68,9 @@ pub(crate) struct ActorStats {
     pub(crate) busy: AtomicBool,
     /// The highest `doc_update.seq` the document includes.
     pub(crate) doc_seq: std::sync::atomic::AtomicI64,
+    /// Whether the actor ended and everything the document held is saved. Never set by one that
+    /// broke.
+    pub(crate) saved: AtomicBool,
 }
 
 /// The actor is gone (unloaded, retired or stepped down); open the document again.
@@ -109,7 +111,7 @@ pub(crate) enum ActorMsg {
 /// The order to save what the document holds and to end.
 pub(crate) struct Drain {
     until: Instant,
-    saved: oneshot::Sender<bool>,
+    ended: oneshot::Sender<()>,
 }
 
 /// A server operation for the actor (plan D10): the request, who asks, and the `doc_request` row
@@ -255,19 +257,19 @@ impl DocHandle {
         answer.await.map_err(|_| DocGone)
     }
 
-    /// Saves what the document holds and ends its actor. `false` when `until` passed first, a
-    /// commit's outcome is unknown or the actor broke; `true` when there was nothing to save.
-    pub(crate) async fn drain(&self, until: Instant) -> bool {
-        let (saved, answer) = oneshot::channel();
-        match timeout_at(until, self.drains.send(Drain { until, saved })).await {
-            Err(_) => return false,
-            // It ended before, with nothing that waits to be saved.
-            Ok(Err(_)) => return true,
-            Ok(Ok(())) => {}
+    /// Whether the actor ended and everything the document held is saved.
+    pub(crate) fn is_saved(&self) -> bool {
+        self.stats.saved.load(Ordering::SeqCst)
+    }
+
+    /// Saves what the document holds and ends its actor, or gives up when `until` has passed.
+    /// [`is_saved`](Self::is_saved) then tells what came of it.
+    pub(crate) async fn drain(&self, until: Instant) {
+        let (ended, answer) = oneshot::channel();
+        if let Ok(Ok(())) = timeout_at(until, self.drains.send(Drain { until, ended })).await {
+            // The actor looks at the time itself; this is for one that hangs.
+            let _ = timeout_at(until + Duration::from_millis(500), answer).await;
         }
-        // The actor looks at the time itself; this is for one that hangs.
-        let answer = timeout_at(until + Duration::from_millis(500), answer).await;
-        matches!(answer, Ok(Ok(true)))
     }
 
     /// The document's full state as one Yjs v1 update.
@@ -350,6 +352,8 @@ struct Actor {
     synthetic: Vec<(Instant, AwarenessEntry)>,
     /// When the hook last heard the session counts, for the periodic report.
     last_report: Instant,
+    /// The actor ends, and something it held is not saved or nobody knows.
+    unsaved: bool,
 }
 
 /// Starts the actor of a loaded document.
@@ -404,6 +408,7 @@ pub(crate) fn spawn(
         stats: Arc::clone(&stats),
         last_human: None,
         synthetic: Vec::new(),
+        unsaved: false,
     };
     // The normalizer's load-time repairs are buffered like any update and saved by the first
     // flush.
@@ -453,11 +458,12 @@ impl Actor {
                 done = poll_inflight(&mut self.inflight), if self.inflight.is_some() => {
                     self.on_flush_done(done)
                 }
-                Some(Drain { until, saved }) = drain.recv() => {
-                    let all = timeout_at(until, self.drain()).await.unwrap_or(false);
-                    rx.close();
+                Some(Drain { until, ended }) = drain.recv() => {
+                    let _ = timeout_at(until, self.drain()).await;
                     self.retire(Retire::StepDown);
-                    let _ = saved.send(all);
+                    self.tell_whether_saved();
+                    rx.close();
+                    let _ = ended.send(());
                     true
                 }
                 // Before the next message: the mailbox of a busy document is never empty.
@@ -471,6 +477,7 @@ impl Actor {
                         if ended {
                             // First the mailbox, then the answer: who asks again right away
                             // then loads the document anew instead of queueing here.
+                            self.tell_whether_saved();
                             rx.close();
                         }
                         let _ = reply.send(result);
@@ -497,8 +504,16 @@ impl Actor {
         self.stats.bytes.store(0, Ordering::Relaxed);
         self.stats.sessions.store(0, Ordering::Relaxed);
         self.stats.busy.store(false, Ordering::Relaxed);
+        self.tell_whether_saved();
         rx.close();
-        on_exit();
+        // Otherwise the next stop has to hear of it.
+        if !self.unsaved {
+            on_exit();
+        }
+    }
+
+    fn tell_whether_saved(&self) {
+        self.stats.saved.store(!self.unsaved, Ordering::SeqCst);
     }
 
     fn run_on_load(&mut self) {
@@ -1052,6 +1067,7 @@ impl Actor {
                 true
             }
             Err(FlushError::Lost) => {
+                self.unsaved = true;
                 self.retire(Retire::StepDown);
                 true
             }
@@ -1099,22 +1115,19 @@ impl Actor {
         }
     }
 
-    /// Writes until nothing is buffered or in flight, and says whether that came about. The
-    /// caller limits the time.
-    async fn drain(&mut self) -> bool {
+    /// Writes until nothing is buffered or in flight. The caller limits the time.
+    async fn drain(&mut self) {
         loop {
             if self.inflight.is_none() {
                 if self.buffer.is_empty() {
-                    return true;
+                    return;
                 }
                 self.start_flush();
             }
             let done = poll_inflight(&mut self.inflight).await;
-            let gone = matches!(done.result, Err(FlushError::NoteGone));
             let failed = matches!(done.result, Err(FlushError::Certain));
             if self.on_flush_done(done) {
-                // A deleted document has nothing to save; every other end leaves it open.
-                return gone;
+                return;
             }
             if failed {
                 sleep_until(self.next_flush_at).await;
@@ -1251,6 +1264,8 @@ impl Actor {
 
     fn retire(&mut self, reason: Retire) {
         tracing::debug!(note = %self.note, ?reason, "the document actor retires");
+        self.unsaved |=
+            reason == Retire::Uncertain || !self.buffer.is_empty() || self.inflight.is_some();
         self.close_all_sockets(reason.close_code());
         self.buffer.clear();
         self.inflight = None;
