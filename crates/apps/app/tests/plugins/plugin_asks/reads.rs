@@ -290,7 +290,7 @@ async fn the_search_finds_records_of_the_plugin_that_the_caller_sees() {
         [here.0.clone(), there.0.clone()]
     );
     for who in [Who::Asking(&tom), Who::Named(&tom)] {
-        assert_eq!(found(who).await, [here.0.clone()]);
+        assert_eq!(found(who).await, std::slice::from_ref(&here.0));
     }
     for kinds in [
         json!(null),
