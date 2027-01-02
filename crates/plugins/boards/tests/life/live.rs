@@ -121,8 +121,8 @@ async fn no_saved_note_is_lost_when_the_program_ends_pauses_or_is_updated() {
     world
         .until("the agent reads the last note", async || {
             let token = world.token(None).await;
-            let read = json!({"key": key, "detail": "full"});
-            let read = world.tool_with(&token, "boards_get", read).await;
+            let read = json!({"key": key, "q": "honey"});
+            let read = world.tool_with(&token, "boards_read_items", read).await;
             read.to_string().contains("honey").then_some(())
         })
         .await;

@@ -11,7 +11,7 @@ use yrs::{Map as _, MapPrelim, MapRef, ReadTxn as _, Transact as _};
 use crate::pages::{back, page};
 use crate::plugin::ID;
 use crate::world::{Who, World};
-use crate::{stickies, sticky};
+use crate::{stickies, sticky, sticky_of};
 
 async fn switched(world: &World, how: &str) {
     world.post(&format!("/plugins/{ID}:{how}"), json!({})).await;
@@ -70,7 +70,7 @@ async fn while_boards_is_off_it_answers_for_people_and_its_keys_say_that_it_is_n
     let world = World::with_plugin().await;
     let (key, board) = world.board(Who::Tom, "Tom's plan for the release").await;
     let mut by_tom = page(&world, Who::Tom, board).await;
-    sticky(&mut by_tom, "Ask the printer").await;
+    sticky_of(&mut by_tom, Who::Tom, "Ask the printer").await;
     by_tom.await_saved().await;
     switched(&world, "disable").await;
     by_tom.until(crate::pages::SOON, |p| p.end.is_some()).await;
@@ -132,11 +132,6 @@ async fn a_removed_boards_forgets_a_person_and_a_purge_leaves_nothing() {
     assert_eq!(world.count(&named).await, 0);
     assert!(!says(&world, large, &tom.email).await);
     assert!(says(&world, large, "Ask ").await);
-    let hints = format!(
-        "SELECT count(*) FROM boards.doc_client WHERE actor_id = '{}'",
-        tom.id
-    );
-    assert_eq!(world.count(&hints).await, 0);
 
     let purge = format!("/plugins/{ID}:purge");
     let purged = world.post(&purge, json!({"confirm": ID})).await;

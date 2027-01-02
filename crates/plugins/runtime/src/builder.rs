@@ -230,9 +230,9 @@ impl PluginBuilder {
 
     /// Registers who may comment on records with the key prefixes `prefixes`, and who should hear of
     /// a new comment: the event `comments.comment.created` names them in `subject_recipient_ids`,
-    /// and an [`inbox_describer`](Self::inbox_describer) makes the items. Wrapt asks after its own check, whether the person may read the record,
-    /// and waits two seconds; without an answer nobody can comment. Without this rule everybody
-    /// can who reads the record.
+    /// and an [`inbox_describer`](Self::inbox_describer) makes the items. Wrapt asks after its own
+    /// check, whether the person may read the record, and waits two seconds; without an answer
+    /// nobody can comment. Without this rule everybody can who reads the record.
     pub fn comment_policy_with(
         &mut self,
         prefixes: &'static [&'static str],
