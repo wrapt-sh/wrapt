@@ -27,6 +27,7 @@ mod packages;
 #[path = "../plugin/mod.rs"]
 mod plugin;
 mod program;
+mod server;
 #[path = "../../../../apps/app/tests/support/mod.rs"]
 mod support;
 mod tasks_form;
