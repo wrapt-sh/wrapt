@@ -105,6 +105,9 @@ type Condition = (&'static str, Arc<dyn ConditionCheck>);
 
 pub(crate) type Factory<T> = Box<dyn FnOnce(&Host) -> T>;
 
+/// The key prefixes of the records, and the rule for them.
+type CommentRule = (&'static [&'static str], Factory<Arc<dyn CommentPolicy>>);
+
 /// Collects what a plugin registers. The calls are the ones a module of the server has.
 #[derive(Default)]
 pub struct PluginBuilder {
@@ -116,7 +119,7 @@ pub struct PluginBuilder {
     pub(crate) inbox_types: Vec<InboxTypeSpec>,
     pub(crate) inbox_describers: Describers,
     pub(crate) conditions: Vec<Factory<Vec<Condition>>>,
-    pub(crate) comments: Option<(&'static [&'static str], Factory<Arc<dyn CommentPolicy>>)>,
+    pub(crate) comments: Option<CommentRule>,
     pub(crate) enable: Option<Factory<EnableStep>>,
     pub(crate) contracts: Vec<(Provided, Factory<ContractHandler>)>,
     pub(crate) search: Option<Factory<Arc<dyn SearchProvider>>>,
