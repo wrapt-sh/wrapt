@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use wrapt_core::Ctx;
-use wrapt_jobs::{Generation, Jobs, JobsError, SchedulerConfig};
+use wrapt_jobs::{Generation, Jobs, JobsError, PluginKind, SchedulerConfig};
 use wrapt_plugin_db::plugins::{PluginRights, register, unregister};
 
 use crate::support::sched::{SEnv, senv};
@@ -108,6 +108,12 @@ async fn a_plugins_schedule_rests_while_the_plugin_is_disabled() {
         .kind_gate(Arc::new(|kind| !kind.starts_with("tasks.")))
         .build()
         .unwrap();
+    // What the server knows from the plugin's description changes nothing.
+    jobs.set_plugin_kinds(vec![PluginKind {
+        kind: KIND.to_owned(),
+        queue: "tasks".to_owned(),
+        max_attempts: 20,
+    }]);
     let cx: Ctx = system_cx(env.clock.clone());
     let scheduler = jobs.scheduler(env.db.clone(), cx, SchedulerConfig::default());
     assert_eq!(scheduler.tick().await.unwrap().fired, 0);

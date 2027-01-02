@@ -592,7 +592,6 @@ fn kinds_of(offer: &Offer) -> Vec<PluginKind> {
             kind: j.kind.clone(),
             queue: j.queue.clone(),
             max_attempts: j.max_attempts,
-            fires: offer.enabled || j.maintenance,
         })
         .collect()
 }

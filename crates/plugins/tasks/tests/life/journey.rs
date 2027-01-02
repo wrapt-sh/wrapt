@@ -1,6 +1,7 @@
 //! The instance moves to another server, and Tasks with it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use reqwest::Method;
 use serde_json::{Value, json};
@@ -21,8 +22,9 @@ fn types_of(project: uuid::Uuid) -> String {
 const IS_DUE: &str = "UPDATE jobs.schedule SET next_run_at = now() \
        WHERE kind IN ('tasks.due', 'plugins.check_updates'); \
      UPDATE plugins.marketplace SET checked_at = now() - interval '2 days'";
-const WAITS: &str = "SELECT bool_and(next_run_at <= now()) FROM jobs.schedule \
-     WHERE kind IN ('tasks.due', 'plugins.check_updates')";
+/// Which of both has run since.
+const HAS_RUN: &str = "SELECT coalesce(string_agg(kind, ', ' ORDER BY kind), '') FROM jobs.schedule \
+     WHERE kind IN ('tasks.due', 'plugins.check_updates') AND next_run_at > now()";
 /// The marketplaces that were read lately.
 const READ: &str = "SELECT count(*) FROM plugins.marketplace \
      WHERE checked_at > now() - interval '1 day'";
@@ -74,13 +76,15 @@ async fn tasks_move_to_another_server_with_their_files_and_what_waits() {
                 .execute(world.test.admin())
                 .await
                 .unwrap();
+            // The old server looks every second, and leaves what is due to the new one.
+            tokio::time::sleep(Duration::from_secs(3)).await;
             new_project(&world, 1).await
         })
         .await;
     reaches(&world, "ready").await;
     // The program ran on the new server and did nothing of its own there.
     assert_eq!(target.programs(), ["tasks"]);
-    assert!(target.one::<bool>(WAITS).await);
+    assert_eq!(target.one::<String>(HAS_RUN).await, "");
     assert_eq!(target.one::<i64>(READ).await, 0);
     assert_eq!(target.one::<i64>(&types_of(project)).await, 0);
     switch(&world, &target, true).await.cancel();
@@ -95,7 +99,7 @@ async fn tasks_move_to_another_server_with_their_files_and_what_waits() {
     assert_eq!(world.count(GUARDS).await, guards);
     world
         .until("what waited is done", async || {
-            let done = !world.is(WAITS).await
+            let done = world.one::<String>(HAS_RUN).await == "plugins.check_updates, tasks.due"
                 && world.count(&types_of(project)).await > 0
                 && world.count(READ).await == 2;
             done.then_some(())

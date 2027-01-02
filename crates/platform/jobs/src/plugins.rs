@@ -24,8 +24,6 @@ pub struct PluginKind {
     pub queue: String,
     /// How many attempts a job may use.
     pub max_attempts: u32,
-    /// Whether its schedules fire now: the plugin is on, or the kind also runs while it is off.
-    pub fires: bool,
 }
 
 /// What the jobs of a plugin need in the database.

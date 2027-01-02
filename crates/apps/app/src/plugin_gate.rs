@@ -557,11 +557,24 @@ impl PluginGate {
                 .all(|(_, module)| self.module_enabled(module))
     }
 
+    /// Whether an installed plugin that is a program of its own runs its jobs of `kind` now: it is
+    /// on, or the kind also runs while it is off. `None` for a kind of nobody like that.
+    fn job_of_a_program_runs(&self, kind: &str) -> Option<bool> {
+        let programs = self.service().and_then(Plugins::process_plugins)?;
+        programs.offers().iter().find_map(|offer| {
+            let job = offer.describe.jobs.iter().find(|job| job.kind == kind)?;
+            Some(offer.enabled || job.maintenance)
+        })
+    }
+
     /// Whether a job of `kind` is dispatched. A retention or maintenance kind a plugin declares
     /// keeps running while the plugin is `disabled` or in `maintenance`, not once it is `purged`
     /// (nothing is left to keep; ADR-0115 A2).
     #[must_use]
     pub fn job_runs(&self, kind: &str) -> bool {
+        if let Some(runs) = self.job_of_a_program_runs(kind) {
+            return runs;
+        }
         (self.name_enabled(kind)
             && JOB_NEEDS
                 .iter()
