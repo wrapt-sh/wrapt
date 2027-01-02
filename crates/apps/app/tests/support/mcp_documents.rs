@@ -32,7 +32,10 @@ impl World {
     }
 
     pub async fn role(role: ProcessRole) -> Self {
-        let test = TestDb::new().await.unwrap();
+        Self::on(TestDb::new().await.unwrap(), role).await
+    }
+
+    pub async fn on(test: TestDb, role: ProcessRole) -> Self {
         support::grant_platform_roles(&test).await;
         let mut cfg = support::config(
             &test,

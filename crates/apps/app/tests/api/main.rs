@@ -3,6 +3,9 @@
 // Without the plugins some helpers have no caller: their tests are not compiled.
 #![cfg_attr(not(feature = "bundled-plugins"), allow(dead_code, unused_imports))]
 
+#[cfg(feature = "bundled-plugins")]
+#[path = "../support/boards_form.rs"]
+mod boards_form;
 #[allow(clippy::too_many_lines)]
 #[path = "../support/mod.rs"]
 mod support;
@@ -55,3 +58,5 @@ mod api_system;
 mod api_tasks;
 mod api_tickets;
 mod api_version;
+#[cfg(feature = "bundled-plugins")]
+mod boards_registration;

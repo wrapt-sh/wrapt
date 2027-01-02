@@ -2,10 +2,11 @@
 //! stale hashes, review and approval, undo, recorded and denied writes, attribution and the kill
 //! switch. Needs `WRAPT_TEST_DATABASE_URL`.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+use crate::boards_form::{self, Boards, Engine};
 use crate::documents;
 use crate::support;
 
-use documents::{World, error_code};
+use documents::error_code;
 use serde_json::{Value, json};
 use support::{MAYA, mcp::ok_content};
 
@@ -20,31 +21,31 @@ const WRITE_SCOPES: &[&str] = &[
     "threads:read",
 ];
 
-/// Runs the collaboration leader of the app under test until the returned token is cancelled.
-async fn runtime(
-    w: &World,
-) -> (
-    tokio_util::sync::CancellationToken,
-    tokio::task::JoinHandle<Result<(), wrapt_app::supervise::SuperviseError>>,
-) {
-    let (_http, tasks) = support::http_app_with_extensions(&w.t);
-    let stop = tokio_util::sync::CancellationToken::new();
-    let run = tokio::spawn(wrapt_app::supervise::supervise(
-        stop.clone(),
-        std::time::Duration::from_secs(5),
-        tasks,
-    ));
-    for _ in 0..200 {
-        let ready: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM boards.collab_leader)")
-            .fetch_one(w.t.test.admin())
-            .await
-            .unwrap();
-        if ready {
-            return (stop, run);
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+/// The gateway with Boards behind it.
+struct World {
+    of: documents::World,
+    boards: Boards,
+}
+
+impl std::ops::Deref for World {
+    type Target = documents::World;
+
+    fn deref(&self) -> &documents::World {
+        &self.of
     }
-    panic!("the boards leader did not start");
+}
+
+impl World {
+    async fn new() -> Self {
+        let test = boards_form::database().await;
+        let of = documents::World::on(test, wrapt_app::ProcessRole::Server).await;
+        let boards = Boards::start(&of.t).await;
+        Self { of, boards }
+    }
+
+    async fn engine(&self) -> Engine {
+        self.boards.engine(&self.t).await
+    }
 }
 
 async fn board(w: &World, title: &str) -> Value {
@@ -153,7 +154,7 @@ async fn tools_list_follows_the_toolsets_and_has_no_delete() {
 #[tokio::test]
 async fn direct_add_then_update_with_expect_and_attribution() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional retro").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -220,14 +221,13 @@ async fn direct_add_then_update_with_expect_and_attribution() {
         )
         .await;
     assert_eq!(missing["result"]["isError"], true, "{missing}");
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn a_stale_expect_is_a_409_and_nothing_is_applied() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional stale").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -281,14 +281,13 @@ async fn a_stale_expect_is_a_409_and_nothing_is_applied() {
     let text = |id: &Value| read.iter().find(|i| i["id"] == *id).unwrap()["text"].clone();
     assert_eq!(text(&two["id"]), "two");
     assert_eq!(text(&one["id"]), "one");
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn review_holds_the_batch_and_approval_applies_it() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional review").await;
     let key = b["key"].as_str().unwrap();
     // The grant's policy is review.
@@ -319,14 +318,13 @@ async fn review_holds_the_batch_and_approval_applies_it() {
     assert_eq!(read.len(), 1);
     assert_eq!(read[0]["text"], "held");
     assert!(read[0]["by"].as_str().unwrap().starts_with("agent:"));
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn board_policy_review_and_read_only_floor_a_direct_grant() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional floors").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -364,14 +362,13 @@ async fn board_policy_review_and_read_only_floor_a_direct_grant() {
         )
         .await;
     assert_eq!(error_code(&body), "forbidden", "{body}");
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn revert_undoes_the_batch_and_replays() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional undo").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -414,14 +411,13 @@ async fn revert_undoes_the_batch_and_replays() {
         )
         .await;
     assert_eq!(ok_content(&again)["already_reverted"], true, "{again}");
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn record_only_and_deny_create_nothing() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional policies").await;
     let key = b["key"].as_str().unwrap();
     let recorder = w
@@ -481,14 +477,13 @@ async fn record_only_and_deny_create_nothing() {
         .collect();
     assert_eq!(titles, ["Fictional policies"], "no board was created");
     assert!(items(&w, &denier, key).await.is_empty());
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn create_board_direct_is_restricted_to_the_person_and_reads_are_acl_bound() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let a = w
         .agent(
             "boards-create",
@@ -532,15 +527,14 @@ async fn create_board_direct_is_restricted_to_the_person_and_reads_are_acl_bound
     assert_eq!(error_code(&hidden), "not_found", "{hidden}");
     let listed = w.agent_call(&a, "boards_list", json!({})).await;
     assert_eq!(ok_content(&listed)["items"][0]["key"], key);
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn find_searches_board_titles() {
     let w = World::new().await;
     let b = board(&w, "Fictional quokka planning").await;
-    w.drain().await;
+    w.boards.drain(&w.t).await;
     let a = w
         .agent("boards-find", &["boards"], READ_SCOPES, "review", None)
         .await;
@@ -580,7 +574,7 @@ async fn the_kill_switch_turns_every_tool_off() {
     .execute(w.t.test.admin())
     .await
     .unwrap();
-    w.t.app.platform.settings.load().await.unwrap();
+    w.boards.knows_the_settings(&w.t).await;
     let key = b["key"].clone();
     for (name, args) in [
         ("boards_list", json!({})),
@@ -603,7 +597,7 @@ async fn the_kill_switch_turns_every_tool_off() {
 #[tokio::test]
 async fn read_items_counts_comments_anchored_on_each_item() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional comment counts").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -660,7 +654,7 @@ async fn read_items_counts_comments_anchored_on_each_item() {
 #[tokio::test]
 async fn agents_create_v1_kinds_and_read_them_by_type_and_tag() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional kinds").await;
     let key = b["key"].as_str().unwrap();
     let a = w
@@ -711,14 +705,13 @@ async fn agents_create_v1_kinds_and_read_them_by_type_and_tag() {
         text.contains("\"stroke\"") && !text.contains("\"pen\""),
         "{text}"
     );
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
 
 #[tokio::test]
 async fn link_preview_needs_edit_access_and_refuses_bad_and_internal_urls() {
     let w = World::new().await;
-    let (stop, run) = runtime(&w).await;
+    let engine = w.engine().await;
     let b = board(&w, "Fictional links").await;
     let key = b["key"].as_str().unwrap();
     let path = format!("/api/v1/boards/{key}/link-preview");
@@ -771,6 +764,5 @@ async fn link_preview_needs_edit_access_and_refuses_bad_and_internal_urls() {
         )
         .await;
     assert_eq!(status, 403);
-    stop.cancel();
-    run.await.unwrap().unwrap();
+    engine.stop().await;
 }
