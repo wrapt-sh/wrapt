@@ -691,7 +691,7 @@ impl Actor {
                 // Handled in `run`; an `Exec` cannot reach here.
                 let _ = job.reply.send(Err(OpError::Unavailable));
                 false
-            } // Handled in `run` too.
+            }
         };
         self.publish_stats();
         ended
