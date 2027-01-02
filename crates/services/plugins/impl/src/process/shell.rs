@@ -1,5 +1,6 @@
-//! What a plugin that is its own program adds to the review queue and the Inbox: the kinds of
-//! proposal it applies, the types of item it raises and the checks of their conditions.
+//! What a plugin that is its own program adds to the review queue, the Inbox and the comments: the
+//! kinds of proposal it applies, the types of item it raises and the checks of their conditions,
+//! and who may comment on its records.
 //!
 //! The queue trusts a handler of the server with more than its own records: a creation gives the
 //! proposal the rights of the record it names, and the project a handler names is taken as one the
@@ -12,19 +13,23 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use wrapt_core::id::UserId;
 use wrapt_core::principal::PrincipalKind;
+use wrapt_core::refs::Prefix;
 use wrapt_core::{Ctx, ErrorCode};
 use wrapt_plugin_link::wire::{Describe, InboxType, PLUGIN, ReviewKind};
 use wrapt_plugin_link::{Call, Caller};
 use wrapt_plugin_sdk::manifest::Manifest;
 use wrapt_shell_api::wire::{ConditionAnswer, ReviewAnswer, ReviewCall, ReviewStep};
 use wrapt_shell_api::{
-    Applied, ApplyCall, ApplyError, ApplyHandler, Attempt, Channel, ConditionCheck, ConditionItem,
-    DiffDoc, InboxTypeSpec, Lifecycle, Operation, ProposalClass, ProposalId, ProposalView,
-    RevertCall, Reverted, SentApplyCall, SentRevertCall, SettleError, Settled, Validated,
+    Applied, ApplyCall, ApplyError, ApplyHandler, Attempt, Channel, CommentPolicy, ConditionCheck,
+    ConditionItem, DiffDoc, InboxTypeSpec, Lifecycle, Operation, ProposalClass, ProposalId,
+    ProposalView, RemoteCommentPolicy, RevertCall, Reverted, SentApplyCall, SentRevertCall,
+    SettleError, Settled, ShellError, Target, Validated,
 };
 
 use super::calls::{CallError, lasting};
+use super::data::{Asks, POLICY};
 use super::{Offer, Programs, WeakPrograms};
 
 /// How long one question of a job may take. The job has a turn for the next minute, and other
@@ -34,6 +39,8 @@ const QUESTION: Duration = Duration::from_secs(5);
 const EXPIRY: std::ops::RangeInclusive<u64> = 60 * 60..=365 * 24 * 60 * 60;
 /// The most items of one type that a person can get in an hour.
 const MOST_ITEMS: u32 = 100;
+/// The most people a plugin has told of one comment.
+const MOST_TOLD: usize = 50;
 /// The longest key that groups items.
 const GROUP_KEY: usize = 200;
 
@@ -47,6 +54,8 @@ pub struct ShellParts {
     pub conditions: Vec<(&'static str, Arc<dyn ConditionCheck>)>,
     /// One handler for each kind of proposal.
     pub handlers: Vec<Arc<dyn ApplyHandler>>,
+    /// Who may comment on records with these prefixes.
+    pub comments: Vec<(Prefix, Arc<dyn CommentPolicy>)>,
 }
 
 impl std::fmt::Debug for ShellParts {
@@ -77,8 +86,16 @@ impl ShellParts {
         };
         let conditions = types.iter().filter(|t| t.lifecycle == Lifecycle::Condition);
         let kinds = offer.describe.review_kinds.iter();
+        let commented = offer.describe.comments.iter();
         Ok(Self {
             module,
+            comments: commented
+                .map(|prefix| {
+                    let rule = Arc::new(Comments::of(programs, program.clone()));
+                    let prefix = Prefix::try_new(prefix).map_err(|e| e.to_string())?;
+                    Ok((prefix, rule as Arc<dyn CommentPolicy>))
+                })
+                .collect::<Result<_, String>>()?,
             conditions: conditions
                 .map(|t| {
                     let check = Arc::new(Condition(program.clone()));
@@ -249,6 +266,51 @@ impl ConditionCheck for Condition {
                 None
             }
         }
+    }
+}
+
+/// Who may comment on a record of the plugin, after Wrapt's own check of it. Without an answer
+/// nobody can: the person tries again when the plugin is back.
+struct Comments {
+    asks: RemoteCommentPolicy,
+    program: Program,
+}
+
+impl Comments {
+    fn of(programs: &Programs, program: Program) -> Self {
+        let asks = Asks::new(programs.downgrade(), program.plugin.clone(), POLICY);
+        Self {
+            asks: RemoteCommentPolicy::new(Arc::new(asks)),
+            program,
+        }
+    }
+
+    /// The plugin's own words stay in its log.
+    fn in_our_words(&self, error: &ShellError) -> ShellError {
+        if let Ok(programs) = self.program.programs() {
+            let about = "nobody can comment on its records now";
+            programs.keep_words(&self.program.plugin, about, &error.to_string());
+        }
+        ShellError::Unavailable("the plugin that has this record".to_owned())
+    }
+}
+
+#[async_trait]
+impl CommentPolicy for Comments {
+    async fn may_comment(&self, cx: &Ctx, subject: &Target) -> Result<bool, ShellError> {
+        let may = self.asks.may_comment(cx, subject).await;
+        may.map_err(|e| self.in_our_words(&e))
+    }
+
+    async fn recipients_of_new_comment(
+        &self,
+        cx: &Ctx,
+        subject: &Target,
+    ) -> Result<Vec<UserId>, ShellError> {
+        let told = self.asks.recipients_of_new_comment(cx, subject).await;
+        let mut told = told.map_err(|e| self.in_our_words(&e))?;
+        told.truncate(MOST_TOLD);
+        Ok(told)
     }
 }
 

@@ -28,8 +28,8 @@ use super::{Offer, OwnRecord, Programs, WeakPrograms};
 
 /// How long the index waits for the documents of a record. It keeps the record locked meanwhile.
 const DOCUMENTS: Duration = Duration::from_secs(5);
-/// How long an upload or a download waits for the plugin's word (ADR-0136 section 6).
-const POLICY: Duration = Duration::from_secs(2);
+/// How long an upload, a download or a comment waits for the plugin's word (ADR-0136 section 6).
+pub(super) const POLICY: Duration = Duration::from_secs(2);
 /// How long a page of records may take.
 const PAGE: Duration = Duration::from_secs(10);
 /// How long all pages of one plugin may take together. The nightly check has half an hour for
@@ -83,7 +83,7 @@ impl Programs {
 
 /// Brings a question to one plugin if its program runs now. It changes nothing there, so a lost
 /// answer means that the question is asked again some other time.
-struct Asks {
+pub(super) struct Asks {
     programs: WeakPrograms,
     plugin: String,
     patience: Duration,
@@ -91,9 +91,13 @@ struct Asks {
 
 impl Asks {
     fn of(programs: &Programs, offer: &Offer, patience: Duration) -> Self {
+        Self::new(programs.downgrade(), offer.id.clone(), patience)
+    }
+
+    pub(super) fn new(programs: WeakPrograms, plugin: String, patience: Duration) -> Self {
         Self {
-            programs: programs.downgrade(),
-            plugin: offer.id.clone(),
+            programs,
+            plugin,
             patience,
         }
     }

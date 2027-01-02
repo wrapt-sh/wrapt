@@ -71,6 +71,15 @@ impl SearchError {
     }
 }
 
+impl From<Lost> for SearchError {
+    fn from(lost: Lost) -> Self {
+        match lost {
+            Lost::NotReached(_) | Lost::NoAnswer(_) => Self::Unavailable,
+            Lost::Refused { message, .. } => Self::Forbidden(message),
+        }
+    }
+}
+
 impl HasErrorCode for SearchError {
     fn error_code(&self) -> ErrorCode {
         match self {

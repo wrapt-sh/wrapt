@@ -1,5 +1,5 @@
-//! What Wrapt asks about a plugin's records: for the search, for files, and for the nightly check
-//! of its own list.
+//! What Wrapt asks about a plugin's records: for the search, for files, for comments, and for the
+//! nightly check of its own list.
 //!
 //! Some programs here say what a good one never would. They are the test binary itself, running
 //! [`a_program_with_records`].
@@ -15,11 +15,13 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use uuid::Uuid;
 use wrapt_core::Ctx;
+use wrapt_core::id::UserId;
 use wrapt_core::refs::Prefix;
 use wrapt_db::Schema;
 use wrapt_files_api::{AttachmentAction, AttachmentPolicy, Owner, PolicyDenial};
 use wrapt_graph::{MismatchField, ModuleConsistency, ModuleGraph, PrefixSpec};
 use wrapt_search_api::{DocAcl, EntityDocs, ProviderError, SearchDoc, SearchProvider};
+use wrapt_shell_api::{CommentPolicy, ShellError, Target};
 
 use crate::world::{ID, Version, Who, World};
 
@@ -103,6 +105,30 @@ impl AttachmentPolicy for Said {
     }
 }
 
+#[async_trait]
+impl CommentPolicy for Said {
+    async fn may_comment(&self, cx: &Ctx, _: &Target) -> Result<bool, ShellError> {
+        self.write("comments", &cx.principal().user_id.as_uuid());
+        match self.read::<String>("may comment").as_deref() {
+            Some("later") => {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(true)
+            }
+            Some("no") => Ok(false),
+            Some(words) => Err(ShellError::Internal(words.to_owned())),
+            None => Ok(true),
+        }
+    }
+
+    async fn recipients_of_new_comment(
+        &self,
+        _: &Ctx,
+        _: &Target,
+    ) -> Result<Vec<UserId>, ShellError> {
+        Ok(self.read("told").unwrap_or_default())
+    }
+}
+
 /// Not a test: the program.
 #[test]
 #[ignore = "started by the tests below"]
@@ -124,10 +150,11 @@ fn a_program_with_records() {
             namespaces: &[],
             link_kinds: &[],
         });
-        let (search, files) = (said.clone(), said.clone());
+        let (search, files, comments) = (said.clone(), said.clone(), said.clone());
         plugin
             .search_provider_with(move |_| Arc::new(search))
-            .attachment_policy_with(move |_| Arc::new(files));
+            .attachment_policy_with(move |_| Arc::new(files))
+            .comment_policy_with(&["CNT"], move |_| Arc::new(comments));
     });
 }
 
@@ -513,4 +540,56 @@ async fn a_program_narrows_who_may_attach_a_file() {
     let (status, _) = world.upload(Who::Tom, "TH-901").await;
     assert_ne!(status, 201);
     assert_eq!(said.read::<Uuid>("asked for"), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_says_who_may_comment_and_who_hears_of_it() {
+    let (world, said, _shared) = answering().await;
+    world.record("CNT", ID, "counter").await;
+    let comment = async |on: &str| {
+        let body = json!({"subject": on, "body_md": "Count this again."});
+        world
+            .call_as(Who::Tom, Method::POST, "/comments", body)
+            .await
+    };
+    let (maya, tom) = (
+        wrapt_identity::FIXTURE_PEOPLE[0].id,
+        wrapt_identity::FIXTURE_PEOPLE[1].id,
+    );
+    said.write("told", &[maya]);
+    let (status, made) = comment("CNT-901").await;
+    assert_eq!(status, 201, "{made}\n{}", world.log());
+    assert_eq!(said.read::<UserId>("comments"), Some(tom));
+    let told = format!(
+        "SELECT count(*) FROM shell.inbox_item WHERE recipient_id = '{}'",
+        maya.as_uuid()
+    );
+    let heard = async || (world.one::<i64>(&told).await == 1).then_some(());
+    world.until("Maya hears of the comment", heard).await;
+
+    said.write("may comment", &"no");
+    assert_eq!(comment("CNT-901").await.0, 403);
+
+    // It cannot say: not now, instead of yes. What it says about it stays on its own page.
+    for cannot in ["later", "the cups of Ada"] {
+        said.write("may comment", &cannot);
+        let (status, refused) = comment("CNT-901").await;
+        assert_eq!(status, 503, "{cannot}: {refused}");
+        assert!(!refused.to_string().contains("Ada"), "{refused}");
+    }
+    assert!(world.log().contains("the cups of Ada"), "{}", world.log());
+
+    // Switched off, it has still a say, and nobody to ask.
+    std::fs::remove_file(said.0.join("may comment")).unwrap();
+    assert_eq!(comment("CNT-901").await.0, 201);
+    world.turn("disable").await;
+    let (status, refused) = comment("CNT-901").await;
+    assert_ne!(status, 201, "{refused}");
+
+    // It has no say in comments on records of others.
+    world.turn("enable").await;
+    std::fs::remove_file(said.0.join("comments")).unwrap();
+    world.record("TH", "threads", "thread").await;
+    let _ = comment("TH-901").await;
+    assert_eq!(said.read::<UserId>("comments"), None);
 }

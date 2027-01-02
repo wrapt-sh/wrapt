@@ -211,6 +211,37 @@ fn installed_plugins_bring_types_and_take_them_along() {
     assert!(reg.condition("acme_desk.overdue").is_none());
 }
 
+struct Refuses;
+
+#[async_trait::async_trait]
+impl wrapt_shell_api::CommentPolicy for Refuses {
+    async fn may_comment(
+        &self,
+        _: &wrapt_core::Ctx,
+        _: &wrapt_shell_api::Target,
+    ) -> Result<bool, wrapt_shell_api::ShellError> {
+        Ok(false)
+    }
+}
+
+#[test]
+fn an_installed_plugin_brings_its_comment_rule_and_takes_none_of_others() {
+    let prefix = |text| wrapt_core::refs::Prefix::try_new(text).unwrap();
+    let with = |text| ShellRegistry::builder().comment_policy(prefix(text), Arc::new(Refuses));
+    let reg = with("T").build().unwrap();
+    assert_eq!(reg.set_plugins([("polls", with("PL"))]), []);
+    assert!(reg.comment_policy(prefix("PL")).is_some());
+    assert!(reg.comment_policy(prefix("NO")).is_none());
+    for taken in ["T", "PL"] {
+        let problem = RegistryError::DuplicateCommentPolicy(taken.to_owned());
+        let both = [("polls", with("PL")), ("greedy", with(taken))];
+        assert_eq!(reg.set_plugins(both), [problem]);
+        assert!(reg.comment_policy(prefix("PL")).is_some());
+    }
+    assert_eq!(reg.set_plugins([]), []);
+    assert!(reg.comment_policy(prefix("PL")).is_none());
+}
+
 #[test]
 fn an_installed_plugin_takes_no_type_of_others() {
     let reg = ShellRegistry::builder()

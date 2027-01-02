@@ -55,7 +55,7 @@ pub use events::module_events;
 pub use fence::{clear_purge_fence, clear_purge_fence_before};
 pub use files::{
     FilesEraseError, FilesEraser, FilesErasure, LateBoards, MAX_FILE_BYTES, NoFiles,
-    THUMBNAIL_FILE_NAME, attachment_policy, attachment_policy_gated,
+    THUMBNAIL_FILE_NAME, attachment_policy, attachment_policy_gated, board_files,
 };
 pub use housekeeping::{
     AUTOVERSION_KIND, HOUSEKEEPING_KIND, autoversion_job, autoversion_job_in_batches,

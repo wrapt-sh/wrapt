@@ -25,6 +25,7 @@ use wrapt_core::principal::{
     DataClass, DataClassSet, PolicyMode, Principal, PrincipalKind, ProjectSet, SYSTEM_USER_ID,
     Scope, ScopeLevel, ScopeSet, WritePolicies,
 };
+use wrapt_core::refs::Prefix;
 use wrapt_core::time::Timestamp;
 use wrapt_core::{Actor, Ctx, ErrorCode};
 use wrapt_identity::PluginAccountSpec;
@@ -44,6 +45,8 @@ pub(super) struct Accepted {
     pub plugin: String,
     /// The first part of its names, and the module of its records.
     pub module: String,
+    /// Of its records.
+    pub prefixes: Vec<Prefix>,
     scopes: BTreeSet<String>,
     classes: DataClassSet,
     /// The settings of the plugin's own.
@@ -65,6 +68,11 @@ impl Accepted {
         Self {
             plugin: manifest.plugin.id.clone(),
             module,
+            prefixes: manifest
+                .key_prefixes()
+                .iter()
+                .filter_map(|p| Prefix::try_new(p).ok())
+                .collect(),
             scopes,
             classes,
             settings: permissions.settings.clone(),

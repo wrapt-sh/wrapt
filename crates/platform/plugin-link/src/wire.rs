@@ -79,6 +79,8 @@ pub struct Describe {
     pub contracts: Vec<Contract>,
     /// The key prefixes whose records the search finds.
     pub search: Vec<String>,
+    /// The key prefixes of records where the plugin has a say in who may comment.
+    pub comments: Vec<String>,
     /// Its part of the OpenAPI document: `paths` and `components`.
     pub openapi: Value,
 }

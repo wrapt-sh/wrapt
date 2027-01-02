@@ -20,6 +20,7 @@ pub mod events;
 pub mod limits;
 pub mod media;
 pub mod policy;
+mod records;
 
 use async_trait::async_trait;
 use uuid::Uuid;
@@ -46,6 +47,7 @@ pub use policy::{
     AttachmentAction, AttachmentPolicies, AttachmentPolicy, BaseRules, Owner,
     RemoteAttachmentPolicy, UploadFacts, serve_attachment_policy,
 };
+pub use records::{OwnerErasure, RecordFiles, RemoteRecordFiles, serve_record_files};
 
 /// The module name: the first segment of the service's event types and the schema name.
 pub const MODULE: &str = "files";

@@ -25,6 +25,11 @@ const PATHS: &[(&str, &str)] = &[
     ("github/check_suites", "github:read"),
     ("saved-views/read", "views:read"),
     ("records/resolve", "links:read"),
+    ("record-files/erase", "files:write"),
+    ("record-files/retire", "files:write"),
+    ("record-files/is_image_of", "files:write"),
+    ("comments/counts", "comments:read"),
+    ("search/query", "search:read"),
     ("proposals/submit", "review:write"),
     ("proposals/gate", "review:write"),
     ("proposals/get", "review:read"),
@@ -219,6 +224,82 @@ async fn files_belong_to_records_that_can_be_read() {
     ] {
         let error = program.error(who, list, of(key)).await;
         assert!(!error.contains(".pdf"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn comments_are_counted_as_the_caller_reads_them() {
+    let w = World::new().await;
+    let program = Program::new(&w.api, ALL, &[]);
+    let (maya, tom) = (w.cx(MAYA).await, w.cx(TOM).await);
+    let (here, there) = (w.task("Here", "here").await, w.task("There", "there").await);
+    let note = w.note("Plans", "here").await;
+    for (of, item) in [
+        (&here.0, "a"),
+        (&here.0, "a"),
+        (&here.0, "b"),
+        (&there.0, "a"),
+    ] {
+        let comment = json!({"subject": of, "body_md": "Look here.", "anchor": {"item": item}});
+        w.rest(&w.api.maya, "POST", "/api/v1/comments", comment)
+            .await;
+    }
+    let path = "comments/counts";
+    let of = |key: &str| json!({"subject": key, "items": ["a", "c"]});
+    for who in [Who::Asking(&tom), Who::Named(&tom)] {
+        assert_eq!(program.ok(who, path, of(&here.0)).await, json!({"a": 2}));
+    }
+    let found = program.ok(Who::Asking(&maya), path, of(&there.0)).await;
+    assert_eq!(found, json!({"a": 1}));
+    for (who, key) in [(Who::Asking(&tom), &there.0), (Who::Named(&maya), &note.0)] {
+        program.error(who, path, of(key)).await;
+    }
+}
+
+#[tokio::test]
+async fn the_search_finds_records_of_the_plugin_that_the_caller_sees() {
+    let w = World::new().await;
+    let program = Program::new(&w.api, ALL, &[]);
+    let (maya, tom) = (w.cx(MAYA).await, w.cx(TOM).await);
+    let (here, there) = (
+        w.task("Porcelain here", "here").await,
+        w.task("Porcelain there", "there").await,
+    );
+    let platform = &w.api.t.app.platform;
+    let cx = wrapt_core::Ctx::system("test", w.api.t.clock.clone());
+    let indexer = platform.search_providers.indexer(&platform.db);
+    let tasks = platform.search_providers.by_prefix("T").unwrap();
+    let all = [here.1, there.1];
+    let indexed = indexer.index_entities(&cx, tasks.as_ref(), &all);
+    indexed.await.unwrap();
+
+    let path = "search/query";
+    let of = |kinds: Value| json!({"req": {"q": "porcelain", "kinds": kinds}});
+    let found = async |who: Who<'_>| -> Vec<String> {
+        let found = program.ok(who, path, of(json!(["task"]))).await;
+        let groups = found["groups"].as_array().unwrap().iter();
+        let items = groups.flat_map(|g| g["items"].as_array().unwrap());
+        let mut found: Vec<_> = items
+            .map(|i| i["ref"].as_str().unwrap().to_owned())
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(
+        found(Who::Asking(&maya)).await,
+        [here.0.clone(), there.0.clone()]
+    );
+    for who in [Who::Asking(&tom), Who::Named(&tom)] {
+        assert_eq!(found(who).await, [here.0.clone()]);
+    }
+    for kinds in [
+        json!(null),
+        json!([]),
+        json!(["note"]),
+        json!(["task", "note"]),
+    ] {
+        let error = program.error(Who::Asking(&maya), path, of(kinds.clone()));
+        assert!(error.await.contains("its own kinds"), "{kinds}");
     }
 }
 

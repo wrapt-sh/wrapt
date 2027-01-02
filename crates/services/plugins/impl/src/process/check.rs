@@ -132,6 +132,12 @@ pub(crate) fn differences(manifest: &Manifest, d: &Describe, addresses: &[String
             format!("the search finds records {prefix}, which the plugin does not have"),
         );
     }
+    for prefix in &d.comments {
+        check(
+            described.contains(prefix),
+            format!("it has a rule for comments on records {prefix}, which it does not have"),
+        );
+    }
     let approved = manifest.database.as_ref().map(|d| d.link_kinds.as_slice());
     for link in &d.link_kinds {
         check(

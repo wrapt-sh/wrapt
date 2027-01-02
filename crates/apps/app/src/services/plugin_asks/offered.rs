@@ -1,13 +1,15 @@
 //! What may be asked at all. A contract grows, and a new method must not be open to plugins
 //! because of that: it is refused until somebody adds it here and thinks about what it gives away.
 
-use wrapt_files_api::RemoteFilesService;
+use wrapt_files_api::{RemoteFilesService, RemoteRecordFiles};
 use wrapt_graph::RemoteRecords;
 use wrapt_identity::RemotePeople;
 use wrapt_integrations_api::domain::RemoteGithubApi;
 use wrapt_projects_api::RemoteProjectDirectory;
+use wrapt_search_api::RemoteSearchService;
 use wrapt_shell_api::{
-    RemoteInboxService, RemoteProposalService, RemoteSavedViewReader, RemoteTimeZones,
+    RemoteCommentCounts, RemoteInboxService, RemoteProposalService, RemoteSavedViewReader,
+    RemoteTimeZones,
 };
 
 /// What the administrator must have accepted.
@@ -31,8 +33,8 @@ pub(super) struct Offered {
     /// key, and the same key does it once.
     ///
     /// The other calls that change something need none: a proposal has a key in its draft, which
-    /// is kept with it, an event puts items into Inboxes once, and an item that is resolved or a
-    /// setting that is written stays so when it is done again.
+    /// is kept with it, an event puts items into Inboxes once, and an item that is resolved, a
+    /// setting that is written or a file that is deleted stays so when it is done again.
     pub takes_key: bool,
 }
 
@@ -57,6 +59,7 @@ const PEOPLE: &str = RemotePeople::CONTRACT;
 const PROJECTS: &str = RemoteProjectDirectory::CONTRACT;
 const GITHUB: &str = RemoteGithubApi::CONTRACT;
 const PROPOSALS: &str = RemoteProposalService::CONTRACT;
+const RECORD_FILES: &str = RemoteRecordFiles::CONTRACT;
 const INBOX: &str = RemoteInboxService::CONTRACT;
 
 /// The two calls that belong to no trait.
@@ -80,6 +83,11 @@ pub(super) const OFFERED: &[Offered] = &[
     read(GITHUB, "check_suites", "github:read"),
     read(RemoteSavedViewReader::CONTRACT, "read", "views:read"),
     read(RemoteRecords::CONTRACT, "resolve", "links:read"),
+    read(RECORD_FILES, "erase", "files:write"),
+    read(RECORD_FILES, "retire", "files:write"),
+    read(RECORD_FILES, "is_image_of", "files:write"),
+    read(RemoteCommentCounts::CONTRACT, "counts", "comments:read"),
+    read(RemoteSearchService::CONTRACT, "query", "search:read"),
     submit(PROPOSALS, "submit", "review:write"),
     submit(PROPOSALS, "gate", "review:write"),
     read(PROPOSALS, "get", "review:read"),
@@ -119,6 +127,25 @@ pub(super) fn find(contract: &str, method: &str) -> Option<&'static Offered> {
 mod tests {
     use super::*;
 
+    /// A manifest says which scopes are enough for a tool, and the SDK refuses there what no agent
+    /// can have. It cannot see the two lists that this compares.
+    #[test]
+    fn the_sdk_knows_which_permissions_no_agent_can_have() {
+        let only: std::collections::BTreeSet<&str> = OFFERED
+            .iter()
+            .filter_map(|o| match o.needs {
+                Needs::Scope(s) => s
+                    .parse::<wrapt_core::principal::Scope>()
+                    .is_err()
+                    .then_some(s),
+                Needs::OwnSetting => None,
+            })
+            .filter_map(|scope| scope.split(':').next())
+            .collect();
+        let only: Vec<&str> = only.into_iter().collect();
+        assert_eq!(only, wrapt_plugin_sdk::process::ONLY_FOR_PLUGINS);
+    }
+
     #[test]
     fn everything_offered_exists_and_is_there_once() {
         let known: &[(&str, &[&str])] = &[
@@ -132,6 +159,9 @@ mod tests {
                 RemoteSavedViewReader::METHODS,
             ),
             (RemoteRecords::CONTRACT, RemoteRecords::METHODS),
+            (RECORD_FILES, RemoteRecordFiles::METHODS),
+            (RemoteCommentCounts::CONTRACT, RemoteCommentCounts::METHODS),
+            (RemoteSearchService::CONTRACT, RemoteSearchService::METHODS),
             (PROPOSALS, RemoteProposalService::METHODS),
             (INBOX, RemoteInboxService::METHODS),
             (RIGHTS.0, &[RIGHTS.1]),

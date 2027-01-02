@@ -30,7 +30,7 @@ use async_trait::async_trait;
 use wrapt_core::Ctx;
 
 /// Runs searches as the caller (ADR-0011, ADR-0009).
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "search")]
 #[async_trait]
 pub trait SearchService: Send + Sync {
     /// Runs one query. The caller's visibility is applied in the retrieval and again against the

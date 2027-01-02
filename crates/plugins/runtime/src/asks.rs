@@ -14,6 +14,9 @@
 //! | [`github`](Host::github) | `github:read` |
 //! | [`saved_views`](Host::saved_views) of the plugin's own lists | `views:read` |
 //! | [`records`](Host::records) | `links:read` |
+//! | [`record_files`](Host::record_files) of the plugin's own records | `files:write` |
+//! | [`comment_counts`](Host::comment_counts) | `comments:read` |
+//! | [`search`](Host::search): `query` for the plugin's own kinds of record | `search:read` |
 //! | [`proposals`](Host::proposals) of the plugin's own kinds | `review:write`; `get` needs `review:read` |
 //! | [`inbox`](Host::inbox) for items of the plugin's own types | `inbox:write` |
 //! | [`write_setting`](Host::write_setting) | the key in `permissions.settings` |
@@ -32,17 +35,18 @@ use wrapt_core::principal::{Principal, PrincipalKind};
 use wrapt_core::refs::Ref;
 use wrapt_core::remote::{Call, Carried, Carrier, Lost};
 use wrapt_core::{Ctx, ErrorCode};
-use wrapt_files_api::{FilesService, RemoteFilesService};
+use wrapt_files_api::{FilesService, RecordFiles, RemoteFilesService, RemoteRecordFiles};
 use wrapt_graph::{AskWrapt, MOST_REFS, Records, RecordsError, RemoteRecords, Resolution};
 use wrapt_identity::{People, PeopleError, Person, PersonBrief, RemotePeople};
 use wrapt_integrations_api::domain::{GithubApi, RemoteGithubApi};
 use wrapt_plugin_link::wire::{AskRights, OFF, WriteSetting};
 use wrapt_plugin_link::{LinkError, Rights};
 use wrapt_projects_api::{ProjectDirectory, RemoteProjectDirectory};
+use wrapt_search_api::{RemoteSearchService, SearchService};
 use wrapt_settings::{ChangeSetting, SettingsError};
 use wrapt_shell_api::{
-    InboxService, ProposalService, RemoteInboxService, RemoteProposalService,
-    RemoteSavedViewReader, RemoteTimeZones, SavedViewReader, TimeZones,
+    CommentCounts, InboxService, ProposalService, RemoteCommentCounts, RemoteInboxService,
+    RemoteProposalService, RemoteSavedViewReader, RemoteTimeZones, SavedViewReader, TimeZones,
 };
 
 use crate::builder::Host;
@@ -252,7 +256,10 @@ impl Host {
         Arc::new(RemoteTimeZones::new(self.to_wrapt("")))
     }
 
-    /// The projects, and who belongs to them.
+    /// The projects, and who belongs to them. Whoever is asking also hears of their projects where
+    /// the plugin is switched off, so a project that is found is not yet one to work in: ask
+    /// `wrapt_authz::project_visible` with the caller, or look at their
+    /// [`Principal::projects`](wrapt_core::principal::Principal::projects).
     #[must_use]
     pub fn projects(&self) -> Arc<dyn ProjectDirectory> {
         Arc::new(RemoteProjectDirectory::new(self.to_wrapt("")))
@@ -262,6 +269,25 @@ impl Host {
     #[must_use]
     pub fn files(&self) -> Arc<dyn FilesService> {
         Arc::new(RemoteFilesService::new(self.to_wrapt("")))
+    }
+
+    /// The files of the plugin's own records, for its own work on them: it deletes those of a
+    /// record that is gone for good, or makes a picture of one anew. Ask with a system context.
+    #[must_use]
+    pub fn record_files(&self) -> Arc<dyn RecordFiles> {
+        Arc::new(RemoteRecordFiles::new(self.to_wrapt("")))
+    }
+
+    /// How many comments the caller can read on the parts of a record.
+    #[must_use]
+    pub fn comment_counts(&self) -> Arc<dyn CommentCounts> {
+        Arc::new(RemoteCommentCounts::new(self.to_wrapt("")))
+    }
+
+    /// What the caller finds among the plugin's records. Name their kinds in the question.
+    #[must_use]
+    pub fn search(&self) -> Arc<dyn SearchService> {
+        Arc::new(RemoteSearchService::new(self.to_wrapt("")))
     }
 
     /// What the connected GitHub organization says.

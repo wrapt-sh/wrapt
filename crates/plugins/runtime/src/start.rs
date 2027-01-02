@@ -338,6 +338,7 @@ async fn serve_until_stopped(
         inbox_types: shell.inbox_types.clone(),
         contracts: contracts::described(&contracts),
         search: data.searched(),
+        comments: shell.commented.clone(),
         openapi: serde_json::json!({
             "paths": paths,
             "components": serde_json::to_value(&described_api.components)?,

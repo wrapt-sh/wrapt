@@ -3,6 +3,7 @@
 //! lifecycle.
 
 mod activity;
+mod counts;
 mod describers;
 mod lifecycle;
 mod mentions;
@@ -12,6 +13,7 @@ mod service;
 use std::sync::Arc;
 
 pub(crate) use activity::CommentActivity;
+pub use counts::comment_counts;
 pub use describers::{COMMENT_MENTION, COMMENT_REPLY};
 
 /// Registers the shell Inbox types, including exact-key proposal requests.

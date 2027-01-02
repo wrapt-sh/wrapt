@@ -74,6 +74,7 @@ const PARSER_ONLY: &[&str] = &[
     "process-tool-foreign-scope",
     "process-tool-foreign-class",
     "process-tool-writes-without-right",
+    "process-tool-no-agent-has",
     "service-tool-scopes",
     "process-foreign-setting",
     "process-foreign-contract",

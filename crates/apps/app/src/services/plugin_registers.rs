@@ -58,7 +58,8 @@ pub(crate) fn set_collections(registry: &RealtimeRegistry, graph: &Graph, offers
     }
 }
 
-/// Sets the kinds of proposal and the types of Inbox item of the installed plugins.
+/// Sets the kinds of proposal, the types of Inbox item and the rules for comments of the installed
+/// plugins.
 pub(super) fn set_shell(registry: &ShellRegistry, programs: &Programs, offers: &[Offer]) {
     let mut plugins = Vec::with_capacity(offers.len());
     for offer in offers {
@@ -73,6 +74,9 @@ pub(super) fn set_shell(registry: &ShellRegistry, programs: &Programs, offers: &
                 }
                 for handler in parts.handlers {
                     builder = builder.apply_handler(handler);
+                }
+                for (prefix, rule) in parts.comments {
+                    builder = builder.comment_policy(prefix, rule);
                 }
                 plugins.push((parts.module, builder));
             }

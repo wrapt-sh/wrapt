@@ -1,5 +1,7 @@
 //! The comments contract (ADR-0090 "Comments").
 
+use std::collections::BTreeMap;
+
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -213,10 +215,27 @@ pub trait CommentService: Send + Sync {
     -> Result<Comment, ShellError>;
 }
 
+/// How many comments there are, for a module that shows its parts with them.
+#[wrapt_core::contract(remote = "comments")]
+#[async_trait]
+pub trait CommentCounts: Send + Sync {
+    /// How many comments the caller can read on each of the `items` of `subject`
+    /// ([`CommentAnchor::Item`]). An item without comments is left out.
+    ///
+    /// # Errors
+    /// [`ShellError::NotFound`] when the subject is missing or not readable.
+    async fn counts(
+        &self,
+        cx: &Ctx,
+        subject: &Ref,
+        items: &[String],
+    ) -> Result<BTreeMap<String, u32>, ShellError>;
+}
+
 /// A module's own rule for who may comment on its entities, asked by the comment service after
 /// its generic `decide(Comment)` when a comment is created or edited on a subject whose
 /// reference carries the prefix the policy is registered for.
-#[wrapt_core::contract]
+#[wrapt_core::contract(remote = "comments-policy")]
 #[async_trait]
 pub trait CommentPolicy: Send + Sync {
     /// Whether `cx` may comment on `subject` (the subject is readable by `cx`).

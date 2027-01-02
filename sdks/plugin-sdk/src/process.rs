@@ -147,6 +147,12 @@ pub enum ProcessRule {
     /// The scopes of a tool leave out the plugin's own, or name one the plugin does not have.
     #[error("name {0}, and only scopes and data classes of the plugin")]
     ToolScopes(String),
+    /// What a tool needs is a permission that only plugins have, so no agent could ever use it.
+    #[error(
+        "no agent can have {0}, and without `scopes` a tool needs all those of the plugin: name \
+         the scopes that are enough for an agent"
+    )]
+    NoAgentHas(String),
     /// A tool that writes, of a plugin that has no right to write its own records.
     #[error("a tool that writes needs {0} among the scopes of the plugin")]
     ToolWrites(String),
@@ -359,6 +365,10 @@ pub(crate) fn validate(m: &Manifest) -> Result<(), ManifestError> {
     permissions(m)
 }
 
+/// The modules of permissions that a plugin can have and an agent cannot: `files:read` lets the
+/// program ask Wrapt for files, and is nothing that a person gives an agent.
+pub const ONLY_FOR_PLUGINS: &[&str] = &["files", "github", "people", "projects", "views"];
+
 fn permissions(m: &Manifest) -> Result<(), ManifestError> {
     let p = &m.permissions;
     for (i, scope) in p.scopes.iter().enumerate() {
@@ -398,7 +408,18 @@ fn permissions(m: &Manifest) -> Result<(), ManifestError> {
             ProcessRule::Namespace(namespace),
         ));
     }
+    let only_plugins = |scope: &&String| {
+        let module = scope.split(':').next().unwrap_or_default();
+        ONLY_FOR_PLUGINS.contains(&module)
+    };
     for (i, tool) in p.mcp_tools.iter().enumerate() {
+        let needed = tool.scopes.as_ref().unwrap_or(&p.scopes);
+        if let Some(scope) = needed.iter().find(only_plugins) {
+            return Err(bad(
+                format!("/permissions/mcp_tools/{i}"),
+                ProcessRule::NoAgentHas(scope.clone()),
+            ));
+        }
         if !inside(&tool.name) {
             return Err(bad(
                 format!("/permissions/mcp_tools/{i}"),
