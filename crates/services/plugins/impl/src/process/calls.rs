@@ -347,7 +347,7 @@ fn unreachable(id: &str, error: &CallError) -> ApiError {
             .with_detail("This is larger than 10 MB, so Wrapt cannot show it."),
         CallError::NotRunning => ApiError::from_code(ErrorCode::ServiceUnavailable)
             .with_detail("The plugin is not running. Try again in a moment."),
-        _ => ApiError::from_code(ErrorCode::ServiceUnavailable),
+        CallError::Link(_) => ApiError::from_code(ErrorCode::ServiceUnavailable),
     }
 }
 
